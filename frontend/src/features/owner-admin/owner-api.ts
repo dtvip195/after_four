@@ -1,7 +1,7 @@
 import { messages } from "@after-four/contracts"
 
 import { clearOwnerCsrfToken, hasOwnerCsrfToken, ownerCsrfToken, storeOwnerCsrfToken } from "@/lib/api-client"
-import { array, oneOf, optionalString, record, resource, string } from "@/lib/contract-decoder"
+import { array, integer, oneOf, optionalString, record, resource, string } from "@/lib/contract-decoder"
 import { asRecord, PlatformApiError } from "@/lib/representation"
 
 type IntentValue = boolean | number | string | null | IntentValue[] | { [key: string]: IntentValue }
@@ -59,6 +59,7 @@ function decodeOwnerBranchContext(value: unknown) {
   const attributes = item.attributes
   return {
     selectedBranchId: optionalString(attributes.selected_branch_id),
+    version: integer(attributes.version),
     roleKey: oneOf(attributes.role_key, ["owner"] as const),
     effectiveCapabilities: array(attributes.capability_codes).map(string),
     branches: array(attributes.branches).map((value) => {
@@ -76,9 +77,10 @@ async function readOwnerBranchContext() {
   return decodeOwnerBranchContext(asRecord(await ownerRequest("/api/v1/owner/session/branches")).data)
 }
 
-async function selectOwnerBranch(branchId: string) {
+async function selectOwnerBranch(branchId: string, expectedVersion: number) {
   return decodeOwnerBranchContext(asRecord(await ownerRequest("/api/v1/owner/session/branch", {
     method: "PATCH", csrf: true, body: { branch_id: branchId },
+    headers: { "If-Match": `"v${expectedVersion}"` },
   })).data)
 }
 

@@ -13,11 +13,19 @@ module Api
 
       def create
         branch = Identity::Application::Contracts::IdentityBranchReference.new(params[:branch_id])
-        return unless authorize_pos_business!(
-          capability: Identity::Domain::ValueObjects::PosCapability::CATALOG_MENU_READ,
-          branch_reference: branch,
-          resource_branch_reference: branch
-        )
+        commands.each do |command|
+          operation = command.fetch("operation")
+          capability = Identity::Domain::ValueObjects::PosCapability.resolve(
+            api_authorization_entry.expected_capability_for(operation)
+          )
+          raise Platform::MobileCommandRecovery::Application::Errors::InvalidRequest unless capability
+          return unless authorize_pos_business!(
+            capability:,
+            branch_reference: branch,
+            resource_branch_reference: branch,
+            capability_discriminator: operation
+          )
+        end
 
         results = MobileCommandRecoveryComposition.reconcile_use_case.call(
           commands: commands,
@@ -33,15 +41,17 @@ module Api
       private
 
       def commands
+        return @commands if defined?(@commands)
+
         data = request.request_parameters.fetch("data")
         value = data.respond_to?(:to_unsafe_h) ? data.to_unsafe_h : data
         unless value.is_a?(Hash) && value.keys == [ "commands" ] && value["commands"].is_a?(Array)
           raise Platform::MobileCommandRecovery::Application::Errors::InvalidRequest
         end
-        value.fetch("commands").map do |command|
+        @commands = value.fetch("commands").map do |command|
           command.respond_to?(:to_unsafe_h) ? command.to_unsafe_h : command
         end
-      rescue KeyError
+      rescue KeyError, TypeError
         raise Platform::MobileCommandRecovery::Application::Errors::InvalidRequest
       end
 

@@ -12,7 +12,8 @@ module Api
         return unless authorize_pos_business!(
           capability: Identity::Domain::ValueObjects::PosCapability::PREPARATION_WORK_READ,
           branch_reference: branch_reference,
-          resource_branch_reference: branch_reference
+          resource_branch_reference: branch_reference,
+          require_order_read_scope: true
         )
 
         page_request = preparation_ticket_page_request(branch_reference.value)
@@ -20,7 +21,8 @@ module Api
 
         result = PreparationComposition.preparation_tickets_query.call(
           branch_reference: Preparation::Application::Contracts::BranchReference.new(branch_reference.value),
-          page_request: page_request
+          page_request: page_request,
+          visibility_scope: preparation_order_visibility_scope
         )
         if result.found?
           next_cursor = cursor_codec.encode(
@@ -53,12 +55,14 @@ module Api
         return unless authorize_pos_business!(
           capability: Identity::Domain::ValueObjects::PosCapability::PREPARATION_WORK_READ,
           branch_reference: branch_reference,
-          resource_branch_reference: branch_reference
+          resource_branch_reference: branch_reference,
+          require_order_read_scope: true
         )
 
         result = PreparationComposition.preparation_ticket_query.call(
           branch_reference: Preparation::Application::Contracts::BranchReference.new(branch_reference.value),
-          ticket_reference: ticket_reference
+          ticket_reference: ticket_reference,
+          visibility_scope: preparation_order_visibility_scope
         )
         if result.found?
           response.set_header("ETag", PreparationTicketPresenter.etag(result.ticket))
@@ -73,6 +77,10 @@ module Api
       end
 
       private
+
+      def preparation_order_visibility_scope
+        PreparationOrderVisibilityScopeAdapter.new.call(read_scope: current_order_read_scope)
+      end
 
       def identity_branch_reference(value)
         Identity::Application::Contracts::IdentityBranchReference.new(value)

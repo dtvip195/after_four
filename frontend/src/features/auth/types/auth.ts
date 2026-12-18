@@ -22,7 +22,7 @@ type BranchMembership = {
   branchTimezoneName: string
   permissionProfileName: string
   permissionProfileVersion: number
-  roleKey: string
+  roleKey: string | null
   effectiveCapabilities: string[]
 }
 

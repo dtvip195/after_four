@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test"
 
 import { CommandIntentRegistry } from "../../src/features/pos/lib/command-intent"
+import {
+  CommandOutcomeStore,
+  CommandRetryBlockedError,
+} from "../../src/features/pos/lib/command-outcome-store"
+import { OperationEpoch } from "../../src/features/pos/lib/operation-epoch"
 import { array, envelope, integer, pageMeta, resource, string } from "../../src/lib/contract-decoder"
 import { ApiRepresentationError, ApiTransportError } from "../../src/lib/api-client"
 import { decodeOrderOperation } from "../../src/features/pos/order-api"
@@ -28,6 +33,56 @@ test("releases an idempotency key after a definitive response or rejection", () 
   const rejectedKey = registry.key("refund", "order-1:1000")
   registry.failed("refund", new Error("definitive validation rejection"))
   expect(registry.key("refund", "order-1:1000")).not.toBe(rejectedKey)
+})
+
+test("retains committed and unknown command evidence independently of the selected Branch", () => {
+  const store = new CommandOutcomeStore()
+  store.pending({
+    idempotencyKey: "web-command-00000001",
+    slot: "cash",
+    fingerprint: "order-1",
+    branchId: "branch-1",
+    branchName: "Chi nhánh Một",
+    commandLabel: "Xác nhận thanh toán tiền mặt",
+    resourceReference: "order-1",
+  })
+  store.committed("web-command-00000001", "payment-attempt-1")
+
+  store.pending({
+    idempotencyKey: "web-command-00000002",
+    slot: "refund",
+    fingerprint: "refund-1",
+    branchId: "branch-2",
+    branchName: "Chi nhánh Hai",
+    commandLabel: "Thực hiện hoàn tiền",
+    resourceReference: "refund-1",
+  })
+  store.unknown("web-command-00000002")
+
+  expect(store.snapshot()).toMatchObject([
+    { branchId: "branch-1", status: "committed", resultReference: "payment-attempt-1" },
+    { branchId: "branch-2", status: "unknown", resultReference: null },
+  ])
+  expect(() => store.assertRetryAllowed("refund", "refund-1", "branch-2"))
+    .toThrow(CommandRetryBlockedError)
+  expect(() => store.assertRetryAllowed("refund", "changed-refund-payload", "branch-2"))
+    .toThrow(CommandRetryBlockedError)
+
+  store.reconciling("web-command-00000002")
+  store.reconciled("web-command-00000002", "failed", null)
+  expect(() => store.assertRetryAllowed("refund", "refund-1", "branch-2")).not.toThrow()
+})
+
+test("uses one operation epoch for reload and Branch selection responses", () => {
+  const epoch = new OperationEpoch()
+  const firstReload = epoch.begin()
+  const selection = epoch.begin()
+  expect(epoch.isCurrent(firstReload)).toBe(false)
+  expect(epoch.isCurrent(selection)).toBe(true)
+
+  const newerReload = epoch.begin()
+  expect(epoch.isCurrent(selection)).toBe(false)
+  expect(epoch.isCurrent(newerReload)).toBe(true)
 })
 
 test("strict contract primitives reject malformed representations", () => {

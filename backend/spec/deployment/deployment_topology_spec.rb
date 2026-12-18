@@ -138,6 +138,7 @@ RSpec.describe "deployment security topology" do
       expect(migration.dig("environment", environment_name)).to eq(expected_path)
     end
     platform_root_secret_names = %w[
+      platform_root_ingress_signing_key
       platform_root_pin_pepper
       platform_root_pin_reset_verifier_key
       platform_root_totp_recovery_verifier_key
@@ -215,6 +216,11 @@ RSpec.describe "deployment security topology" do
           "file" =>
             "${AF_ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT_FILE:?set " \
               "AF_ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT_FILE}"
+        },
+        "platform_root_ingress_signing_key" => {
+          "file" =>
+            "${AF_PLATFORM_ROOT_INGRESS_SIGNING_KEY_FILE:?set " \
+              "AF_PLATFORM_ROOT_INGRESS_SIGNING_KEY_FILE}"
         },
         "platform_root_pin_pepper" => {
           "file" => "${AF_PLATFORM_ROOT_PIN_PEPPER_FILE:?set AF_PLATFORM_ROOT_PIN_PEPPER_FILE}"
@@ -360,6 +366,7 @@ RSpec.describe "deployment security topology" do
       secret_key_base
       platform_notification_encryption_keys
       platform_notification_digest_key
+      platform_root_ingress_signing_key
       platform_root_pin_pepper
       platform_root_pin_reset_verifier_key
       platform_root_totp_recovery_verifier_key

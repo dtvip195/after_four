@@ -1,9 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { CommandIntentRegistry } from "@/features/pos/lib/command-intent"
+import {
+  CommandRetryBlockedError,
+  commandOutcomeStore,
+} from "@/features/pos/lib/command-outcome-store"
+import { reconcileCommand } from "@/features/pos/command-reconciliation-api"
 import { ApiTransportError } from "@/lib/api-client"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
-import { StaleBranchResponseError } from "@/features/pos/hooks/use-branch-response-guard"
+
+import type { CommandReconciliationDescriptor } from "@/features/pos/lib/command-outcome-store"
+
+type CommandIntentOptions = Readonly<{
+  commandLabel?: string
+  resourceReference?: string
+  reconciliation?: CommandReconciliationDescriptor
+}>
+
+class StaleBranchCommandResponseError extends Error {
+  constructor() {
+    super("Kết quả thuộc Chi nhánh trước và chỉ được lưu trong bằng chứng thao tác.")
+    this.name = "StaleBranchCommandResponseError"
+  }
+}
 
 function useCommandIntent() {
   const { branch, captureBranchScope, isBranchScopeCurrent } = useBranchScope()
@@ -23,26 +42,55 @@ function useCommandIntent() {
       if (branchRun !== activeRun.current) return
 
       setBusySlot(null)
-      setCommandError(null)
-      setUnknownOutcome(false)
     })
   }, [branch?.id])
 
-  const runCommand = useCallback(async <T,>(slot: string, fingerprint: string, operation: (key: string) => Promise<T>) => {
+  const runCommand = useCallback(async <T,>(
+    slot: string,
+    fingerprint: string,
+    operation: (key: string) => Promise<T>,
+    options: CommandIntentOptions = {},
+  ) => {
     const scope = captureBranchScope()
+    if (!scope.branchId) throw new Error("Chưa chọn Chi nhánh cho thao tác.")
+    try {
+      commandOutcomeStore.assertRetryAllowed(slot, fingerprint, scope.branchId)
+    } catch (caught: unknown) {
+      if (caught instanceof CommandRetryBlockedError) setCommandError(caught)
+      throw caught
+    }
     const run = ++activeRun.current
     const key = intents.current.key(slot, fingerprint)
+    commandOutcomeStore.pending({
+      idempotencyKey: key,
+      slot,
+      fingerprint,
+      branchId: scope.branchId,
+      branchName: branch?.name ?? "Chi nhánh chưa xác định",
+      commandLabel: options.commandLabel ?? "Thao tác POS",
+      resourceReference: options.resourceReference ?? "Đang chờ dữ liệu đối chiếu",
+      reconciliation: options.reconciliation ?? null,
+    })
     setBusySlot(slot)
     setCommandError(null)
     setUnknownOutcome(false)
     try {
       const result = await operation(key)
-      if (!isBranchScopeCurrent(scope)) throw new StaleBranchResponseError()
+      commandOutcomeStore.committed(key, resultReference(result))
       intents.current.resolved(slot)
+      if (!isBranchScopeCurrent(scope)) throw new StaleBranchCommandResponseError()
       return result
     } catch (caught: unknown) {
-      if (caught instanceof StaleBranchResponseError) throw caught
+      if (caught instanceof StaleBranchCommandResponseError) throw caught
       intents.current.failed(slot, caught)
+      if (caught instanceof ApiTransportError) {
+        commandOutcomeStore.unknown(key)
+        if (options.reconciliation && isBranchScopeCurrent(scope)) {
+          await reconcileUnknownCommand(
+            scope.branchId, key, slot, options.reconciliation, intents.current
+          )
+        }
+      } else commandOutcomeStore.failed(key)
       if (run === activeRun.current && isBranchScopeCurrent(scope)) {
         setCommandError(caught)
         setUnknownOutcome(caught instanceof ApiTransportError)
@@ -51,9 +99,33 @@ function useCommandIntent() {
     } finally {
       if (run === activeRun.current && isBranchScopeCurrent(scope)) setBusySlot(null)
     }
-  }, [captureBranchScope, isBranchScopeCurrent])
+  }, [branch?.name, captureBranchScope, isBranchScopeCurrent])
 
   return { busySlot, clearCommandState, commandError, runCommand, unknownOutcome }
 }
 
+async function reconcileUnknownCommand(
+  branchId: string,
+  idempotencyKey: string,
+  slot: string,
+  descriptor: CommandReconciliationDescriptor,
+  intents: CommandIntentRegistry,
+) {
+  commandOutcomeStore.reconciling(idempotencyKey)
+  try {
+    const result = await reconcileCommand(branchId, idempotencyKey, descriptor)
+    commandOutcomeStore.reconciled(idempotencyKey, result.outcome, result.resultReference)
+    if (result.outcome !== "unknown") intents.resolved(slot)
+  } catch {
+    commandOutcomeStore.unknown(idempotencyKey)
+  }
+}
+
+function resultReference(result: unknown) {
+  if (typeof result !== "object" || result === null) return null
+  const candidate = "id" in result ? result.id : null
+  return typeof candidate === "string" && candidate.length > 0 ? candidate : null
+}
+
 export { useCommandIntent }
+export type { CommandIntentOptions }

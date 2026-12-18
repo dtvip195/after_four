@@ -21,6 +21,15 @@ RSpec.describe "AccessControl context boundary" do
     end
   end
 
+  it "keeps AccessControl Domain independent of every other Bounded Context Domain" do
+    domain_files = Dir[Rails.root.join("app/contexts/access_control/domain/**/*.rb")].sort
+    forbidden = /\b(?:Identity|BrandManagement|Orders|Payments|Preparation|Catalog)::Domain\b/
+
+    domain_files.each do |path|
+      expect(File.read(path)).not_to match(forbidden), path
+    end
+  end
+
   it "defines narrow owning-context Application ports for identity and Brand data" do
     identity_port = File.read(
       Rails.root.join("app/contexts/identity/application/ports/access_control_directory.rb")

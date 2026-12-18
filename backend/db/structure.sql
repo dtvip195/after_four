@@ -4,7 +4,7 @@
 
 
 -- Dumped from database version 18.7 (Debian 18.7-1.pgdg13+5)
--- Dumped by pg_dump version 18.7 (Debian 18.7-1.pgdg13+5)
+-- Dumped by pg_dump version 18.7 (Debian 18.7-1.pgdg12+5)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -158,9 +158,6 @@ BEGIN
     JOIN public.permission_profiles AS profiles
       ON profiles.id = revisions.permission_profile_id
      AND profiles.brand_id = revisions.brand_id
-    JOIN public.permission_grants AS grants
-      ON grants.permission_profile_revision_id = revisions.id
-     AND grants.capability_code = p_capability
    WHERE sessions.id = p_session_id
      AND sessions.user_id = p_actor_id
      AND sessions.secret_verifier_digest = encode(
@@ -176,6 +173,26 @@ BEGIN
      AND branches.platform_status = 'active'
      AND revisions.status IN ('published', 'superseded')
      AND profiles.status = 'active'
+     AND EXISTS (
+       WITH RECURSIVE revision_chain(id, parent_id) AS (
+         SELECT revisions.id, revisions.parent_permission_profile_revision_id
+         UNION
+         SELECT parents.id, parents.parent_permission_profile_revision_id
+           FROM public.permission_profile_revisions AS parents
+           JOIN revision_chain AS children ON parents.id = children.parent_id
+           JOIN public.permission_profiles AS parent_profiles
+             ON parent_profiles.id = parents.permission_profile_id
+            AND parent_profiles.brand_id = parents.brand_id
+            AND parent_profiles.status = 'active'
+          WHERE parents.brand_id = p_brand_id
+            AND parents.status IN ('published', 'superseded')
+       )
+       SELECT 1
+         FROM revision_chain
+         JOIN public.permission_grants AS effective_grants
+           ON effective_grants.permission_profile_revision_id = revision_chain.id
+          AND effective_grants.capability_code = p_capability
+     )
      AND (
        p_capability NOT IN (
          'pos.reporting.daily_close.read',
@@ -183,9 +200,23 @@ BEGIN
          'pos.reporting.daily_close.finalize'
        )
        OR EXISTS (
+         WITH RECURSIVE report_revision_chain(id, parent_id) AS (
+           SELECT revisions.id, revisions.parent_permission_profile_revision_id
+           UNION
+           SELECT parents.id, parents.parent_permission_profile_revision_id
+             FROM public.permission_profile_revisions AS parents
+             JOIN report_revision_chain AS children ON parents.id = children.parent_id
+             JOIN public.permission_profiles AS parent_profiles
+               ON parent_profiles.id = parents.permission_profile_id
+              AND parent_profiles.brand_id = parents.brand_id
+              AND parent_profiles.status = 'active'
+            WHERE parents.brand_id = p_brand_id
+              AND parents.status IN ('published', 'superseded')
+         )
          SELECT 1
-           FROM public.report_permission_grants AS report_grants
-          WHERE report_grants.permission_profile_revision_id = revisions.id
+           FROM report_revision_chain
+           JOIN public.report_permission_grants AS report_grants
+             ON report_grants.permission_profile_revision_id = report_revision_chain.id
             AND report_grants.report_category IN ('sales', 'all')
             AND report_grants.period_scope = 'daily'
             AND report_grants.branch_scope IN (
@@ -193,7 +224,7 @@ BEGIN
             )
        )
      )
-   FOR SHARE OF sessions, users, memberships, branches, revisions, profiles, grants;
+   FOR SHARE OF sessions, users, memberships, branches, revisions, profiles;
   RETURN COALESCE(v_authorized, false);
 END;
 $$;
@@ -3948,6 +3979,93 @@ BEGIN
     v_session.id,
     v_idle_expires_at,
     v_session.absolute_expires_at;
+END;
+$$;
+
+
+--
+-- Name: identity_compare_and_select_workforce_branch(uuid, character varying, uuid, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.identity_compare_and_select_workforce_branch(p_session_id uuid, p_session_secret character varying, p_membership_id uuid, p_expected_version integer) RETURNS TABLE(selection_status character varying, branch_context_version integer, selected_membership_id uuid)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+  v_session public.authentication_sessions%ROWTYPE;
+  v_user public.users%ROWTYPE;
+  v_membership public.workforce_branch_memberships%ROWTYPE;
+  v_now timestamptz := clock_timestamp();
+BEGIN
+  IF p_session_id IS NULL OR p_membership_id IS NULL OR p_session_secret IS NULL
+    OR length(p_session_secret) NOT BETWEEN 32 AND 128
+    OR p_expected_version IS NULL OR p_expected_version < 0 THEN
+    RETURN QUERY SELECT 'denied'::varchar, NULL::integer, NULL::uuid;
+    RETURN;
+  END IF;
+
+  SELECT sessions.* INTO v_session FROM public.authentication_sessions AS sessions
+  WHERE sessions.id = p_session_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'denied'::varchar, NULL::integer, NULL::uuid;
+    RETURN;
+  END IF;
+  SELECT users.* INTO v_user FROM public.users AS users
+  WHERE users.id = v_session.user_id FOR SHARE;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'denied'::varchar, NULL::integer, NULL::uuid;
+    RETURN;
+  END IF;
+
+  IF v_session.secret_verifier_digest <> encode(
+      public.digest(convert_to(p_session_secret, 'UTF8'), 'sha256'), 'hex'
+    ) OR v_session.revoked_at IS NOT NULL
+    OR v_now >= v_session.idle_expires_at OR v_now >= v_session.absolute_expires_at
+    OR v_session.brand_id <> v_user.brand_id
+    OR v_session.security_version <> v_user.security_version
+    OR v_user.status <> 'active' THEN
+    RETURN QUERY SELECT 'denied'::varchar, NULL::integer, NULL::uuid;
+    RETURN;
+  END IF;
+
+  IF v_session.branch_context_version <> p_expected_version THEN
+    RETURN QUERY SELECT 'stale'::varchar, v_session.branch_context_version,
+      v_session.workforce_branch_membership_id;
+    RETURN;
+  END IF;
+
+  SELECT memberships.* INTO v_membership
+  FROM public.workforce_branch_memberships AS memberships
+  JOIN public.branches AS branches
+    ON branches.id = memberships.branch_id
+   AND branches.brand_id = memberships.brand_id
+   AND branches.platform_status = 'active'
+  JOIN public.permission_profile_revisions AS revisions
+    ON revisions.id = memberships.permission_profile_revision_id
+   AND revisions.brand_id = memberships.brand_id
+   AND revisions.status IN ('published', 'superseded')
+  JOIN public.permission_profiles AS profiles
+    ON profiles.id = revisions.permission_profile_id
+   AND profiles.brand_id = memberships.brand_id
+   AND profiles.status = 'active'
+  WHERE memberships.id = p_membership_id
+    AND memberships.user_id = v_user.id
+    AND memberships.brand_id = v_user.brand_id
+    AND memberships.status = 'active'
+  FOR SHARE OF memberships, branches, revisions, profiles;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'denied'::varchar, v_session.branch_context_version,
+      v_session.workforce_branch_membership_id;
+    RETURN;
+  END IF;
+
+  UPDATE public.authentication_sessions AS sessions
+  SET workforce_branch_membership_id = v_membership.id,
+      branch_context_version = sessions.branch_context_version + 1,
+      lock_version = sessions.lock_version + 1,
+      updated_at = GREATEST(v_now, sessions.updated_at + interval '1 microsecond')
+  WHERE sessions.id = v_session.id;
+  RETURN QUERY SELECT 'selected'::varchar, p_expected_version + 1, v_membership.id;
 END;
 $$;
 
@@ -9217,6 +9335,7 @@ BEGIN
      OR NEW.branch_id IS DISTINCT FROM OLD.branch_id
      OR NEW.order_number_snapshot IS DISTINCT FROM OLD.order_number_snapshot
      OR NEW.source_snapshot_fingerprint IS DISTINCT FROM OLD.source_snapshot_fingerprint
+     OR NEW.order_created_at IS DISTINCT FROM OLD.order_created_at
      OR NEW.accepted_at IS DISTINCT FROM OLD.accepted_at
      OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     RAISE EXCEPTION 'preparation_ticket_source_evidence_immutable'
@@ -10432,6 +10551,8 @@ CREATE TABLE public.authentication_sessions (
     brand_id uuid,
     workforce_branch_membership_id uuid,
     security_version integer DEFAULT 1 NOT NULL,
+    branch_context_version integer DEFAULT 0 NOT NULL,
+    CONSTRAINT authentication_sessions_branch_context_version_nonnegative CHECK ((branch_context_version >= 0)),
     CONSTRAINT authentication_sessions_csrf_digest_format CHECK (((csrf_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT authentication_sessions_expiry_order CHECK ((idle_expires_at <= absolute_expires_at)),
     CONSTRAINT authentication_sessions_lock_version_nonnegative CHECK ((lock_version >= 0)),
@@ -12466,10 +12587,12 @@ CREATE TABLE public.owner_authentication_sessions (
     brand_id uuid,
     authentication_method character varying(32) DEFAULT 'legacy_webauthn'::character varying NOT NULL,
     selected_branch_id uuid,
+    branch_context_version integer DEFAULT 0 NOT NULL,
     CONSTRAINT owner_session_authentication_method CHECK (((authentication_method)::text = ANY ((ARRAY['legacy_webauthn'::character varying, 'password'::character varying])::text[]))),
     CONSTRAINT owner_session_digest_format CHECK ((((secret_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((csrf_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT owner_session_expiry_order CHECK ((idle_expires_at <= absolute_expires_at)),
-    CONSTRAINT owner_session_selected_branch_requires_brand CHECK (((selected_branch_id IS NULL) OR (brand_id IS NOT NULL)))
+    CONSTRAINT owner_session_selected_branch_requires_brand CHECK (((selected_branch_id IS NULL) OR (brand_id IS NOT NULL))),
+    CONSTRAINT owner_sessions_branch_context_version_nonnegative CHECK ((branch_context_version >= 0))
 );
 
 
@@ -13154,10 +13277,30 @@ CREATE TABLE public.platform_root_authentication_sessions (
     updated_at timestamp(6) with time zone NOT NULL,
     authentication_method character varying(32) DEFAULT 'legacy_webauthn'::character varying CONSTRAINT platform_root_authentication_ses_authentication_method_not_null NOT NULL,
     totp_step bigint,
+    platform_root_managed_device_id uuid,
     CONSTRAINT platform_root_session_authentication_evidence CHECK (((((authentication_method)::text = 'legacy_webauthn'::text) AND (authenticated_credential_id IS NOT NULL) AND (totp_step IS NULL)) OR (((authentication_method)::text = 'pin_totp'::text) AND (authenticated_credential_id IS NULL) AND (totp_step IS NOT NULL)))),
     CONSTRAINT platform_root_session_authentication_method CHECK (((authentication_method)::text = ANY ((ARRAY['legacy_webauthn'::character varying, 'pin_totp'::character varying])::text[]))),
     CONSTRAINT platform_root_session_digest_format CHECK ((((secret_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((csrf_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT platform_root_session_expiry_order CHECK ((idle_expires_at <= absolute_expires_at))
+);
+
+
+--
+-- Name: platform_root_device_proofs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_root_device_proofs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    platform_root_managed_device_id uuid CONSTRAINT platform_root_device_proofs_platform_root_managed_devi_not_null NOT NULL,
+    nonce_digest character varying(64) NOT NULL,
+    request_fingerprint character varying(64) NOT NULL,
+    issued_at timestamp(6) with time zone NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    consumed_at timestamp(6) with time zone NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_root_device_proofs_digest_format CHECK ((((nonce_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((request_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT platform_root_device_proofs_time_order CHECK (((issued_at <= consumed_at) AND (consumed_at <= expires_at)))
 );
 
 
@@ -13202,6 +13345,29 @@ CREATE TABLE public.platform_root_identities (
     CONSTRAINT platform_root_singleton_key CHECK ((singleton_key = 1)),
     CONSTRAINT platform_root_status_allowed CHECK (((status)::text = ANY ((ARRAY['pending_bootstrap'::character varying, 'active'::character varying, 'recovery_locked'::character varying, 'suspended'::character varying])::text[]))),
     CONSTRAINT platform_root_totp_step_nonnegative CHECK (((totp_last_consumed_step IS NULL) OR (totp_last_consumed_step >= 0)))
+);
+
+
+--
+-- Name: platform_root_managed_devices; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_root_managed_devices (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    identity_digest character varying(64) NOT NULL,
+    label character varying(120) NOT NULL,
+    platform character varying(32) NOT NULL,
+    status character varying(16) DEFAULT 'pending'::character varying NOT NULL,
+    registered_at timestamp(6) with time zone NOT NULL,
+    approved_at timestamp(6) with time zone,
+    revoked_at timestamp(6) with time zone,
+    revocation_reason character varying(500),
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT platform_root_managed_devices_identity_digest CHECK (((identity_digest)::text ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT platform_root_managed_devices_lifecycle CHECK (((((status)::text = 'pending'::text) AND (approved_at IS NULL) AND (revoked_at IS NULL)) OR (((status)::text = 'active'::text) AND (approved_at IS NOT NULL) AND (revoked_at IS NULL)) OR (((status)::text = 'revoked'::text) AND (revoked_at IS NOT NULL)))),
+    CONSTRAINT platform_root_managed_devices_platform CHECK (((platform)::text = ANY ((ARRAY['windows_server'::character varying, 'macos'::character varying, 'other_managed'::character varying])::text[]))),
+    CONSTRAINT platform_root_managed_devices_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying, 'revoked'::character varying])::text[])))
 );
 
 
@@ -13761,6 +13927,7 @@ CREATE TABLE public.preparation_tickets (
     updated_at timestamp(6) with time zone NOT NULL,
     service_channel character varying(16) NOT NULL,
     table_reference_snapshot character varying(32),
+    order_created_at timestamp with time zone NOT NULL,
     CONSTRAINT preparation_tickets_lifecycle_shape CHECK (((((status)::text = 'queued'::text) AND (started_at IS NULL) AND (completed_by_actor_id IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'in_progress'::text) AND (started_at IS NOT NULL) AND (completed_by_actor_id IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'completed'::text) AND (started_at IS NOT NULL) AND (completed_by_actor_id IS NOT NULL) AND (completed_at IS NOT NULL)))),
     CONSTRAINT preparation_tickets_lock_version_nonnegative CHECK ((lock_version >= 0)),
     CONSTRAINT preparation_tickets_order_number_present CHECK (((char_length(btrim((order_number_snapshot)::text)) >= 1) AND (char_length(btrim((order_number_snapshot)::text)) <= 64))),
@@ -15484,11 +15651,27 @@ ALTER TABLE ONLY public.platform_root_authentication_sessions
 
 
 --
+-- Name: platform_root_device_proofs platform_root_device_proofs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_device_proofs
+    ADD CONSTRAINT platform_root_device_proofs_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: platform_root_identities platform_root_identities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.platform_root_identities
     ADD CONSTRAINT platform_root_identities_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_root_managed_devices platform_root_managed_devices_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_managed_devices
+    ADD CONSTRAINT platform_root_managed_devices_pkey PRIMARY KEY (id);
 
 
 --
@@ -17141,6 +17324,13 @@ CREATE UNIQUE INDEX index_preparation_tickets_on_identity_scope ON public.prepar
 
 
 --
+-- Name: index_preparation_tickets_on_visibility_window; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_preparation_tickets_on_visibility_window ON public.preparation_tickets USING btree (branch_id, order_created_at, created_at, id);
+
+
+--
 -- Name: index_preparation_transition_contexts_on_backend_transaction; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17694,10 +17884,31 @@ CREATE INDEX ix_platform_root_credentials_recovery_request ON public.platform_ro
 
 
 --
+-- Name: ix_platform_root_device_proofs_device; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_root_device_proofs_device ON public.platform_root_device_proofs USING btree (platform_root_managed_device_id);
+
+
+--
+-- Name: ix_platform_root_device_proofs_expiry; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_root_device_proofs_expiry ON public.platform_root_device_proofs USING btree (expires_at);
+
+
+--
 -- Name: ix_platform_root_sessions_active; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_platform_root_sessions_active ON public.platform_root_authentication_sessions USING btree (platform_root_identity_id, revoked_at);
+
+
+--
+-- Name: ix_platform_root_sessions_managed_device; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_root_sessions_managed_device ON public.platform_root_authentication_sessions USING btree (platform_root_managed_device_id);
 
 
 --
@@ -18769,6 +18980,20 @@ CREATE UNIQUE INDEX uq_platform_root_account_identifier ON public.platform_root_
 --
 
 CREATE UNIQUE INDEX uq_platform_root_active_recovery_purpose ON public.platform_root_recovery_credentials USING btree (platform_root_identity_id, purpose) WHERE ((status)::text = 'active'::text);
+
+
+--
+-- Name: uq_platform_root_device_proof_nonce; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_root_device_proof_nonce ON public.platform_root_device_proofs USING btree (nonce_digest);
+
+
+--
+-- Name: uq_platform_root_managed_device_identity; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_platform_root_managed_device_identity ON public.platform_root_managed_devices USING btree (identity_digest);
 
 
 --
@@ -23050,6 +23275,14 @@ ALTER TABLE ONLY public.solid_queue_ready_executions
 
 
 --
+-- Name: platform_root_device_proofs fk_rails_83c13b2b9a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_device_proofs
+    ADD CONSTRAINT fk_rails_83c13b2b9a FOREIGN KEY (platform_root_managed_device_id) REFERENCES public.platform_root_managed_devices(id) ON DELETE RESTRICT;
+
+
+--
 -- Name: report_permission_grants fk_rails_83ed2444cc; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -23431,6 +23664,14 @@ ALTER TABLE ONLY public.inventory_materials
 
 ALTER TABLE ONLY public.preparation_remakes
     ADD CONSTRAINT fk_rails_abd23d42ab FOREIGN KEY (order_cancellation_case_id) REFERENCES public.order_cancellation_cases(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_root_authentication_sessions fk_rails_acf225ab22; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_root_authentication_sessions
+    ADD CONSTRAINT fk_rails_acf225ab22 FOREIGN KEY (platform_root_managed_device_id) REFERENCES public.platform_root_managed_devices(id) ON DELETE RESTRICT;
 
 
 --
@@ -25193,6 +25434,10 @@ INSERT INTO public.owner_governance_policies (
   (gen_random_uuid(), 'qualified-majority-v2', 'approved', 'two_thirds_active_owners', 'two_thirds_non_target_owners', TRUE, TRUE, '{"actions": {"add": {"threshold": "ceil(2n/3)", "notice_hours": 48}, "depart": {"threshold": "signed_self_request", "notice_hours": 72}, "remove": {"threshold": "ceil(2n/3)", "notice_hours": 72, "root_countersign": true}, "restore": {"threshold": "floor(n/2)+1", "notice_hours": 0, "root_countersign_if_root_suspended": true}, "suspend": {"threshold": "floor(n/2)+1", "notice_hours": 24}, "emergency_suspend": {"review_hours": 72, "review_threshold": "floor(n/2)+1", "initial_threshold": "root_containment_then_owner_review"}}, "non_response": "abstention", "root_is_owner": false, "policy_version": "qualified-majority-v2", "equal_owner_authority": true, "proposal_expiry_hours": 168, "protect_final_active_owner": true}'::jsonb, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', NULL, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', TIMESTAMPTZ '2026-12-16 03:20:27.958903+00');
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261217137300'),
+('20261217137200'),
+('20261217137100'),
+('20261217137000'),
 ('20261217136000'),
 ('20261217135000'),
 ('20261217134000'),

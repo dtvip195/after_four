@@ -1,0 +1,97 @@
+version: 1
+
+# Evidence IDs are stable matrix references. The verifier requires both the
+# file and the literal RSpec identifier to exist; a file path alone is not
+# accepted as proof.
+evidence:
+  policy_action_matrix:
+    spec: spec/policies/api/v1/authorization_policies_spec.rb
+    identifier: binds every protected policy action to its declared authority contract and capability
+  policy_scope_matrix:
+    spec: spec/policies/api/v1/authorization_policies_spec.rb
+    identifier: resolves every declared collection to a sealed server-derived query scope
+  unauthenticated_route_matrix:
+    spec: spec/requests/api_authorization_route_coverage_spec.rb
+    identifier: denies an unauthenticated request to every protected API route
+  business_authority_freshness:
+    spec: spec/domains/access_control/application/brand_operational_session_authorization_spec.rb
+    identifier: observes role replacement on the next decision without trusting stale session claims
+  owner_authority_revocation:
+    spec: spec/domains/access_control/application/authorize_owner_branch_operation_spec.rb
+    identifier: denies a revoked Owner session immediately
+  identity_session_revocation:
+    spec: spec/domains/identity/infrastructure/session_store_spec.rb
+    identifier: revoked
+  root_device_and_session:
+    spec: spec/requests/platform_root_managed_device_policy_spec.rb
+    identifier: rejects every Root ceremony and session action before dispatch when device proof is missing
+  resend_current_and_tamper:
+    spec: spec/domains/platform/notifications/resend_webhook_verifier_spec.rb
+    identifier: accepts a current signed event and rejects tampering
+  resend_stale_timestamp:
+    spec: spec/domains/platform/notifications/resend_webhook_verifier_spec.rb
+    identifier: rejects a correctly signed event whose SDK timestamp tolerance has expired
+
+controller_suites:
+  api/v1/auth/sessions: { spec: spec/requests/identity_sessions_spec.rb, identifier: Identity sessions }
+  api/v1/mobile/sessions: { spec: spec/requests/mobile_identity_sessions_spec.rb, identifier: Mobile Identity sessions }
+  api/v1/workforce_branch_sessions: { spec: spec/requests/brand_scoped_workforce_authentication_spec.rb, identifier: Brand-scoped workforce authentication }
+  api/v1/platform_root_authentication: { spec: spec/requests/platform_root_pin_totp_authentication_spec.rb, identifier: Platform Root PIN and TOTP authentication }
+  api/v1/owner_authentication: { spec: spec/requests/platform_root_independent_owner_brand_spec.rb, identifier: Platform Root independent Owner and Brand provisioning }
+  api/v1/owner_invitations: { spec: spec/requests/platform_root_independent_owner_brand_spec.rb, identifier: Platform Root independent Owner and Brand provisioning }
+  api/v1/workforce_invitations: { spec: spec/requests/workforce_public_credentials_spec.rb, identifier: Workforce invitation and recovery ingress }
+  api/v1/workforce_recoveries: { spec: spec/requests/workforce_public_credentials_spec.rb, identifier: Workforce invitation and recovery ingress }
+  api/v1/owner_branch_sessions: { spec: spec/requests/owner_pos_authorization_spec.rb, identifier: Owner POS authorization }
+  api/v1/owner_dashboard: { spec: spec/requests/owner_brand_management_and_permissions_spec.rb, identifier: Owner Brand management and Permission Settings }
+  api/v1/owner_brand_management: { spec: spec/requests/owner_brand_management_and_permissions_spec.rb, identifier: Owner Brand management and Permission Settings }
+  api/v1/owner_permission_settings: { spec: spec/requests/owner_brand_management_and_permissions_spec.rb, identifier: Owner Brand management and Permission Settings }
+  api/v1/owner_administration: { spec: spec/requests/owner_privileged_commands_spec.rb, identifier: Owner privileged command authorization }
+  api/v1/platform_notifications: { spec: spec/requests/platform_administration_authentication_spec.rb, identifier: Platform Administration authentication boundaries }
+  api/v1/owner_notifications: { spec: spec/requests/platform_administration_authentication_spec.rb, identifier: Platform Administration authentication boundaries }
+  api/v1/workforce_notifications: { spec: spec/requests/platform_administration_authentication_spec.rb, identifier: Platform Administration authentication boundaries }
+  api/v1/resend_webhooks: { spec: spec/domains/platform/notifications/resend_webhook_verifier_spec.rb, identifier: ResendWebhookVerifier }
+  api/v1/platform_administration: { spec: spec/requests/platform_administration_authentication_spec.rb, identifier: Platform Administration authentication boundaries }
+  api/v1/manager_workforce_invitations: { spec: spec/requests/owner_brand_management_and_permissions_spec.rb, identifier: Owner Brand management and Permission Settings }
+  api/v1/catalog_administration: { spec: spec/requests/catalog_administration_spec.rb, identifier: Catalog administration API }
+  api/v1/catalog_contexts: { spec: spec/requests/catalog_commercial_reads_spec.rb, identifier: Catalog commercial read API }
+  api/v1/pos_catalog_contexts: { spec: spec/requests/catalog_commercial_reads_spec.rb, identifier: Catalog commercial read API }
+  api/v1/catalog: { spec: spec/requests/catalog_commercial_reads_spec.rb, identifier: Catalog commercial read API }
+  api/v1/branch_availability: { spec: spec/requests/branch_availability_spec.rb, identifier: Branch availability API }
+  api/v1/inventory: { spec: spec/requests/inventory_spec.rb, identifier: Inventory API }
+  api/v1/customers: { spec: spec/requests/customers_and_loyalty_spec.rb, identifier: Customer and Loyalty API }
+  api/v1/loyalty: { spec: spec/requests/customers_and_loyalty_spec.rb, identifier: Customer and Loyalty API }
+  api/v1/mobile_command_reconciliations: { spec: spec/requests/pos_order_operations_spec.rb, identifier: reconciles a lost mobile Order response from its authoritative receipt without replay }
+  api/v1/orders: { spec: spec/requests/pos_order_reads_spec.rb, identifier: POS Order read API }
+  api/v1/order_operations: { spec: spec/requests/pos_order_operations_spec.rb, identifier: POS Order operations API }
+  api/v1/payments: { spec: spec/requests/pos_payment_operations_spec.rb, identifier: POS Payment operations API }
+  api/v1/payment_operations: { spec: spec/requests/pos_payment_operations_spec.rb, identifier: POS Payment operations API }
+  api/v1/order_cancellations: { spec: spec/requests/order_operational_recovery_spec.rb, identifier: Order operational recovery API }
+  api/v1/preparation_remakes: { spec: spec/requests/order_operational_recovery_spec.rb, identifier: Order operational recovery API }
+  api/v1/cash_sessions: { spec: spec/requests/cash_sessions_spec.rb, identifier: Cash Session API }
+  api/v1/daily_closings: { spec: spec/requests/daily_closings_spec.rb, identifier: Daily Closing API }
+  api/v1/print_jobs: { spec: spec/requests/preparation_ticket_reads_spec.rb, identifier: POS Preparation Ticket read API }
+  api/v1/preparation_dispatches: { spec: spec/requests/pos_payment_operations_spec.rb, identifier: POS Payment operations API }
+  api/v1/preparation_tickets: { spec: spec/requests/preparation_ticket_reads_spec.rb, identifier: POS Preparation Ticket read API }
+  api/v1/preparation_handoffs: { spec: spec/requests/preparation_ticket_reads_spec.rb, identifier: POS Preparation Ticket read API }
+  api/v1/preparation_execution: { spec: spec/requests/preparation_ticket_reads_spec.rb, identifier: POS Preparation Ticket read API }
+  api/v1/errors: { spec: spec/requests/api_error_response_spec.rb, identifier: API error responses }
+
+public_security_models:
+  public_credentials:
+    controls: password verification, exact tenant identifier, failure throttling, no-store response
+    evidence: []
+  platform_root_ceremony:
+    controls: private proxy plane, approved managed-device proof, one-time nonce, ceremony credential, throttling
+    evidence: [root_device_and_session]
+  invitation_token:
+    controls: high-entropy expiring single-use token, tenant-bound persistence, same-origin request, no-store response
+    evidence: []
+  recovery_token:
+    controls: high-entropy expiring single-use token, account binding, same-origin request, throttling, no-store response
+    evidence: []
+  signed_webhook:
+    controls: pinned Resend SDK signature and timestamp verification, provider event replay key, request throttling
+    evidence: [resend_current_and_tamper, resend_stale_timestamp]
+  catch_all:
+    controls: deterministic resource-independent 404 with no lookup
+    evidence: []

@@ -80,7 +80,14 @@ Zero tolerance here means every difference remains visible; it does not assert c
 
 ## 5. `LR-OD-04` — cancellation, Preparation consequence, remake, and closure
 
-**Status:** `DELEGATED_OWNER_DECISION_APPROVED`
+**Status:** `SUPERSEDED_FOR_ORDINARY_CANCELLATION`
+
+> The consequence matrix below is retained as historical decision evidence. The current
+> [Owner Decision Baseline](after_four_owner_decision_baseline.md) and
+> [ADR-0028](adr/0028-brand-operational-roles-and-sessions.md) supersede its ordinary-cancellation
+> eligibility: paid, financially unknown, or Preparation-linked Orders fail closed regardless of
+> approval. Refund, remake, waste, recovery, and customer-exception facts remain separate workflows;
+> they do not reopen ordinary cancellation.
 
 ### Selected consequence matrix
 

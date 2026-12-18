@@ -27,7 +27,12 @@ RSpec.describe Platform::MobileCommandRecovery::Application::UseCases::Reconcile
   it "has an authoritative resolver and target contract for every mobile operation" do
     expect(described_class::OPERATION_RESOLVERS.keys).to contain_exactly(
       "order.create", "order.item.add", "order.item.quantity.change", "order.item.remove",
-      "order.reprice", "order.confirm", "payment.cash.confirm", "order.cancellation.request",
+      "order.reprice", "order.table_reference.change", "order.confirm",
+      "payment.cash.confirm", "order.cancellation.request",
+      "payment.evidence.customer_claim", "payment.evidence.bank_observation",
+      "payment.reconciliation.approve", "payment.reconciliation.reject",
+      "payment.reconciliation.reopen", "payment.refund.request", "payment.refund.approve",
+      "payment.refund.execute", "payment.refund.fail",
       "cash.session.open", "cash.session.count", "preparation.item.start",
       "preparation.item.complete", "preparation.ticket.complete", "preparation.handoff.ready",
       "preparation.handoff.complete", "catalog.availability.change", "customer.register",
@@ -87,6 +92,25 @@ RSpec.describe Platform::MobileCommandRecovery::Application::UseCases::Reconcile
     ).first
 
     expect(result).to have_attributes(outcome: "unknown", resource: nil, committed_at: nil)
+  end
+
+  it "reports failed only when a durable lookup receipt proves the command failed" do
+    failed_lookup = RecordingMobileCommandLookup.new(receipt: receipt.merge(outcome: "failed"))
+    result = described_class.new(lookups: lookups.transform_values { failed_lookup }).call(
+      commands: [ {
+        "intent_id" => "intent-refund-failed", "operation" => "payment.refund.fail",
+        "target" => {
+          "kind" => "payment_refund", "order_id" => SecureRandom.uuid,
+          "refund_id" => SecureRandom.uuid
+        },
+        "idempotency_key" => "mobile-command-key-refund-failure"
+      } ],
+      brand_id: SecureRandom.uuid, branch_id: SecureRandom.uuid, actor_id: SecureRandom.uuid
+    ).first
+
+    expect(result).to have_attributes(
+      outcome: "failed", resource: include(type: "order"), committed_at: receipt.fetch(:committed_at)
+    )
   end
 
   it "fails closed for unknown operations, wrong targets and oversized batches" do
@@ -155,8 +179,29 @@ RSpec.describe Platform::MobileCommandRecovery::Application::UseCases::Reconcile
       Orders::Infrastructure::Persistence::OrderCancellationCaseRecord => %w[
         brand_id branch_id requested_by_actor_id request_idempotency_key order_id requested_at lock_version
       ],
+      Orders::Infrastructure::Persistence::OrderTableReferenceChangeRecord => %w[
+        brand_id branch_id actor_id idempotency_key order_id occurred_at
+      ],
       Payments::Infrastructure::Persistence::PaymentSettlementTransitionContextRecord => %w[
         brand_id branch_id actor_id order_id idempotency_key payment_method payment_attempt_id completed_at
+      ],
+      Payments::Infrastructure::Persistence::ReconciliationEvidenceRecord => %w[
+        brand_id branch_id order_id recorded_by_actor_id idempotency_key source_type created_at
+      ],
+      Payments::Infrastructure::Persistence::ReconciliationCaseRecord => %w[
+        brand_id branch_id order_id evidence_id
+      ],
+      Payments::Infrastructure::Persistence::ReconciliationDecisionRecord => %w[
+        payment_reconciliation_case_id actor_id idempotency_key decision decided_at
+      ],
+      Payments::Infrastructure::Persistence::RefundRecord => %w[
+        brand_id branch_id order_id requested_by_actor_id request_idempotency_key requested_at
+      ],
+      Payments::Infrastructure::Persistence::RefundApprovalRecord => %w[
+        payment_refund_id actor_id idempotency_key approved_at
+      ],
+      Payments::Infrastructure::Persistence::RefundExecutionAttemptRecord => %w[
+        payment_refund_id actor_id idempotency_key outcome executed_at
       ],
       CashManagement::Infrastructure::Persistence::CashSessionRecord => %w[
         brand_id branch_id custodian_actor_id open_idempotency_key opened_at lock_version
@@ -225,5 +270,33 @@ RSpec.describe Platform::MobileCommandRecovery::Application::UseCases::Reconcile
     Operations::Infrastructure::Persistence::ActiveRecordMobileCommandLookup.new.call(
       operation: "print_job.failed", target: { "print_job_id" => "print-job-id" }, **scope
     )
+  end
+
+
+  it "binds refund failure evidence to the exact tenant, actor, target and idempotency key" do
+    scope = {
+      brand_id: SecureRandom.uuid, branch_id: SecureRandom.uuid,
+      actor_id: SecureRandom.uuid, idempotency_key: "mobile-refund-failure-key-001"
+    }
+    target = { "order_id" => SecureRandom.uuid, "refund_id" => SecureRandom.uuid }
+    refund = instance_double(Payments::Infrastructure::Persistence::RefundRecord, id: target["refund_id"])
+    attempt = instance_double(
+      Payments::Infrastructure::Persistence::RefundExecutionAttemptRecord,
+      outcome: "failed", executed_at: Time.current
+    )
+    expect(Payments::Infrastructure::Persistence::RefundRecord).to receive(:find_by).with(
+      id: target["refund_id"], brand_id: scope.fetch(:brand_id),
+      branch_id: scope.fetch(:branch_id), order_id: target["order_id"]
+    ).and_return(refund)
+    expect(Payments::Infrastructure::Persistence::RefundExecutionAttemptRecord).to receive(:find_by).with(
+      payment_refund_id: target["refund_id"], actor_id: scope.fetch(:actor_id),
+      idempotency_key: scope.fetch(:idempotency_key)
+    ).and_return(attempt)
+
+    result = Payments::Infrastructure::Persistence::ActiveRecordMobileCommandLookup.new.call(
+      operation: "payment.refund.fail", target:, **scope
+    )
+
+    expect(result).to include(type: "payment_refund", id: target["refund_id"], outcome: "failed")
   end
 end

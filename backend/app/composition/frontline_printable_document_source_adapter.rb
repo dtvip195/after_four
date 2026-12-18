@@ -65,7 +65,8 @@ class FrontlinePrintableDocumentSourceAdapter
   def preparation_ticket(ticket_id, branch_id, read_scope)
     result = PreparationComposition.preparation_ticket_query.call(
       branch_reference: Preparation::Application::Contracts::BranchReference.new(branch_id),
-      ticket_reference: Preparation::Application::Contracts::PreparationTicketReference.new(ticket_id)
+      ticket_reference: Preparation::Application::Contracts::PreparationTicketReference.new(ticket_id),
+      visibility_scope: PreparationOrderVisibilityScopeAdapter.new.call(read_scope:)
     )
     raise Port::NotFound unless result.found?
 

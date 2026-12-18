@@ -72,10 +72,13 @@ module Platform
         AUTHENTICATION_PROCESS_SESSION_FUNCTIONS = %w[
           identity_authenticate_session identity_validate_session identity_verify_session_csrf
         ].freeze
-        BRAND_IDENTITY_SESSION_FUNCTIONS = %w[
-          identity_authenticate_brand_session identity_select_workforce_branch
-          identity_validate_brand_session identity_verify_brand_session_csrf
+        LEGACY_BRAND_IDENTITY_SESSION_FUNCTIONS = %w[
+          identity_select_workforce_branch
         ].freeze
+        BRAND_IDENTITY_SESSION_FUNCTIONS = (%w[
+          identity_authenticate_brand_session identity_compare_and_select_workforce_branch
+          identity_validate_brand_session identity_verify_brand_session_csrf
+        ] + LEGACY_BRAND_IDENTITY_SESSION_FUNCTIONS).freeze
         IDENTITY_SESSION_FUNCTIONS = (
           BASE_IDENTITY_SESSION_FUNCTIONS + NONRENEWING_IDENTITY_SESSION_FUNCTIONS +
             BRAND_IDENTITY_SESSION_FUNCTIONS
@@ -94,7 +97,7 @@ module Platform
           "public.identity_revoke_all_authentication_sessions(uuid, varchar, varchar)",
           "public.identity_validate_session(uuid, varchar)",
           "public.identity_authenticate_brand_session(uuid, varchar)",
-          "public.identity_select_workforce_branch(uuid, varchar, uuid)",
+          "public.identity_compare_and_select_workforce_branch(uuid, varchar, uuid, integer)",
           "public.identity_validate_brand_session(uuid, varchar)",
           "public.identity_verify_brand_session_csrf(uuid, uuid, varchar, varchar)"
         ].freeze
@@ -309,6 +312,7 @@ module Platform
         BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION = "20261216120000".freeze
         PERMISSION_PROFILE_AUTHORITY_CONTRACT_MIGRATION_VERSION = "20261216170000".freeze
         INACTIVE_PERMISSION_GRANT_RECONCILIATION_MIGRATION_VERSION = "20261216180000".freeze
+        PLATFORM_ROOT_MANAGED_DEVICE_MIGRATION_VERSION = "20261217137300".freeze
         BANK_BENEFICIARY_MIGRATION_VERSION = "20261213012000".freeze
         OWNER_STEP_UP_BINDING_MIGRATION_VERSION = "20261213014000".freeze
         STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION = "20261213020000".freeze
@@ -403,6 +407,12 @@ module Platform
         ].freeze
         PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES = %w[
           platform_administration_events
+        ].freeze
+        PLATFORM_ROOT_MANAGED_DEVICE_RUNTIME_READ_ONLY_TABLES = %w[
+          platform_root_managed_devices
+        ].freeze
+        PLATFORM_ROOT_MANAGED_DEVICE_RUNTIME_APPEND_ONLY_TABLES = %w[
+          platform_root_device_proofs
         ].freeze
         PLATFORM_ADMINISTRATION_RUNTIME_INSERT_TABLES = %w[
           employee_branch_assignments user_employee_links users
@@ -1417,6 +1427,9 @@ module Platform
           if migration_applied?(PLATFORM_ADMINISTRATION_MIGRATION_VERSION)
             tables.concat(PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES)
           end
+          if migration_applied?(PLATFORM_ROOT_MANAGED_DEVICE_MIGRATION_VERSION)
+            tables.concat(PLATFORM_ROOT_MANAGED_DEVICE_RUNTIME_APPEND_ONLY_TABLES)
+          end
           if migration_applied?(BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
             tables.concat(BRAND_ROOTED_ARCHITECTURE_RUNTIME_APPEND_ONLY_TABLES)
           end
@@ -1460,6 +1473,9 @@ module Platform
           end
           if migration_applied?(BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
             tables.concat(BRAND_ROOTED_ARCHITECTURE_RUNTIME_READ_ONLY_TABLES)
+          end
+          if migration_applied?(PLATFORM_ROOT_MANAGED_DEVICE_MIGRATION_VERSION)
+            tables.concat(PLATFORM_ROOT_MANAGED_DEVICE_RUNTIME_READ_ONLY_TABLES)
           end
           tables
         end

@@ -92,12 +92,12 @@ module OrderingApplicationTestSupport
     return if brand.branches.exists?
 
     connection = ActiveRecord::Base.connection
-    connection.execute("ALTER TABLE public.brands DISABLE TRIGGER ALL")
+    connection.execute("ALTER TABLE public.brands DISABLE TRIGGER USER")
     ActiveRecord::Base.transaction do
       brand.delete
     end
   ensure
-    connection&.execute("ALTER TABLE public.brands ENABLE TRIGGER ALL")
+    connection&.execute("ALTER TABLE public.brands ENABLE TRIGGER USER")
   end
 
   def delete_order_brand_audit_events(brand_id)

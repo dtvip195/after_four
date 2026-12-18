@@ -29,6 +29,7 @@ RSpec.describe Orders::Application::Queries::GetPreparationSnapshot do
       order_number: "AF-PREP-001",
       status: "confirmed",
       commercial_schema_version: 2,
+      created_at: confirmed_at - 5.minutes,
       confirmed_at: confirmed_at,
       lock_version: 4,
       items: [ item_fact ]

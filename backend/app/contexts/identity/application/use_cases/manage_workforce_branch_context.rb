@@ -16,13 +16,20 @@ module Identity
           )
         end
 
-        def select(context:, cookie_value:, membership_id:)
-          return false unless trusted_brand_context?(context)
-          return false unless Contracts::SafeFailureReference.valid_value?(membership_id)
-          eligible = list(context:).any? { |membership| membership.fetch(:id) == membership_id }
-          return false unless eligible
+        def state(context:)
+          return unless trusted_brand_context?(context)
 
-          session_store.select_branch(cookie_value:, membership_id:)
+          session_store.branch_context(session_id: context.session_id)
+        end
+
+        def select(context:, cookie_value:, membership_id:, expected_version:)
+          return { status: :denied } unless trusted_brand_context?(context)
+          return { status: :denied } unless Contracts::SafeFailureReference.valid_value?(membership_id)
+          return { status: :denied } unless expected_version.is_a?(Integer) && expected_version >= 0
+          eligible = list(context:).any? { |membership| membership.fetch(:id) == membership_id }
+          return { status: :denied } unless eligible
+
+          session_store.select_branch(cookie_value:, membership_id:, expected_version:)
         end
 
         private

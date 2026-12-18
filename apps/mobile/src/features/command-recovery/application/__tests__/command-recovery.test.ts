@@ -50,6 +50,32 @@ describe("CommandRecoveryService", () => {
     await expect(store.find("intent-1")).resolves.toMatchObject({ state: "unknown", resolutionKind: null })
   })
 
+  it("preserves an authoritative failed outcome as a terminal result with evidence", async () => {
+    const store = new InMemoryCommandIntentStore()
+    await intent(store)
+    await store.markDispatchStarted("intent-1", "2026-12-14T00:00:00.000Z")
+    await store.markDispatchPhase("intent-1", "request_started", "2026-12-14T00:00:01.000Z")
+    await store.markUnknown("intent-1", "2026-12-14T00:00:02.000Z")
+    const gateway: CommandReconciliationGateway = {
+      reconcile: jest.fn(async () => [{
+        intentId: "intent-1",
+        outcome: "failed" as const,
+        resource: { type: "payment_refund", id: "refund-1", version: 3 },
+        committedAt: "2026-12-14T00:00:03.000Z",
+      }]),
+    }
+
+    await expect(new CommandRecoveryService(store, gateway).recover(scope)).resolves.toEqual({
+      inspected: 1, committed: 0, unresolved: 0, notDispatched: 0,
+    })
+    await expect(store.find("intent-1")).resolves.toMatchObject({
+      state: "resolved",
+      resolutionKind: "rejected",
+      resolutionCode: "authoritative_command_failed",
+      resultReference: { type: "payment_refund", id: "refund-1", version: 3 },
+    })
+  })
+
   it("restores reconciling rows to unknown when reconciliation transport fails", async () => {
     const store = new InMemoryCommandIntentStore()
     await intent(store)
@@ -69,7 +95,8 @@ describe("CommandRecoveryService", () => {
     await store.markDispatchPhase("intent-1", "request_started", "2026-12-14T00:00:01.000Z")
     const gateway: CommandReconciliationGateway = { reconcile: jest.fn(async () => []) }
 
-    await expect(new CommandRecoveryService(store, gateway).recover(scope)).rejects.toThrow("incomplete")
+    await expect(new CommandRecoveryService(store, gateway).recover(scope))
+      .rejects.toThrow("Phản hồi đối soát không đầy đủ")
     await expect(store.find("intent-1")).resolves.toMatchObject({ state: "unknown" })
   })
 

@@ -77,6 +77,13 @@ function intentPresentation(intent: CommandIntent): { label: string; tone: Statu
       guidance: "Kiểm tra dữ liệu máy chủ trước khi quyết định thao tác lại. Kéo xuống để đối chiếu lại.",
     }
   }
+  if (intent.resolutionKind === "rejected" && intent.resolutionCode === "authoritative_command_failed") {
+    return {
+      label: "Đã xác nhận thất bại",
+      tone: "error",
+      guidance: "Máy chủ xác nhận thao tác không hoàn tất. Kiểm tra bằng chứng trước khi tạo một ý định mới.",
+    }
+  }
   switch (intent.resolutionKind) {
     case "committed": return {
       label: "Đã xác nhận",

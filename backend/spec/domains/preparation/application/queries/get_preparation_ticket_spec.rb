@@ -10,6 +10,12 @@ RSpec.describe Preparation::Application::Queries::GetPreparationTicket do
     )
   end
   let(:reader) { instance_double(Preparation::Application::Ports::PreparationTicketReadModel) }
+  let(:visibility_scope) do
+    Preparation::Application::Contracts::OrderVisibilityScope.new(
+      mode: :all,
+      branch_id: branch_reference.value
+    )
+  end
   subject(:query) { described_class.new(reader: reader) }
 
   it "maps exact immutable preparation instructions and lifecycle facts" do
@@ -45,7 +51,11 @@ RSpec.describe Preparation::Application::Queries::GetPreparationTicket do
       Preparation::Application::Ports::PreparationTicketReadModel::FindResult.found(fact)
     )
 
-    result = query.call(branch_reference: branch_reference, ticket_reference: ticket_reference)
+    result = query.call(
+      branch_reference: branch_reference,
+      ticket_reference: ticket_reference,
+      visibility_scope:
+    )
 
     expect(result).to be_found
     expect(result.ticket).to have_attributes(
@@ -63,11 +73,19 @@ RSpec.describe Preparation::Application::Queries::GetPreparationTicket do
     allow(reader).to receive(:find).and_return(
       Preparation::Application::Ports::PreparationTicketReadModel::FindResult.not_found
     )
-    expect(query.call(branch_reference: branch_reference, ticket_reference: ticket_reference)).to be_not_found
+    expect(query.call(
+      branch_reference: branch_reference,
+      ticket_reference: ticket_reference,
+      visibility_scope:
+    )).to be_not_found
 
     allow(reader).to receive(:find).and_return(
       Preparation::Application::Ports::PreparationTicketReadModel::FindResult.found(Object.new)
     )
-    expect(query.call(branch_reference: branch_reference, ticket_reference: ticket_reference)).to be_inconsistent
+    expect(query.call(
+      branch_reference: branch_reference,
+      ticket_reference: ticket_reference,
+      visibility_scope:
+    )).to be_inconsistent
   end
 end

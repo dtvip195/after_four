@@ -57,6 +57,7 @@ printf '%s\n' "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 printf '%s\n' "1111111111111111111111111111111111111111111111111111111111111111" > "$proof_directory/active_record_encryption_primary_key"
 printf '%s\n' "2222222222222222222222222222222222222222222222222222222222222222" > "$proof_directory/active_record_encryption_deterministic_key"
 printf '%s\n' "3333333333333333333333333333333333333333333333333333333333333333" > "$proof_directory/active_record_encryption_key_derivation_salt"
+printf '%s\n' "7777777777777777777777777777777777777777777777777777777777777777" > "$proof_directory/platform_root_ingress_signing_key"
 printf '%s\n' "4444444444444444444444444444444444444444444444444444444444444444" > "$proof_directory/platform_root_pin_pepper"
 printf '%s\n' "5555555555555555555555555555555555555555555555555555555555555555" > "$proof_directory/platform_root_pin_reset_verifier_key"
 printf '%s\n' "6666666666666666666666666666666666666666666666666666666666666666" > "$proof_directory/platform_root_totp_recovery_verifier_key"
@@ -82,6 +83,7 @@ export AF_SECRET_KEY_BASE_FILE="$proof_directory/secret_key_base"
 export AF_ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY_FILE="$proof_directory/active_record_encryption_primary_key"
 export AF_ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY_FILE="$proof_directory/active_record_encryption_deterministic_key"
 export AF_ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT_FILE="$proof_directory/active_record_encryption_key_derivation_salt"
+export AF_PLATFORM_ROOT_INGRESS_SIGNING_KEY_FILE="$proof_directory/platform_root_ingress_signing_key"
 export AF_PLATFORM_ROOT_PIN_PEPPER_FILE="$proof_directory/platform_root_pin_pepper"
 export AF_PLATFORM_ROOT_PIN_RESET_VERIFIER_KEY_FILE="$proof_directory/platform_root_pin_reset_verifier_key"
 export AF_PLATFORM_ROOT_TOTP_RECOVERY_VERIFIER_KEY_FILE="$proof_directory/platform_root_totp_recovery_verifier_key"
@@ -228,7 +230,7 @@ verify_plane_specific_frontend_artifacts() {
   docker exec "$private_root_edge_container" sh -euc \
     'test -f /usr/share/nginx/private-root/index.html; ! find /usr/share/nginx/private-root/assets -type f -name "owner-*" | grep -q .; ! find /usr/share/nginx/private-root/assets -type f -name "sign-in-page-*" | grep -q .; ! grep -R -E "/api/v1/(owner|workforce)/|after_four_(owner_)?csrf" /usr/share/nginx/private-root/assets'
   private_asset="$(docker exec "$private_root_edge_container" sh -euc \
-    'grep -rl -F "Platform Root" /usr/share/nginx/private-root/assets | head -n 1')"
+    'grep -rl -F "AFTER FOUR / QUẢN TRỊ NỀN TẢNG" /usr/share/nginx/private-root/assets | head -n 1')"
   [[ -n "$private_asset" ]] || {
     echo "private Root frontend marker was not found" >&2
     return 1
@@ -257,14 +259,14 @@ docker run --rm --entrypoint sh --user 0:0 --read-only --network none \
   after-four-backend:security-proof -euc '
     chown 999:999 /proof/database_bootstrap_password
     chown 999:1000 /proof/security_redis_password
-    chown 10001:10001 /proof/active_record_encryption_deterministic_key /proof/active_record_encryption_key_derivation_salt /proof/active_record_encryption_primary_key /proof/database_url_identity_authentication /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base /proof/platform_notification_encryption_keys /proof/platform_notification_digest_key /proof/platform_root_pin_pepper /proof/platform_root_pin_reset_verifier_key /proof/platform_root_totp_recovery_verifier_key /proof/security_redis_url
-    chmod 0400 /proof/active_record_encryption_deterministic_key /proof/active_record_encryption_key_derivation_salt /proof/active_record_encryption_primary_key /proof/database_bootstrap_password /proof/database_url_identity_authentication /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base /proof/platform_notification_encryption_keys /proof/platform_notification_digest_key /proof/platform_root_pin_pepper /proof/platform_root_pin_reset_verifier_key /proof/platform_root_totp_recovery_verifier_key /proof/security_redis_password /proof/security_redis_url
+    chown 10001:10001 /proof/active_record_encryption_deterministic_key /proof/active_record_encryption_key_derivation_salt /proof/active_record_encryption_primary_key /proof/database_url_identity_authentication /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base /proof/platform_notification_encryption_keys /proof/platform_notification_digest_key /proof/platform_root_ingress_signing_key /proof/platform_root_pin_pepper /proof/platform_root_pin_reset_verifier_key /proof/platform_root_totp_recovery_verifier_key /proof/security_redis_url
+    chmod 0400 /proof/active_record_encryption_deterministic_key /proof/active_record_encryption_key_derivation_salt /proof/active_record_encryption_primary_key /proof/database_bootstrap_password /proof/database_url_identity_authentication /proof/database_url_migration /proof/database_url_provisioning /proof/database_url_runtime /proof/secret_key_base /proof/platform_notification_encryption_keys /proof/platform_notification_digest_key /proof/platform_root_ingress_signing_key /proof/platform_root_pin_pepper /proof/platform_root_pin_reset_verifier_key /proof/platform_root_totp_recovery_verifier_key /proof/security_redis_password /proof/security_redis_url
   '
 docker run --rm --entrypoint sh --user 10001:10001 --read-only --network none \
   --cap-drop ALL --security-opt no-new-privileges:true \
   --mount "type=bind,source=${proof_directory},target=/proof,readonly" \
   after-four-backend:security-proof -euc '
-    for secret in active_record_encryption_deterministic_key active_record_encryption_key_derivation_salt active_record_encryption_primary_key database_url_identity_authentication database_url_migration database_url_provisioning database_url_runtime secret_key_base platform_notification_encryption_keys platform_notification_digest_key platform_root_pin_pepper platform_root_pin_reset_verifier_key platform_root_totp_recovery_verifier_key security_redis_url; do
+    for secret in active_record_encryption_deterministic_key active_record_encryption_key_derivation_salt active_record_encryption_primary_key database_url_identity_authentication database_url_migration database_url_provisioning database_url_runtime secret_key_base platform_notification_encryption_keys platform_notification_digest_key platform_root_ingress_signing_key platform_root_pin_pepper platform_root_pin_reset_verifier_key platform_root_totp_recovery_verifier_key security_redis_url; do
       test -f "/proof/${secret}"
       test -r "/proof/${secret}"
     done
@@ -446,7 +448,7 @@ expect_http_status 200 "$proof_port" "pos.after-four.invalid" "/sign-in"
 expect_http_status 404 "$proof_port" "pos.after-four.invalid" "/unknown-public-route"
 expect_http_status 404 "$proof_port" "pos.after-four.invalid" "/health/private-edge"
 expect_http_status 200 "$private_root_port" "root.after-four.invalid" "/platform/sign-in"
-expect_http_status 401 "$private_root_port" "root.after-four.invalid" "/api/v1/platform/root/session"
+expect_http_status 404 "$private_root_port" "root.after-four.invalid" "/api/v1/platform/root/session"
 expect_http_status 404 "$private_root_port" "root.after-four.invalid" "/sign-in"
 expect_http_status 404 "$private_root_port" "root.after-four.invalid" "/platform/unknown"
 expect_post_status 404 "$proof_port" "pos.after-four.invalid" "https://pos.after-four.invalid" \
@@ -455,7 +457,7 @@ expect_post_status 401 "$proof_port" "pos.after-four.invalid" "https://pos.after
   "/api/v1/owner/authentication/verification"
 expect_post_status 422 "$proof_port" "pos.after-four.invalid" "https://pos.after-four.invalid" \
   "/api/v1/workforce/invitations/acceptance"
-expect_post_status 401 "$private_root_port" "root.after-four.invalid" \
+expect_post_status 404 "$private_root_port" "root.after-four.invalid" \
   "https://root.after-four.invalid" "/api/v1/platform/root/authentication/verification"
 
 set +e
@@ -594,6 +596,7 @@ raise "backend secret mounts differ" unless secret_targets.call(backend) == %w[
   /run/secrets/active_record_encryption_primary_key /run/secrets/database_url_runtime
   /run/secrets/platform_notification_digest_key
   /run/secrets/platform_notification_encryption_keys
+  /run/secrets/platform_root_ingress_signing_key
   /run/secrets/platform_root_pin_pepper /run/secrets/platform_root_pin_reset_verifier_key
   /run/secrets/platform_root_totp_recovery_verifier_key
   /run/secrets/secret_key_base

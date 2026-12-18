@@ -97,8 +97,24 @@ module Backend
       config.x.platform_auth.private_proxy_networks = private_root_proxy_cidrs.map do |cidr|
         IPAddr.new(cidr)
       end.freeze
+      platform_root_authentication_enabled =
+        ENV.fetch("PLATFORM_ROOT_AUTHENTICATION_ENABLED", "false") == "true"
+      if platform_root_authentication_enabled
+        device_ingress_signing_key = ENV.fetch("PLATFORM_ROOT_INGRESS_SIGNING_KEY")
+        if device_ingress_signing_key.bytesize < 32
+          raise "PLATFORM_ROOT_INGRESS_SIGNING_KEY must contain at least 32 bytes"
+        end
+        config.x.platform_auth.device_ingress_signing_key = device_ingress_signing_key.freeze
+        config.x.platform_auth.managed_device_enforced = true
+      else
+        config.x.platform_auth.device_ingress_signing_key = nil
+        config.x.platform_auth.managed_device_enforced = false
+      end
     else
       config.x.platform_auth.private_proxy_networks = [].freeze
+      config.x.platform_auth.device_ingress_signing_key =
+        ENV.fetch("PLATFORM_ROOT_INGRESS_SIGNING_KEY", "development-only-root-ingress-key")
+      config.x.platform_auth.managed_device_enforced = false
     end
 
     config.x.identity.browser_origin = if Rails.env.production?

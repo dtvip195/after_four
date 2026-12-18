@@ -374,6 +374,7 @@ RSpec.describe "Order operational recovery API", type: :request do
       order_id: order.id,
       brand_id: brand.id,
       branch_id: branch.id,
+      order_created_at: order.created_at,
       order_number_snapshot: order.order_number,
       service_channel: order.channel,
       source_snapshot_fingerprint: "c" * 64,

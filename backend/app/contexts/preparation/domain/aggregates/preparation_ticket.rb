@@ -7,14 +7,14 @@ module Preparation
         FINGERPRINT_FORMAT = /\A[0-9a-f]{64}\z/
 
         attr_reader :id, :dispatch_id, :order_id, :brand_id, :branch_id, :order_number,
-          :service_channel, :table_reference,
+          :service_channel, :table_reference, :order_created_at,
           :source_snapshot_fingerprint, :items, :status, :started_at, :completed_by_actor_id,
           :completed_at, :lock_version, :accepted_at, :created_at, :updated_at
 
         def self.queued(
           id:, dispatch_id:, order_id:, brand_id:, branch_id:, order_number:,
           service_channel: "takeaway", table_reference: nil,
-          source_snapshot_fingerprint:, items:, accepted_at:
+          order_created_at:, source_snapshot_fingerprint:, items:, accepted_at:
         )
           new(
             id: id,
@@ -25,6 +25,7 @@ module Preparation
             order_number: order_number,
             service_channel: service_channel,
             table_reference: table_reference,
+            order_created_at: order_created_at,
             source_snapshot_fingerprint: source_snapshot_fingerprint,
             items: items.map { |attributes| Entities::PreparationItem.queued(**attributes) },
             status: "queued",
@@ -41,7 +42,7 @@ module Preparation
         def initialize(
           id:, dispatch_id:, order_id:, brand_id:, branch_id:, order_number:,
           service_channel: "takeaway", table_reference: nil,
-          source_snapshot_fingerprint:, items:, status:, started_at:, completed_by_actor_id:,
+          order_created_at:, source_snapshot_fingerprint:, items:, status:, started_at:, completed_by_actor_id:,
           completed_at:, lock_version:, accepted_at:, created_at:, updated_at:
         )
           @id = uuid(id, "Preparation Ticket identity")
@@ -56,6 +57,7 @@ module Preparation
           )
           @service_channel = location.channel
           @table_reference = location.table_reference
+          @order_created_at = required_time(order_created_at, "Order creation timestamp").utc
           fingerprint = source_snapshot_fingerprint.to_s
           unless fingerprint.match?(FINGERPRINT_FORMAT)
             raise ArgumentError, "Preparation Ticket source fingerprint is invalid"

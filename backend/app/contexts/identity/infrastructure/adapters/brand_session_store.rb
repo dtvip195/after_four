@@ -42,11 +42,24 @@ module Identity
           )
         end
 
-        def select_branch(cookie_value:, membership_id:)
-          session_id, secret = split_cookie(cookie_value)
-          return false unless session_id && secret
+        def branch_context(session_id:)
+          row = Persistence::AuthenticationSessionRecord.where(id: session_id).pick(
+            :workforce_branch_membership_id,
+            :branch_context_version
+          )
+          row && { membership_id: row[0]&.to_s, version: row[1] }
+        end
 
-          authority.select_branch(session_id:, session_secret: secret, membership_id:)
+        def select_branch(cookie_value:, membership_id:, expected_version:)
+          session_id, secret = split_cookie(cookie_value)
+          return { status: :denied } unless session_id && secret
+
+          authority.select_branch(
+            session_id:,
+            session_secret: secret,
+            membership_id:,
+            expected_version:
+          )
         end
 
         def revoke(cookie_value:, reason:)

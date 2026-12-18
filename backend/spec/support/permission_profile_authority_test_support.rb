@@ -57,19 +57,26 @@ module PermissionProfileAuthorityTestSupport
       "X-CSRF-Token" => csrf_token
     }
     headers["Cookie"] = cookie if cookie
+    get "/api/v1/auth/session/branches", headers:, as: :json
+    expect(response).to have_http_status(:ok), response.body
+    headers["If-Match"] = %Q("v#{response.parsed_body.fetch("version")}")
     patch "/api/v1/auth/session/branch",
       params: { membership_id: membership.id },
       headers:,
       as: :json
-    expect(response).to have_http_status(:no_content), response.body
+    expect(response).to have_http_status(:ok), response.body
   end
 
   def select_permission_profile_branch_with_bearer(membership:, token:)
+    headers = { "Authorization" => "Bearer #{token}" }
+    get "/api/v1/auth/session/branches", headers:, as: :json
+    expect(response).to have_http_status(:ok), response.body
+    headers["If-Match"] = %Q("v#{response.parsed_body.fetch("version")}")
     patch "/api/v1/auth/session/branch",
       params: { membership_id: membership.id },
-      headers: { "Authorization" => "Bearer #{token}" },
+      headers:,
       as: :json
-    expect(response).to have_http_status(:no_content), response.body
+    expect(response).to have_http_status(:ok), response.body
   end
 
   def start_separate_brand_operational_browser

@@ -55,6 +55,68 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
     expect(response).to have_http_status(:ok)
   end
 
+  it "applies the trusted Order business-day scope to Ticket, Handoff and command paths" do
+    previous_ticket = create_preparation_ticket(
+      id: "44444444-4444-4444-8444-444444444444",
+      order_number: "AF-PREP-PREVIOUS-DAY",
+      created_at: now - 2.days
+    )
+    previous_item = previous_ticket.preparation_item_records.first
+    cookie = sign_in_owner
+    %w[
+      pos.preparation.work.read
+      pos.preparation.work.execute
+      pos.preparation.handoff.read
+      pos.preparation.handoff.execute
+    ].each { |capability| grant_workforce_capability(capability) }
+
+    get "/api/v1/branches/#{branch.id}/preparation-tickets", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch("data").map { |resource| resource.fetch("id") })
+      .not_to include(previous_ticket.id)
+
+    get "/api/v1/branches/#{branch.id}/preparation-tickets/#{previous_ticket.id}",
+      headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found)
+
+    post "/api/v1/branches/#{branch.id}/preparation-tickets/#{previous_ticket.id}/items/#{previous_item.id}/starts",
+      params: { data: {} },
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "previous-day-preparation-start",
+        etag: %Q("v0")
+      ),
+      as: :json
+    expect(response).to have_http_status(:not_found)
+    expect(previous_item.reload.status).to eq("queued")
+
+    complete_ticket!(previous_ticket)
+    get "/api/v1/branches/#{branch.id}/preparation-handoffs", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch("data").map { |resource| resource.dig("attributes", "order_id") })
+      .not_to include(previous_ticket.order_id)
+
+    post "/api/v1/branches/#{branch.id}/preparation-tickets/#{previous_ticket.id}/readiness-confirmations",
+      params: { data: {} },
+      headers: mutation_headers(
+        cookie,
+        idempotency_key: "previous-day-handoff-ready",
+        etag: %Q("v3")
+      ),
+      as: :json
+    expect(response).to have_http_status(:not_found)
+
+    grant_workforce_capability("pos.orders.history.read")
+    get "/api/v1/branches/#{branch.id}/preparation-tickets/#{previous_ticket.id}",
+      headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok)
+
+    get "/api/v1/branches/#{branch.id}/preparation-handoffs", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch("data").map { |resource| resource.dig("attributes", "order_id") })
+      .to include(previous_ticket.order_id)
+  end
+
   it "lists only Branch Tickets oldest-first with stable encrypted keyset pagination" do
     cookie = sign_in_owner
     grant_workforce_capability("pos.preparation.work.read")
@@ -760,6 +822,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       brand_id: brand.id,
       branch_id: branch.id,
       order_number: order_number,
+      order_created_at: order.created_at,
       source_snapshot_fingerprint: "c" * 64,
       items: [
         {

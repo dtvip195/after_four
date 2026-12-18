@@ -9,7 +9,7 @@ module Orders
         )
         OrderFact = Data.define(
           :order_id, :branch_id, :order_number, :channel, :table_reference, :status, :commercial_schema_version,
-          :confirmed_at, :lock_version, :items
+          :created_at, :confirmed_at, :lock_version, :items
         ) do
           def initialize(channel: "takeaway", table_reference: nil, **attributes)
             super(channel: channel, table_reference: table_reference, **attributes)

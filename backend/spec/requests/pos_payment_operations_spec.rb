@@ -178,6 +178,53 @@ RSpec.describe "POS Payment operations API", type: :request do
         aggregate_id: dispatch.id
       ).count
     ).to eq(1)
+
+    # The test role owns the disposable schema, so the PostgreSQL runtime guard
+    # intentionally bypasses transition-context creation. Persist the exact row
+    # that the non-owner runtime path creates before exercising reconciliation.
+    persist_cash_transition_evidence(
+      order:,
+      attempt_id:,
+      brand_audit_event_id: financial_audit.id,
+      idempotency_key: "cash-confirmation-request-001"
+    )
+
+    post "/api/v1/branches/#{branch.id}/mobile-command-reconciliations",
+      params: { data: { commands: [ {
+        intent_id: "intent-cash-payment-committed",
+        operation: "payment.cash.confirm",
+        target: { kind: "order", order_id: order.id },
+        idempotency_key: "cash-confirmation-request-001"
+      } ] } },
+      headers: mutation_headers(cookie, csrf),
+      as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", 0)).to include(
+      "id" => "intent-cash-payment-committed",
+      "attributes" => include(
+        "outcome" => "committed",
+        "resource" => include("type" => "payment_attempt", "id" => attempt_id)
+      )
+    )
+    expect(Payments::Infrastructure::Persistence::PaymentAttemptRecord.where(
+      payment_id: payment_for(order).id,
+      idempotency_key: "cash-confirmation-request-001"
+    ).count).to eq(1)
+
+    post "/api/v1/branches/#{branch.id}/mobile-command-reconciliations",
+      params: { data: { commands: [ {
+        intent_id: "intent-cash-payment-unobserved",
+        operation: "payment.cash.confirm",
+        target: { kind: "order", order_id: order.id },
+        idempotency_key: "cash-confirmation-not-observed"
+      } ] } },
+      headers: mutation_headers(cookie, csrf),
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", 0, "attributes")).to include(
+      "outcome" => "unknown"
+    )
   end
 
   it "rejects caller-controlled financial fields and conceals an Order in another Branch" do
@@ -764,6 +811,21 @@ RSpec.describe "POS Payment operations API", type: :request do
     expect(response.parsed_body.dig("data", "attributes", "status")).to eq("failed")
     expect(payment_for(order)).to have_attributes(funding_status: "fully_paid", refunded_amount: 0)
 
+    post "/api/v1/branches/#{branch.id}/mobile-command-reconciliations",
+      params: { data: { commands: [ {
+        intent_id: "intent-refund-failure-committed",
+        operation: "payment.refund.fail",
+        target: { kind: "payment_refund", order_id: order.id, refund_id: refund_id },
+        idempotency_key: "partial-refund-failure-001"
+      } ] } },
+      headers: mutation_headers(cookie, csrf),
+      as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", 0, "attributes")).to include(
+      "outcome" => "failed",
+      "resource" => include("type" => "payment_refund", "id" => refund_id)
+    )
+
     execution_data = { evidence_digest: Digest::SHA256.hexdigest("cash refund receipt") }
     post refund_action_path(order, refund_id, "executions"),
       params: { data: execution_data },
@@ -1241,6 +1303,43 @@ RSpec.describe "POS Payment operations API", type: :request do
       "Origin" => "http://localhost:5173",
       "X-CSRF-Token" => csrf
     }
+  end
+
+  def persist_cash_transition_evidence(
+    order:, attempt_id:, brand_audit_event_id:, idempotency_key:
+  )
+    now = Time.current
+    connection = ActiveRecord::Base.connection
+    session = Identity::Infrastructure::Persistence::AuthenticationSessionRecord
+      .where(user_id: owner.id).order(created_at: :desc).first!
+    Payments::Infrastructure::Persistence::PaymentSettlementTransitionContextRecord.create!(
+      backend_pid: connection.select_value("SELECT pg_backend_pid()"),
+      transaction_id: connection.select_value("SELECT txid_current()"),
+      brand_id: brand.id,
+      branch_id: branch.id,
+      order_id: order.id,
+      payment_id: payment_for(order).id,
+      payment_attempt_id: attempt_id,
+      actor_id: owner.id,
+      session_id: session.id,
+      correlation_id: SecureRandom.uuid,
+      membership_reference: workforce_membership.id,
+      assurance_reference: workforce_membership.id,
+      capability: "pos.payments.cash.confirm",
+      authority_kind: "permission_profile",
+      requested_amount: 120_000,
+      currency_code: "VND",
+      idempotency_key:,
+      expected_attempt_status: "succeeded",
+      authorized_at: now,
+      decided_at: now,
+      applied_at: now,
+      completed_at: now,
+      brand_audit_event_id:,
+      payment_method: "cash",
+      created_at: now,
+      updated_at: now
+    )
   end
 
   def payment_action_headers(cookie:, csrf:, idempotency_key:, **)

@@ -13,7 +13,10 @@ module OwnerSessionAuthentication
       cookie_value: owner_cookie_value
     )
     @current_owner_context = result.payload[:context] if result.success?
-    return if current_owner_context
+    if current_owner_context
+      authorize_authenticated_api_context!
+      return
+    end
 
     render_owner_authentication_failure
   end

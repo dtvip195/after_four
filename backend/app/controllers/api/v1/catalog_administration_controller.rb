@@ -139,6 +139,8 @@ module Api
       end
 
       def cancel_price
+        return unless authorize_catalog_administration!(operation: :price_cancel)
+
         attributes = permitted_attributes([ :reason ], required: true)
         result = CatalogCommercialComposition.cancel_price(
           context: current_authorization_context,

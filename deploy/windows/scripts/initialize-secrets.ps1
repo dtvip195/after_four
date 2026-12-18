@@ -52,6 +52,7 @@ $requiredSecretNames = @(
   'active_record_encryption_primary_key',
   'active_record_encryption_deterministic_key',
   'active_record_encryption_key_derivation_salt',
+  'platform_root_ingress_signing_key',
   'platform_root_pin_pepper',
   'platform_root_pin_reset_verifier_key',
   'platform_root_totp_recovery_verifier_key',
@@ -74,6 +75,7 @@ $secretKeyBase = -join ((New-RandomBytes 64) | ForEach-Object { $_.ToString('x2'
 $activeRecordEncryptionPrimaryKey = ConvertTo-Base64Url (New-RandomBytes 32)
 $activeRecordEncryptionDeterministicKey = ConvertTo-Base64Url (New-RandomBytes 32)
 $activeRecordEncryptionKeyDerivationSalt = ConvertTo-Base64Url (New-RandomBytes 32)
+$platformRootIngressSigningKey = ConvertTo-Base64Url (New-RandomBytes 32)
 $platformRootPinPepper = ConvertTo-Base64Url (New-RandomBytes 32)
 $platformRootPinResetVerifierKey = ConvertTo-Base64Url (New-RandomBytes 32)
 $platformRootTotpRecoveryVerifierKey = ConvertTo-Base64Url (New-RandomBytes 32)
@@ -87,6 +89,7 @@ Write-NewSecret 'secret_key_base' $secretKeyBase
 Write-NewSecret 'active_record_encryption_primary_key' $activeRecordEncryptionPrimaryKey
 Write-NewSecret 'active_record_encryption_deterministic_key' $activeRecordEncryptionDeterministicKey
 Write-NewSecret 'active_record_encryption_key_derivation_salt' $activeRecordEncryptionKeyDerivationSalt
+Write-NewSecret 'platform_root_ingress_signing_key' $platformRootIngressSigningKey
 Write-NewSecret 'platform_root_pin_pepper' $platformRootPinPepper
 Write-NewSecret 'platform_root_pin_reset_verifier_key' $platformRootPinResetVerifierKey
 Write-NewSecret 'platform_root_totp_recovery_verifier_key' $platformRootTotpRecoveryVerifierKey

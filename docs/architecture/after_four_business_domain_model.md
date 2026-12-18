@@ -92,8 +92,10 @@ Unknown outcomes require reconciliation. **Refund** is a new financial fact; it 
 successful payment.
 
 **Preparation Dispatch** is the durable handoff created after full payment. **Preparation Ticket** and
-**Preparation Item** own making progress. Cancellation after preparation starts requires the exact
-approval capability and records waste/remake consequences rather than erasing work.
+**Preparation Item** own making progress. Any Preparation evidence makes ordinary Order cancellation
+ineligible. Paid or financially unknown Orders also fail closed. Recovery, Refund, waste, remake, or
+customer-exception workflows remain separate append-only facts and never turn those Orders into an
+ordinary cancellation candidate or erase completed work.
 
 **Print Job** is independent. A print failure never changes Order or Payment success.
 

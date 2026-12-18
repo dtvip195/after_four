@@ -21,6 +21,14 @@ module Identity
         def revoke_all(cookie_value:, reason:)
           raise NotImplementedError
         end
+
+        def branch_context(session_id:)
+          raise NotImplementedError
+        end
+
+        def select_branch(cookie_value:, membership_id:, expected_version:)
+          raise NotImplementedError
+        end
       end
     end
   end

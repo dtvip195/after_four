@@ -10,8 +10,18 @@ module Platform
             "order.item.quantity.change" => [ :orders, "order_item" ],
             "order.item.remove" => [ :orders, "order_item" ],
             "order.reprice" => [ :orders, "order" ],
+            "order.table_reference.change" => [ :orders, "order" ],
             "order.confirm" => [ :orders, "order" ],
             "payment.cash.confirm" => [ :payments, "order" ],
+            "payment.evidence.customer_claim" => [ :payments, "order" ],
+            "payment.evidence.bank_observation" => [ :payments, "order" ],
+            "payment.reconciliation.approve" => [ :payments, "payment_reconciliation_case" ],
+            "payment.reconciliation.reject" => [ :payments, "payment_reconciliation_case" ],
+            "payment.reconciliation.reopen" => [ :payments, "payment_reconciliation_case" ],
+            "payment.refund.request" => [ :payments, "order" ],
+            "payment.refund.approve" => [ :payments, "payment_refund" ],
+            "payment.refund.execute" => [ :payments, "payment_refund" ],
+            "payment.refund.fail" => [ :payments, "payment_refund" ],
             "order.cancellation.request" => [ :orders, "order" ],
             "cash.session.open" => [ :cash_management, "branch" ],
             "cash.session.count" => [ :cash_management, "cash_session" ],
@@ -35,8 +45,24 @@ module Platform
             "order.item.quantity.change" => { kind: "order_item", ids: %w[order_id item_id] },
             "order.item.remove" => { kind: "order_item", ids: %w[order_id item_id] },
             "order.reprice" => { kind: "order", ids: %w[order_id] },
+            "order.table_reference.change" => { kind: "order", ids: %w[order_id] },
             "order.confirm" => { kind: "order", ids: %w[order_id] },
             "payment.cash.confirm" => { kind: "order", ids: %w[order_id] },
+            "payment.evidence.customer_claim" => { kind: "order", ids: %w[order_id] },
+            "payment.evidence.bank_observation" => { kind: "order", ids: %w[order_id] },
+            "payment.reconciliation.approve" => {
+              kind: "payment_reconciliation_case", ids: %w[order_id case_id]
+            },
+            "payment.reconciliation.reject" => {
+              kind: "payment_reconciliation_case", ids: %w[order_id case_id]
+            },
+            "payment.reconciliation.reopen" => {
+              kind: "payment_reconciliation_case", ids: %w[order_id case_id]
+            },
+            "payment.refund.request" => { kind: "order", ids: %w[order_id] },
+            "payment.refund.approve" => { kind: "payment_refund", ids: %w[order_id refund_id] },
+            "payment.refund.execute" => { kind: "payment_refund", ids: %w[order_id refund_id] },
+            "payment.refund.fail" => { kind: "payment_refund", ids: %w[order_id refund_id] },
             "order.cancellation.request" => { kind: "order", ids: %w[order_id] },
             "cash.session.open" => { kind: "branch", ids: %w[branch_id] },
             "cash.session.count" => { kind: "cash_session", ids: %w[cash_session_id] },
@@ -83,8 +109,13 @@ module Platform
                 target:,
                 idempotency_key: command.fetch("idempotency_key")
               )
-              receipt ? Contracts::ReconciliationResult.committed(command.fetch("intent_id"), receipt) :
+              if receipt&.fetch(:outcome, "committed") == "failed"
+                Contracts::ReconciliationResult.failed(command.fetch("intent_id"), receipt)
+              elsif receipt
+                Contracts::ReconciliationResult.committed(command.fetch("intent_id"), receipt)
+              else
                 Contracts::ReconciliationResult.unknown(command.fetch("intent_id"))
+              end
             end
           rescue KeyError, TypeError
             raise Errors::InvalidRequest, "Mobile command reconciliation request is invalid"

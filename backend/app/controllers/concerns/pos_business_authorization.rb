@@ -15,9 +15,12 @@ module PosBusinessAuthorization
   private
 
   def authorize_pos_business!(capability:, branch_reference:, resource_branch_reference:,
-    action_intent: nil, require_order_read_scope: false, order_reference: nil)
+    action_intent: nil, require_order_read_scope: false, order_reference: nil,
+    capability_discriminator: nil)
+    @api_authorization_capability_discriminator = capability_discriminator
     result = if owner_pos_context?
       unless current_authorization_context.selected_branch_id == branch_reference.value
+        deny_current_api_request!
         render_resource_not_found
         return false
       end
@@ -58,11 +61,22 @@ module PosBusinessAuthorization
         routed_order_reference = params[:order_id]
       end
       if require_order_read_scope || routed_order_reference
-        return false unless establish_order_read_scope!(routed_order_reference)
+        unless establish_order_read_scope!(routed_order_reference)
+          deny_current_api_request!
+          return false
+        end
       end
+      @current_api_authorization_scope = authorize_current_api_request!(
+        authorization: current_business_authorization,
+        order_read_scope: current_order_read_scope,
+        capability_discriminator:
+      )
+      @current_business_authorization = current_api_authorization_scope.authorization
+      @current_order_read_scope = current_api_authorization_scope.order_read_scope
       return true
     end
 
+    deny_current_api_request!
     render_pos_authorization_failure(result)
     false
   rescue Identity::Application::Errors::UnexpectedFailure
@@ -146,6 +160,7 @@ module PosBusinessAuthorization
   end
 
   def render_resource_not_found
+    deny_current_api_request! unless pundit_policy_authorized?
     render_api_error(
       code: "resource_not_found",
       message: "Không tìm thấy dữ liệu yêu cầu.",

@@ -33,4 +33,27 @@ RSpec.describe Platform::Notifications::Infrastructure::ResendWebhookVerifier do
       verifier.verify(payload: payload.sub("delivered", "bounced"), headers:)
     }.to raise_error(Platform::Notifications::Application::Errors::InvalidWebhook)
   end
+
+  it "rejects a correctly signed event whose SDK timestamp tolerance has expired" do
+    secret_bytes = "w" * 32
+    secret = "whsec_#{Base64.strict_encode64(secret_bytes)}"
+    timestamp = 6.minutes.ago.to_i.to_s
+    event_id = "evt_stale_123"
+    payload = JSON.generate(
+      type: "email.delivered",
+      created_at: Time.now.utc.iso8601,
+      data: { email_id: "provider-message-stale" }
+    )
+    signed_content = "#{event_id}.#{timestamp}.#{payload}"
+    signature = Base64.strict_encode64(OpenSSL::HMAC.digest("sha256", secret_bytes, signed_content))
+    headers = {
+      "svix-id" => event_id,
+      "svix-timestamp" => timestamp,
+      "svix-signature" => "v1,#{signature}"
+    }
+
+    expect {
+      described_class.new(secret: -> { secret }).verify(payload:, headers:)
+    }.to raise_error(Platform::Notifications::Application::Errors::InvalidWebhook)
+  end
 end

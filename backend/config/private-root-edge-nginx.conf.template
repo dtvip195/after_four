@@ -66,6 +66,10 @@ server {
     proxy_set_header X-Forwarded-Proto https;
     proxy_set_header X-Request-ID $request_id;
     proxy_set_header X-After-Four-Ingress-Plane private-root;
+    proxy_set_header X-After-Four-Device-ID "";
+    proxy_set_header X-After-Four-Device-Timestamp "";
+    proxy_set_header X-After-Four-Device-Nonce "";
+    proxy_set_header X-After-Four-Device-Proof "";
     proxy_set_header Connection "";
   }
 

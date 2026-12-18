@@ -31,10 +31,10 @@ class MobileCommandReconciliationApi implements CommandReconciliationGateway {
 function decodeReconciliations(value: unknown): ReconciliationResult[] {
   return array(envelope(value).data).map((item) => {
     const decoded = resource(item, "mobile_command_reconciliation")
-    const outcome = oneOf(decoded.attributes.outcome, ["committed", "unknown"] as const)
+    const outcome = oneOf(decoded.attributes.outcome, ["committed", "failed", "unknown"] as const)
     const resourceValue = decoded.attributes.resource
     let resultResource: ReconciliationResult["resource"] = null
-    if (outcome === "committed") {
+    if (outcome === "committed" || outcome === "failed") {
       const reference = record(resourceValue)
       resultResource = {
         type: string(reference.type),
@@ -51,7 +51,7 @@ function decodeReconciliations(value: unknown): ReconciliationResult[] {
     const committedAt = decoded.attributes.committed_at === undefined
       ? null
       : optionalString(decoded.attributes.committed_at)
-    if (outcome === "committed" &&
+    if ((outcome === "committed" || outcome === "failed") &&
         (resultResource === null || committedAt === null || !Number.isFinite(Date.parse(committedAt)))) {
       throw new ApiRepresentationError()
     }

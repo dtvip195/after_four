@@ -148,6 +148,7 @@ All paths below are under `C:\AfterFour\secrets`. Text secrets contain one value
 | `active_record_encryption_primary_key` | `initialize-secrets.ps1` | backend, authentication, worker, migration | Required to read protected data; back up under independent secret custody |
 | `active_record_encryption_deterministic_key` | `initialize-secrets.ps1` | backend, authentication, worker, migration | Required to read/query protected data; back up |
 | `active_record_encryption_key_derivation_salt` | `initialize-secrets.ps1` | backend, authentication, worker, migration | Required with the encryption keys; back up |
+| `platform_root_ingress_signing_key` | `initialize-secrets.ps1` | backend and separately approved managed-device signer | Must match at both verifiers; coordinated rotation only; never expose to browsers or devices |
 | `platform_root_pin_pepper` | `initialize-secrets.ps1` | backend only | Required for Root PIN verification; do not recreate casually; back up |
 | `platform_root_pin_reset_verifier_key` | `initialize-secrets.ps1` | backend only | Required for PIN Reset Key verification; back up separately from the human-held key |
 | `platform_root_totp_recovery_verifier_key` | `initialize-secrets.ps1` | backend only | Required for TOTP Recovery Key verification; back up separately |
@@ -234,6 +235,12 @@ docker compose --env-file .env -f compose.yml logs --no-color --tail 100 backend
 ```
 
 Do not add `--profile public-ingress`. `public_edge` is internal and unpublished; starting it does not expose the application externally. Keep `PLATFORM_EMAIL_DELIVERY_ENABLED=false` and do not apply `compose.email.yml`.
+
+At this baseline the browser-facing `private_root_edge` strips all device-proof headers and Root
+API calls remain 404. Do not treat a healthy container or rendered sign-in shell as Root
+activation. Root remains unavailable until the separately approved managed-device mTLS signer
+uses `platform_root_ingress_signing_key` on the private upstream path described in the managed-
+device runbook.
 
 ## 8. Profiles and overlays
 

@@ -6,9 +6,24 @@ module Identity
 
         Session = Persistence::OwnerAuthenticationSessionRecord
 
-        def select(context:, branch_id:)
-          return false unless Application::Contracts::TrustedOwnerContext.trusted?(context)
-          return false unless Application::Contracts::SafeFailureReference.valid_value?(branch_id)
+        def state(context:)
+          return unless Application::Contracts::TrustedOwnerContext.trusted?(context)
+
+          row = Session.where(
+            id: context.session_id,
+            owner_identity_id: context.owner_identity_id,
+            owner_brand_assignment_id: context.owner_brand_assignment_id,
+            brand_id: context.brand_id,
+            security_version: context.security_version,
+            revoked_at: nil
+          ).pick(:selected_branch_id, :branch_context_version)
+          row && { branch_id: row[0]&.to_s, version: row[1] }
+        end
+
+        def select(context:, branch_id:, expected_version:)
+          return { status: :denied } unless Application::Contracts::TrustedOwnerContext.trusted?(context)
+          return { status: :denied } unless Application::Contracts::SafeFailureReference.valid_value?(branch_id)
+          return { status: :denied } unless expected_version.is_a?(Integer) && expected_version >= 0
 
           Session.transaction do
             session = Session.lock.includes(:owner_identity, :owner_brand_assignment).find_by(
@@ -19,13 +34,23 @@ module Identity
               security_version: context.security_version,
               revoked_at: nil
             )
-            break false unless active_session_context?(session, context)
+            break({ status: :denied }) unless active_session_context?(session, context)
+            if session.branch_context_version != expected_version
+              break({
+                status: :stale,
+                branch_id: session.selected_branch_id&.to_s,
+                version: session.branch_context_version
+              })
+            end
 
-            session.update!(selected_branch_id: branch_id)
-            true
+            session.update!(
+              selected_branch_id: branch_id,
+              branch_context_version: expected_version + 1
+            )
+            { status: :selected, branch_id:, version: expected_version + 1 }
           end
         rescue ActiveRecord::ActiveRecordError
-          false
+          { status: :denied }
         end
 
         private

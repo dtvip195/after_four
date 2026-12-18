@@ -34,6 +34,7 @@ RSpec.describe Preparation::Domain::Aggregates::PreparationTicket do
       brand_id: "80000000-0000-4000-8000-000000000001",
       branch_id: "90000000-0000-4000-8000-000000000001",
       order_number: "AF-PREP-001",
+      order_created_at: accepted_at - 300,
       source_snapshot_fingerprint: "a" * 64,
       items: [ item_snapshot ],
       accepted_at: accepted_at

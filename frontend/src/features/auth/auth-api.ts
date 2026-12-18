@@ -78,23 +78,30 @@ async function readBranchMemberships() {
       branchTimezoneName: string(item.branch_timezone_name),
       permissionProfileName: string(item.permission_profile_name),
       permissionProfileVersion: integer(item.permission_profile_version),
-      roleKey: string(item.role_key),
+      roleKey: optionalString(item.role_key),
       effectiveCapabilities: array(item.capability_codes).map(string),
     }
   })
   return {
     memberships,
     selectedMembershipId: optionalString(payload.selected_membership_id),
+    version: integer(payload.version),
   }
 }
 
-async function selectBranchMembership(membershipId: string) {
-  await apiRequest("/api/v1/auth/session/branch", {
+async function selectBranchMembership(membershipId: string, expectedVersion: number) {
+  const payload = record(await apiRequest("/api/v1/auth/session/branch", {
     method: "PATCH",
     body: { membership_id: membershipId },
     csrf: true,
     sessionScope: "workforce",
-  })
+    headers: { "If-Match": `"v${expectedVersion}"` },
+  }))
+  const attributes = record(record(payload.data).attributes)
+  return {
+    selectedMembershipId: string(attributes.selected_membership_id),
+    version: integer(attributes.version),
+  }
 }
 
 export { readBranchMemberships, readSession, selectBranchMembership, signIn, signOut }

@@ -1,0 +1,681 @@
+version: 1
+
+authority_contracts:
+  public_credentials: unauthenticated credential verification ingress
+  platform_root_ceremony: private managed-device Platform Root ceremony ingress
+  invitation_token: expiring single-use tenant-bound invitation
+  recovery_token: expiring single-use recovery token
+  signed_webhook: provider-signed replay-protected webhook
+  catch_all: deterministic resource-independent not-found response
+  identity_session: current trusted workforce session context
+  owner_session: current trusted Owner session and active Brand ownership
+  platform_root_session: current isolated Platform Root session on its bound managed device
+  brand_authorization: exact current Brand capability authorization
+  business_authorization: exact current Branch capability authorization
+
+# Canonical HTTP authorization inventory. Every Rails route under /api/v1 must
+# resolve to exactly one entry here. `scope: true` means the action must call
+# policy_scope and must use the returned, server-derived authorization context.
+# Public entries are narrow ingress exceptions; they are never session-backed
+# resource authorization shortcuts.
+controllers:
+  api/v1/auth/sessions:
+    resource: identity_session
+    policy: Api::V1::AuthorizationPolicies::IdentitySessionPolicy
+    authority: Identity application session contracts
+    isolation: authenticated actor and own opaque session
+    actions:
+      create: { authentication: public_credentials, public_reason: password sign-in ingress }
+      show: { authentication: identity_session, scope: false }
+      destroy: { authentication: identity_session, scope: false }
+
+  api/v1/mobile/sessions:
+    resource: mobile_identity_session
+    policy: Api::V1::AuthorizationPolicies::IdentitySessionPolicy
+    authority: Identity application session contracts
+    isolation: authenticated actor and own bearer session
+    actions:
+      create: { authentication: public_credentials, public_reason: mobile password sign-in ingress }
+      show: { authentication: identity_session, scope: false }
+      destroy: { authentication: identity_session, scope: false }
+
+  api/v1/workforce_branch_sessions:
+    resource: workforce_branch_session
+    policy: Api::V1::AuthorizationPolicies::WorkforceBranchSessionPolicy
+    authority: Identity branch-context use case
+    isolation: active workforce assignments only
+    actions:
+      index: { authentication: identity_session, scope: true }
+      update: { authentication: identity_session, scope: false }
+
+  api/v1/platform_root_authentication:
+    resource: platform_root_session
+    policy: Api::V1::AuthorizationPolicies::PlatformRootAuthenticationPolicy
+    authority: isolated Platform Root authentication application contracts
+    isolation: private ingress, singleton Root identity, dedicated session
+    actions:
+      bootstrap_initialize: { authentication: platform_root_ceremony, public_reason: private bootstrap ceremony ingress }
+      bootstrap_restart: { authentication: platform_root_ceremony, public_reason: private bootstrap ceremony ingress }
+      bootstrap_confirm: { authentication: platform_root_ceremony, public_reason: private bootstrap ceremony ingress }
+      bootstrap_options: { authentication: platform_root_ceremony, public_reason: private WebAuthn migration ceremony ingress }
+      bootstrap_status: { authentication: platform_root_ceremony, public_reason: private WebAuthn migration ceremony ingress }
+      bootstrap_verify: { authentication: platform_root_ceremony, public_reason: private WebAuthn migration ceremony ingress }
+      bootstrap_existing_credential_options: { authentication: platform_root_ceremony, public_reason: private WebAuthn migration ceremony ingress }
+      bootstrap_existing_credential_verify: { authentication: platform_root_ceremony, public_reason: private WebAuthn migration ceremony ingress }
+      authentication_verify: { authentication: platform_root_ceremony, public_reason: private Root authentication ingress }
+      pin_reset_start: { authentication: platform_root_ceremony, public_reason: private recovery ceremony ingress }
+      pin_reset_complete: { authentication: platform_root_ceremony, public_reason: private recovery ceremony ingress }
+      totp_recovery_start: { authentication: platform_root_ceremony, public_reason: private recovery ceremony ingress }
+      totp_recovery_confirm: { authentication: platform_root_ceremony, public_reason: private recovery ceremony ingress }
+      legacy_authentication_options: { authentication: platform_root_ceremony, public_reason: private WebAuthn migration ceremony ingress }
+      legacy_authentication_verify: { authentication: platform_root_ceremony, public_reason: private WebAuthn migration ceremony ingress }
+      recovery_options: { authentication: platform_root_ceremony, public_reason: private recovery ceremony ingress }
+      recovery_verify: { authentication: platform_root_ceremony, public_reason: private recovery ceremony ingress }
+      show: { authentication: platform_root_session, scope: false }
+      destroy: { authentication: platform_root_session, scope: false }
+      migration_initialize: { authentication: platform_root_session, scope: false }
+      migration_restart: { authentication: platform_root_session, scope: false }
+      migration_confirm: { authentication: platform_root_session, scope: false }
+      step_up_options: { authentication: platform_root_session, scope: false }
+      step_up_verify: { authentication: platform_root_session, scope: false }
+      factor_options: { authentication: platform_root_session, scope: false }
+      factor_verify: { authentication: platform_root_session, scope: false }
+      factor_revoke: { authentication: platform_root_session, scope: false }
+      rotate_recovery_materials: { authentication: platform_root_session, scope: false }
+
+  api/v1/owner_authentication:
+    resource: owner_session
+    policy: Api::V1::AuthorizationPolicies::OwnerAuthenticationPolicy
+    authority: Identity Owner authentication application contracts
+    isolation: active Brand ownership and dedicated Owner session
+    actions:
+      authentication_verify: { authentication: public_credentials, public_reason: Owner credential authentication ingress }
+      show: { authentication: owner_session, scope: false }
+      destroy: { authentication: owner_session, scope: false }
+      step_up_options: { authentication: owner_session, scope: false }
+      step_up_verify: { authentication: owner_session, scope: false }
+
+  api/v1/owner_invitations:
+    resource: owner_invitation
+    policy: ~
+    authority: single-use Identity invitation acceptance contract
+    isolation: invitation token and accepted Brand assignment
+    actions:
+      accept: { authentication: invitation_token, public_reason: single-use Owner invitation acceptance }
+
+  api/v1/workforce_invitations:
+    resource: workforce_invitation
+    policy: ~
+    authority: single-use Workforce invitation acceptance contract
+    isolation: invitation token and assigned Brand/Branches
+    actions:
+      accept: { authentication: invitation_token, public_reason: single-use Workforce invitation acceptance }
+
+  api/v1/workforce_recoveries:
+    resource: workforce_recovery
+    policy: ~
+    authority: single-use Workforce recovery contract
+    isolation: recovery credential and owning workforce account
+    actions:
+      create: { authentication: recovery_token, public_reason: single-use Workforce recovery ingress }
+
+  api/v1/owner_branch_sessions:
+    resource: owner_branch_session
+    policy: Api::V1::AuthorizationPolicies::OwnerBranchSessionPolicy
+    authority: Identity Owner branch-context use case
+    isolation: active Branches inside the actively owned Brand
+    actions:
+      show: { authentication: owner_session, scope: true }
+      update: { authentication: owner_session, scope: false }
+
+  api/v1/owner_dashboard:
+    resource: owner_dashboard
+    policy: Api::V1::AuthorizationPolicies::OwnerDashboardPolicy
+    authority: active Brand ownership contract
+    isolation: actively owned Brand
+    actions:
+      show: { authentication: owner_session, scope: true }
+
+  api/v1/owner_brand_management:
+    resource: brand_management
+    policy: Api::V1::AuthorizationPolicies::OwnerBrandManagementPolicy
+    authority: BrandManagement and Workforce Owner application contracts
+    isolation: actively owned Brand and its Branches/accounts
+    actions:
+      list_branches: { authentication: owner_session, scope: true }
+      create_branch: { authentication: owner_session, scope: false }
+      transition_branch: { authentication: owner_session, scope: false }
+      list_accounts: { authentication: owner_session, scope: true }
+      create_account: { authentication: owner_session, scope: false }
+      transition_account: { authentication: owner_session, scope: false }
+
+  api/v1/owner_permission_settings:
+    resource: permission_settings
+    policy: Api::V1::AuthorizationPolicies::PermissionSettingsPolicy
+    authority: AccessControl permission-settings application contract
+    isolation: actively owned Brand
+    actions:
+      catalogue: { authentication: owner_session, scope: true }
+      list_profiles: { authentication: owner_session, scope: true }
+      list_assignments: { authentication: owner_session, scope: true }
+      directory: { authentication: owner_session, scope: true }
+      create_profile: { authentication: owner_session, scope: false }
+      create_revision: { authentication: owner_session, scope: false }
+      publish_revision: { authentication: owner_session, scope: false }
+      archive_profile: { authentication: owner_session, scope: false }
+      assign_account: { authentication: owner_session, scope: false }
+      end_assignment: { authentication: owner_session, scope: false }
+
+  api/v1/owner_administration:
+    resource: owner_administration
+    policy: Api::V1::AuthorizationPolicies::OwnerAdministrationPolicy
+    authority: Identity Owner administration application contracts
+    isolation: actively owned Brand and nested resources
+    actions:
+      list_branch_onboarding: { authentication: owner_session, scope: true }
+      configure_branch: { authentication: owner_session, scope: false }
+      activate_branch: { authentication: owner_session, scope: false }
+      suspend_branch: { authentication: owner_session, scope: false }
+      integration_status: { authentication: owner_session, scope: true }
+      growth_overview: { authentication: owner_session, scope: true }
+      list_workforce: { authentication: owner_session, scope: true }
+      invite_workforce: { authentication: owner_session, scope: false }
+      cancel_workforce_invitation: { authentication: owner_session, scope: false }
+      transition_workforce: { authentication: owner_session, scope: false }
+      issue_workforce_recovery: { authentication: owner_session, scope: false }
+      create_workforce_delegation: { authentication: owner_session, scope: false }
+      revoke_workforce_delegation: { authentication: owner_session, scope: false }
+      list_bank_beneficiary_configurations: { authentication: owner_session, scope: true }
+      configure_bank_beneficiary: { authentication: owner_session, scope: false }
+      revoke_bank_beneficiary_configuration: { authentication: owner_session, scope: false }
+      list_support_access: { authentication: owner_session, scope: true }
+      approve_support_access: { authentication: owner_session, scope: false }
+      revoke_support_access: { authentication: owner_session, scope: false }
+      list_governance_proposals: { authentication: owner_session, scope: true }
+      create_governance_proposal: { authentication: owner_session, scope: false }
+      decide_governance_proposal: { authentication: owner_session, scope: false }
+      cancel_governance_departure: { authentication: owner_session, scope: false }
+
+  api/v1/platform_notifications:
+    resource: platform_notification
+    policy: Api::V1::AuthorizationPolicies::PlatformNotificationPolicy
+    authority: Platform Root notification inbox contract
+    isolation: singleton Root recipient
+    actions:
+      index: { authentication: platform_root_session, scope: true }
+      mark_all_read: { authentication: platform_root_session, scope: false }
+      mark_read: { authentication: platform_root_session, scope: false }
+
+  api/v1/owner_notifications:
+    resource: owner_notification
+    policy: Api::V1::AuthorizationPolicies::OwnerNotificationPolicy
+    authority: Owner notification inbox contract
+    isolation: authenticated Owner recipient and owned Brand
+    actions:
+      index: { authentication: owner_session, scope: true }
+      mark_all_read: { authentication: owner_session, scope: false }
+      mark_read: { authentication: owner_session, scope: false }
+
+  api/v1/workforce_notifications:
+    resource: workforce_notification
+    policy: Api::V1::AuthorizationPolicies::WorkforceNotificationPolicy
+    authority: Workforce notification inbox contract
+    isolation: authenticated workforce recipient
+    actions:
+      index: { authentication: identity_session, scope: true }
+      mark_all_read: { authentication: identity_session, scope: false }
+      mark_read: { authentication: identity_session, scope: false }
+
+  api/v1/resend_webhooks:
+    resource: resend_webhook
+    policy: ~
+    authority: verified Resend signature and webhook replay contract
+    isolation: signed system-to-system event
+    actions:
+      create: { authentication: signed_webhook, public_reason: signature-authenticated system ingress }
+
+  api/v1/platform_administration:
+    resource: platform_administration
+    policy: Api::V1::AuthorizationPolicies::PlatformAdministrationPolicy
+    authority: isolated Platform Root administration application contracts
+    isolation: singleton Root identity and dedicated private session
+    actions:
+      overview: { authentication: platform_root_session, scope: true }
+      list_brands: { authentication: platform_root_session, scope: true }
+      show_brand: { authentication: platform_root_session, scope: false }
+      create_brand: { authentication: platform_root_session, scope: false }
+      update_brand: { authentication: platform_root_session, scope: false }
+      transition_brand: { authentication: platform_root_session, scope: false }
+      list_owners: { authentication: platform_root_session, scope: true }
+      create_owner: { authentication: platform_root_session, scope: false }
+      assign_owner_to_brand: { authentication: platform_root_session, scope: false }
+      revoke_owner_invitation: { authentication: platform_root_session, scope: false }
+      emergency_suspend_owner: { authentication: platform_root_session, scope: false }
+      decide_owner_governance: { authentication: platform_root_session, scope: false }
+      update_owner_identity: { authentication: platform_root_session, scope: false }
+      list_accounts: { authentication: platform_root_session, scope: true }
+      security_center: { authentication: platform_root_session, scope: true }
+      revoke_root_session: { authentication: platform_root_session, scope: false }
+      list_audit_events: { authentication: platform_root_session, scope: true }
+      list_support_grants: { authentication: platform_root_session, scope: true }
+      request_support_access: { authentication: platform_root_session, scope: false }
+      activate_support_access: { authentication: platform_root_session, scope: false }
+      revoke_support_access: { authentication: platform_root_session, scope: false }
+      settings: { authentication: platform_root_session, scope: true }
+      operations: { authentication: platform_root_session, scope: true }
+
+  api/v1/manager_workforce_invitations:
+    resource: workforce_invitation
+    policy: Api::V1::AuthorizationPolicies::WorkforceAdministrationPolicy
+    authority: AccessControl Brand capability authorization contract
+    isolation: authenticated Brand and assigned Branch authority
+    actions:
+      create: { authentication: identity_session, scope: false }
+
+  api/v1/catalog_administration:
+    resource: catalog_administration
+    policy: Api::V1::AuthorizationPolicies::CatalogAdministrationPolicy
+    capability_groups:
+      catalog.read: [index]
+      catalog.category.manage: [create_category, update_category, transition_category]
+      catalog.product.manage: [create_product, update_product]
+      catalog.variant.manage: [create_variant, update_variant, transition_variant]
+      catalog.modifier.manage: [create_modifier_group, update_modifier_group, transition_modifier_group, create_modifier_option, update_modifier_option, transition_modifier_option, upsert_modifier_application]
+      catalog.price.manage: [create_price, update_price, submit_price, cancel_price]
+      catalog.price.publish: [publish_price]
+      catalog.branch_assortment.manage: [upsert_assortment]
+      catalog.branch_menu.publish: [publish_menu]
+    authority: AccessControl Brand capability authorization contract
+    isolation: authenticated Brand and nested Branch ownership
+    actions:
+      index: { authentication: brand_authorization, scope: true }
+      create_category: { authentication: brand_authorization, scope: false }
+      update_category: { authentication: brand_authorization, scope: false }
+      transition_category: { authentication: brand_authorization, scope: false }
+      create_product: { authentication: brand_authorization, scope: false }
+      update_product: { authentication: brand_authorization, scope: false }
+      create_variant: { authentication: brand_authorization, scope: false }
+      update_variant: { authentication: brand_authorization, scope: false }
+      transition_variant: { authentication: brand_authorization, scope: false }
+      create_modifier_group: { authentication: brand_authorization, scope: false }
+      update_modifier_group: { authentication: brand_authorization, scope: false }
+      transition_modifier_group: { authentication: brand_authorization, scope: false }
+      create_modifier_option: { authentication: brand_authorization, scope: false }
+      update_modifier_option: { authentication: brand_authorization, scope: false }
+      transition_modifier_option: { authentication: brand_authorization, scope: false }
+      upsert_modifier_application: { authentication: brand_authorization, scope: false }
+      create_price: { authentication: brand_authorization, scope: false }
+      update_price: { authentication: brand_authorization, scope: false }
+      submit_price: { authentication: brand_authorization, scope: false }
+      publish_price: { authentication: brand_authorization, scope: false }
+      cancel_price: { authentication: brand_authorization, scope: false }
+      upsert_assortment: { authentication: brand_authorization, scope: false }
+      publish_menu: { authentication: brand_authorization, scope: false }
+
+  api/v1/catalog_contexts:
+    resource: catalog_context
+    policy: Api::V1::AuthorizationPolicies::CatalogContextPolicy
+    capability: catalog.read
+    authority: Identity authenticated Brand scope contract
+    isolation: authenticated Brand
+    actions:
+      index: { authentication: brand_authorization, scope: true }
+
+  api/v1/pos_catalog_contexts:
+    resource: pos_catalog_context
+    policy: Api::V1::AuthorizationPolicies::PosCatalogContextPolicy
+    authority: AccessControl effective Branch access contract
+    isolation: selected authorized Branch
+    actions:
+      index: { authentication: identity_session, scope: true }
+
+  api/v1/catalog:
+    resource: catalog
+    policy: Api::V1::AuthorizationPolicies::CatalogPolicy
+    capability: pos.catalog.menu.read
+    authority: AccessControl effective POS capability contract
+    isolation: selected authorized Branch
+    actions:
+      index: { authentication: business_authorization, scope: true }
+      menu: { authentication: business_authorization, scope: true }
+      quote: { authentication: business_authorization, scope: false }
+
+  api/v1/branch_availability:
+    resource: branch_availability
+    policy: Api::V1::AuthorizationPolicies::BranchAvailabilityPolicy
+    capability_groups:
+      pos.catalog.availability.read: [index]
+      pos.catalog.availability.manage: [change]
+    authority: AccessControl effective POS capability contract
+    isolation: selected authorized Branch and nested variant
+    actions:
+      index: { authentication: business_authorization, scope: true }
+      change: { authentication: business_authorization, scope: false }
+
+  api/v1/inventory:
+    resource: inventory
+    policy: Api::V1::AuthorizationPolicies::InventoryPolicy
+    capability_groups:
+      pos.inventory.read: [index]
+      pos.inventory.cost.read: [cost_report]
+      pos.inventory.manage: [create_material, create_supplier, create_recipe, submit_recipe]
+      pos.inventory.approve: [approve_recipe, activate_recipe, post_stocktake]
+      pos.inventory.record: [receive_goods, create_stocktake, record_waste]
+    authority: AccessControl effective POS capability contract
+    isolation: selected authorized Branch and nested resources
+    actions:
+      index: { authentication: business_authorization, scope: true }
+      cost_report: { authentication: business_authorization, scope: true }
+      create_material: { authentication: business_authorization, scope: false }
+      create_supplier: { authentication: business_authorization, scope: false }
+      create_recipe: { authentication: business_authorization, scope: false }
+      submit_recipe: { authentication: business_authorization, scope: false }
+      approve_recipe: { authentication: business_authorization, scope: false }
+      activate_recipe: { authentication: business_authorization, scope: false }
+      receive_goods: { authentication: business_authorization, scope: false }
+      create_stocktake: { authentication: business_authorization, scope: false }
+      post_stocktake: { authentication: business_authorization, scope: false }
+      record_waste: { authentication: business_authorization, scope: false }
+
+  api/v1/customers:
+    resource: customer
+    policy: Api::V1::AuthorizationPolicies::CustomerPolicy
+    capability_groups:
+      pos.customers.read: [index, show, purchase_history]
+      pos.customers.register: [create]
+      pos.customers.manage: [update, decide_privacy_case, anonymize]
+      pos.customers.service: [record_consent, add_note, open_privacy_case]
+      pos.customers.associate: [associate_order]
+    authority: AccessControl effective POS capability contract
+    isolation: selected authorized Branch and nested customer/order
+    actions:
+      index: { authentication: business_authorization, scope: true }
+      show: { authentication: business_authorization, scope: false }
+      purchase_history: { authentication: business_authorization, scope: true, visibility_scope: order_read }
+      create: { authentication: business_authorization, scope: false }
+      update: { authentication: business_authorization, scope: false }
+      record_consent: { authentication: business_authorization, scope: false }
+      add_note: { authentication: business_authorization, scope: false }
+      open_privacy_case: { authentication: business_authorization, scope: false }
+      decide_privacy_case: { authentication: business_authorization, scope: false }
+      anonymize: { authentication: business_authorization, scope: false }
+      associate_order: { authentication: business_authorization, scope: false, visibility_scope: order_read }
+
+  api/v1/loyalty:
+    resource: loyalty
+    policy: Api::V1::AuthorizationPolicies::LoyaltyPolicy
+    capability_groups:
+      pos.loyalty.read: [show]
+      pos.loyalty.redeem: [redeem]
+      pos.loyalty.adjust.request: [request_adjustment]
+      pos.loyalty.adjust.approve: [decide_adjustment]
+    authority: AccessControl effective POS capability contract
+    isolation: selected authorized Branch and nested customer/order
+    actions:
+      show: { authentication: business_authorization, scope: false }
+      redeem: { authentication: business_authorization, scope: false, visibility_scope: order_read }
+      request_adjustment: { authentication: business_authorization, scope: false }
+      decide_adjustment: { authentication: business_authorization, scope: false }
+
+  api/v1/mobile_command_reconciliations:
+    resource: mobile_command_reconciliation
+    policy: Api::V1::AuthorizationPolicies::MobileCommandReconciliationPolicy
+    authority: AccessControl effective POS capability and idempotency evidence contracts
+    isolation: selected authorized Branch and authenticated actor
+    actions:
+      create:
+        authentication: business_authorization
+        scope: false
+        capabilities_by_discriminator:
+          order.create: pos.orders.create
+          order.item.add: pos.orders.update
+          order.item.quantity.change: pos.orders.update
+          order.item.remove: pos.orders.update
+          order.reprice: pos.orders.update
+          order.table_reference.change: pos.orders.update
+          order.confirm: pos.orders.confirm
+          payment.cash.confirm: pos.payments.cash.confirm
+          payment.evidence.customer_claim: pos.payments.evidence.submit
+          payment.evidence.bank_observation: pos.payments.bank.observe
+          payment.reconciliation.approve: pos.payments.reconciliation.approve
+          payment.reconciliation.reject: pos.payments.reconciliation.approve
+          payment.reconciliation.reopen: pos.payments.reconciliation.approve
+          payment.refund.request: pos.payments.refund.request
+          payment.refund.approve: pos.payments.refund.approve
+          payment.refund.execute: pos.payments.refund.execute
+          payment.refund.fail: pos.payments.refund.execute
+          order.cancellation.request: pos.orders.cancel
+          cash.session.open: pos.cash.sessions.open
+          cash.session.count: pos.cash.sessions.count
+          preparation.item.start: pos.preparation.work.execute
+          preparation.item.complete: pos.preparation.work.execute
+          preparation.ticket.complete: pos.preparation.work.execute
+          preparation.handoff.ready: pos.preparation.handoff.execute
+          preparation.handoff.complete: pos.preparation.handoff.execute
+          catalog.availability.change: pos.catalog.availability.manage
+          customer.register: pos.customers.register
+          print_job.create: pos.print_jobs.execute
+          print_job.reprint.create: pos.print_jobs.execute
+          print_job.submit_to_system_dialog: pos.print_jobs.execute
+          print_job.failed: pos.print_jobs.execute
+          print_job.unknown: pos.print_jobs.execute
+          print_job.interrupted.mark_unknown: pos.print_jobs.execute
+
+  api/v1/orders:
+    resource: order
+    policy: Api::V1::AuthorizationPolicies::OrderPolicy
+    capability: pos.orders.read
+    visibility_scope: order_read
+    authority: AccessControl effective POS capability and trusted OrderReadScope
+    isolation: selected authorized Branch, business day, history capability
+    actions:
+      index: { authentication: business_authorization, scope: true }
+      show: { authentication: business_authorization, scope: false }
+
+  api/v1/order_operations:
+    resource: order_operation
+    policy: Api::V1::AuthorizationPolicies::OrderOperationPolicy
+    capability_groups:
+      pos.orders.create: [create]
+      pos.orders.update: [add_item, change_item_quantity, remove_item, reprice, change_table_reference]
+      pos.orders.confirm: [confirm]
+    authority: AccessControl effective POS capability contract
+    isolation: selected authorized Branch and nested Order
+    actions:
+      create: { authentication: business_authorization, scope: false }
+      add_item: { authentication: business_authorization, scope: false, visibility_scope: order_read }
+      change_item_quantity: { authentication: business_authorization, scope: false, visibility_scope: order_read }
+      remove_item: { authentication: business_authorization, scope: false, visibility_scope: order_read }
+      reprice: { authentication: business_authorization, scope: false, visibility_scope: order_read }
+      change_table_reference: { authentication: business_authorization, scope: false, visibility_scope: order_read }
+      confirm: { authentication: business_authorization, scope: false, visibility_scope: order_read }
+
+  api/v1/payments:
+    resource: payment
+    policy: Api::V1::AuthorizationPolicies::PaymentPolicy
+    capability: pos.payments.read
+    visibility_scope: order_read
+    authority: AccessControl effective POS capability and trusted OrderReadScope
+    isolation: selected authorized Branch and nested Order
+    actions:
+      show: { authentication: business_authorization, scope: false }
+      bank_transfer_instructions: { authentication: business_authorization, scope: false }
+
+  api/v1/payment_operations:
+    resource: payment_operation
+    policy: Api::V1::AuthorizationPolicies::PaymentOperationPolicy
+    capability_groups:
+      pos.payments.cash.confirm: [confirm_cash]
+      pos.payments.evidence.submit: [record_customer_claim]
+      pos.payments.bank.observe: [record_bank_observation]
+      pos.payments.reconciliation.approve: [approve_reconciliation, reject_reconciliation, reopen_reconciliation]
+      pos.payments.refund.request: [request_refund]
+      pos.payments.refund.approve: [approve_refund]
+      pos.payments.refund.execute: [execute_refund, fail_refund_execution]
+      pos.payments.review.read: [activity, recovery]
+    authority: AccessControl effective POS capability and trusted OrderReadScope
+    isolation: selected authorized Branch and nested Order/payment resources
+    visibility_scope: order_read
+    actions:
+      confirm_cash: { authentication: business_authorization, scope: false }
+      record_customer_claim: { authentication: business_authorization, scope: false }
+      record_bank_observation: { authentication: business_authorization, scope: false }
+      approve_reconciliation: { authentication: business_authorization, scope: false }
+      reject_reconciliation: { authentication: business_authorization, scope: false }
+      reopen_reconciliation: { authentication: business_authorization, scope: false }
+      request_refund: { authentication: business_authorization, scope: false }
+      approve_refund: { authentication: business_authorization, scope: false }
+      execute_refund: { authentication: business_authorization, scope: false }
+      fail_refund_execution: { authentication: business_authorization, scope: false }
+      activity: { authentication: business_authorization, scope: true }
+      recovery: { authentication: business_authorization, scope: false }
+
+  api/v1/order_cancellations:
+    resource: order_cancellation
+    policy: Api::V1::AuthorizationPolicies::OrderCancellationPolicy
+    capability_groups:
+      pos.orders.exceptions.read: [show]
+      pos.orders.cancel: [create]
+      pos.orders.cancel.approve: [approve]
+      pos.orders.exceptions.close: [close]
+    authority: AccessControl effective POS capability plus cancellation protocol
+    isolation: selected authorized Branch and nested Order/case
+    visibility_scope: order_read
+    actions:
+      show: { authentication: business_authorization, scope: false }
+      create: { authentication: business_authorization, scope: false }
+      approve: { authentication: business_authorization, scope: false }
+      close: { authentication: business_authorization, scope: false }
+
+  api/v1/preparation_remakes:
+    resource: preparation_remake
+    policy: Api::V1::AuthorizationPolicies::PreparationRemakePolicy
+    capability_groups:
+      pos.preparation.remakes.read: [index]
+      pos.preparation.remakes.request: [create]
+      pos.preparation.remakes.approve: [approve]
+      pos.preparation.remakes.execute: [queue, complete]
+    authority: AccessControl effective POS capability and trusted OrderReadScope
+    isolation: selected authorized Branch and nested Order/cancellation/remake
+    visibility_scope: order_read
+    actions:
+      index: { authentication: business_authorization, scope: true }
+      create: { authentication: business_authorization, scope: false }
+      approve: { authentication: business_authorization, scope: false }
+      queue: { authentication: business_authorization, scope: false }
+      complete: { authentication: business_authorization, scope: false }
+
+  api/v1/cash_sessions:
+    resource: cash_session
+    policy: Api::V1::AuthorizationPolicies::CashSessionPolicy
+    capability_groups:
+      pos.cash.sessions.read: [show]
+      pos.cash.sessions.open: [create]
+      pos.cash.sessions.count: [count]
+      pos.cash.sessions.close: [close]
+      pos.cash.sessions.force_close: [force_close]
+      pos.cash.discrepancies.dispose: [dispose]
+      pos.cash.sessions.handover: [request_handover, accept_handover]
+      pos.cash.movements.authorize: [authorize_movement]
+      pos.cash.movements.execute: [execute_movement]
+    authority: AccessControl effective POS capability contract
+    isolation: selected authorized Branch and nested cash resources
+    actions:
+      show: { authentication: business_authorization, scope: false }
+      create: { authentication: business_authorization, scope: false }
+      count: { authentication: business_authorization, scope: false }
+      close: { authentication: business_authorization, scope: false }
+      force_close: { authentication: business_authorization, scope: false }
+      dispose: { authentication: business_authorization, scope: false }
+      request_handover: { authentication: business_authorization, scope: false }
+      accept_handover: { authentication: business_authorization, scope: false }
+      authorize_movement: { authentication: business_authorization, scope: false }
+      execute_movement: { authentication: business_authorization, scope: false }
+
+  api/v1/daily_closings:
+    resource: daily_closing
+    policy: Api::V1::AuthorizationPolicies::DailyClosingPolicy
+    capability_groups:
+      pos.reporting.daily_close.read: [show]
+      pos.reporting.daily_close.prepare: [prepare]
+      pos.reporting.daily_close.finalize: [finalize]
+    authority: AccessControl effective POS capability contract
+    isolation: selected authorized Branch and business day
+    actions:
+      show: { authentication: business_authorization, scope: false }
+      prepare: { authentication: business_authorization, scope: false }
+      finalize: { authentication: business_authorization, scope: false }
+
+  api/v1/print_jobs:
+    resource: print_job
+    policy: Api::V1::AuthorizationPolicies::PrintJobPolicy
+    capability_groups:
+      pos.print_jobs.read: [index]
+      pos.print_jobs.execute: [create, submit, confirm, fail, unknown, fallback]
+    authority: AccessControl effective POS capability contract
+    isolation: selected authorized Branch and nested print job
+    visibility_scope: order_read
+    actions:
+      index: { authentication: business_authorization, scope: true }
+      create: { authentication: business_authorization, scope: false }
+      submit: { authentication: business_authorization, scope: false }
+      confirm: { authentication: business_authorization, scope: false }
+      fail: { authentication: business_authorization, scope: false }
+      unknown: { authentication: business_authorization, scope: false }
+      fallback: { authentication: business_authorization, scope: false }
+
+  api/v1/preparation_dispatches:
+    resource: preparation_dispatch
+    policy: Api::V1::AuthorizationPolicies::PreparationDispatchPolicy
+    capability: pos.preparation.dispatch.read
+    visibility_scope: order_read
+    authority: AccessControl effective POS capability and trusted OrderReadScope
+    isolation: selected authorized Branch and nested Order
+    actions:
+      show: { authentication: business_authorization, scope: false }
+
+  api/v1/preparation_tickets:
+    resource: preparation_ticket
+    policy: Api::V1::AuthorizationPolicies::PreparationTicketPolicy
+    capability: pos.preparation.work.read
+    visibility_scope: order_read
+    authority: AccessControl effective POS capability and trusted OrderReadScope
+    isolation: selected authorized Branch, Order business day/history scope
+    actions:
+      index: { authentication: business_authorization, scope: true }
+      show: { authentication: business_authorization, scope: false }
+
+  api/v1/preparation_handoffs:
+    resource: preparation_handoff
+    policy: Api::V1::AuthorizationPolicies::PreparationHandoffPolicy
+    capability_groups:
+      pos.preparation.handoff.read: [index]
+      pos.preparation.handoff.execute: [mark_ready, hand_over, report_issue]
+    authority: AccessControl effective POS capability and trusted OrderReadScope
+    isolation: selected authorized Branch, Order business day/history scope
+    visibility_scope: order_read
+    actions:
+      index: { authentication: business_authorization, scope: true }
+      mark_ready: { authentication: business_authorization, scope: false }
+      hand_over: { authentication: business_authorization, scope: false }
+      report_issue: { authentication: business_authorization, scope: false }
+
+  api/v1/preparation_execution:
+    resource: preparation_execution
+    policy: Api::V1::AuthorizationPolicies::PreparationExecutionPolicy
+    capability: pos.preparation.work.execute
+    visibility_scope: order_read
+    authority: AccessControl effective POS capability and trusted OrderReadScope
+    isolation: selected authorized Branch, Order business day/history scope
+    actions:
+      start_item: { authentication: business_authorization, scope: false }
+      complete_item: { authentication: business_authorization, scope: false }
+      complete_ticket: { authentication: business_authorization, scope: false }
+
+  api/v1/errors:
+    resource: api_not_found
+    policy: ~
+    authority: none; deterministic 404 only
+    isolation: no resource lookup
+    actions:
+      not_found: { authentication: catch_all, public_reason: unmatched API route }
