@@ -48,15 +48,15 @@ module Preparation
         def backfill_batch
           result = nil
           connection.transaction(requires_new: true) do
-            connection.execute("SET LOCAL lock_timeout = '#{lock_timeout_ms}ms'")
-            connection.execute("SET LOCAL statement_timeout = '#{statement_timeout_ms}ms'")
-            result = connection.select_one(<<~SQL)
+            set_local_timeout("lock_timeout", lock_timeout_ms)
+            set_local_timeout("statement_timeout", statement_timeout_ms)
+            result = connection.raw_connection.exec_params(<<~SQL, [ batch_size ]).first
               WITH candidates AS (
                 SELECT tickets.id
                   FROM public.preparation_tickets AS tickets
                  WHERE tickets.order_created_at IS NULL
                  ORDER BY tickets.id
-                 LIMIT #{batch_size}
+                 LIMIT $1
                    FOR UPDATE SKIP LOCKED
               ), updated AS (
                 UPDATE public.preparation_tickets AS tickets
@@ -77,6 +77,13 @@ module Preparation
             end
           end
           result.fetch("updated_count").to_i
+        end
+
+        def set_local_timeout(name, milliseconds)
+          connection.raw_connection.exec_params(
+            "SELECT pg_catalog.set_config($1, $2, true)",
+            [ name, "#{milliseconds}ms" ]
+          )
         end
 
         def remaining_count
