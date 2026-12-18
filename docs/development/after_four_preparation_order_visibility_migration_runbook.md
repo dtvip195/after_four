@@ -11,6 +11,8 @@
 
 This change uses an expand/backfill/contract sequence. Migration `20261217137200` performs only the expand phase: it adds a nullable column without a default, extends the existing source-evidence guard for old/new application compatibility, adds a `NOT VALID` presence constraint, and creates the visibility index concurrently. It does not scan or rewrite the populated table while holding an `ACCESS EXCLUSIVE` lock.
 
+The column, constraint, function, and trigger metadata changes still request brief `ACCESS EXCLUSIVE` locks. The migration limits each lock wait to two seconds; if a lock is not immediately available, the statement fails instead of waiting behind live traffic. Once granted, these metadata operations are expected to complete in substantially less than one second, but the Production rehearsal must record observed durations. `CREATE INDEX CONCURRENTLY` does not block ordinary reads or writes, can outlive that estimate, and is bounded by the five-minute statement timeout.
+
 The source-evidence guard derives `order_created_at` from the exact immutable Order identified by `order_id` and `branch_id`. It rejects a caller-supplied mismatch. Existing rows remain the backfill checkpoint: a row is complete exactly when `order_created_at` is non-null.
 
 Do not deploy application processes that depend on Staff current-business-day Preparation visibility until the verification phase reports zero mismatches. Do not run the future contract phase while any old application process can still write.
@@ -26,6 +28,15 @@ FROM public.preparation_tickets;
 ```
 
 Confirm that the deploy procedure can stop after the expand migration and before application rollout. Choose an initial batch size from a disposable populated rehearsal; start conservatively (for example `500`) and increase only from observed lock and statement duration. The implementation rejects batch sizes above `10000`.
+
+Record the rehearsal p50 and p95 duration of one batch, then calculate the deployment estimate before approval:
+
+```text
+estimated_batches = ceil(remaining / batch_size)
+estimated_backfill_duration = estimated_batches * observed_p95_batch_duration
+```
+
+Add at least a two-times safety margin plus the measured expand and verification durations when reserving the deployment window. There is no honest fixed estimate without the Production row count and rehearsal timing; absence of those measurements blocks scheduling. Each backfill batch has a 30-second default statement timeout, so the theoretical timeout ceiling is not an acceptable duration estimate.
 
 ## Phase 1 — expand
 
