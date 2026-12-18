@@ -1,7 +1,13 @@
 import { expect, test } from "@playwright/test"
 import { messages } from "@after-four/contracts"
 
-import { freshRootTotp, seedBranchReadiness, seedPlatformFixture, totpCode } from "./platform-administration-test-support"
+import {
+  freshRootTotp,
+  installManagedDeviceIngress,
+  seedBranchReadiness,
+  seedPlatformFixture,
+  totpCode,
+} from "./platform-administration-test-support"
 
 const disposableDatabaseMode = process.env.AFTER_FOUR_TEST_DATABASE_MODE
 const disposableE2E = process.env.PLATFORM_ADMIN_E2E === "1" && ["runner", "ci"].includes(disposableDatabaseMode ?? "")
@@ -29,6 +35,7 @@ async function acceptRootStepUp(page: import("@playwright/test").Page) {
 test("Root, Owner, and workforce complete the Brand/Branch Permission Profile journey", async ({ page }) => {
   test.setTimeout(300_000)
   const fixture = seedPlatformFixture()
+  await installManagedDeviceIngress(page, fixture.device_identity)
 
   await page.goto("/platform/bootstrap")
   await page.getByLabel("Mã khởi tạo do máy chủ cấp").fill(fixture.bootstrap_token)
@@ -95,7 +102,7 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
       ownerCreateRequests += 1
       await new Promise<void>((resolve) => { releaseOwnerCreation = resolve })
     }
-    await route.continue()
+    await route.fallback()
   })
   await acceptRootStepUp(page)
   await createOwner.click()
