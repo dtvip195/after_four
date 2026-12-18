@@ -111,10 +111,23 @@ module Backend
         config.x.platform_auth.managed_device_enforced = false
       end
     else
-      config.x.platform_auth.private_proxy_networks = [].freeze
-      config.x.platform_auth.device_ingress_signing_key =
-        ENV.fetch("PLATFORM_ROOT_INGRESS_SIGNING_KEY", "development-only-root-ingress-key")
-      config.x.platform_auth.managed_device_enforced = false
+      private_root_proxy_cidrs = ENV.fetch("PRIVATE_ROOT_PROXY_CIDRS", "").split(",").map(&:strip)
+        .reject(&:empty?)
+      config.x.platform_auth.private_proxy_networks = private_root_proxy_cidrs.map do |cidr|
+        IPAddr.new(cidr)
+      end.freeze
+      device_ingress_signing_key = ENV.fetch(
+        "PLATFORM_ROOT_INGRESS_SIGNING_KEY", "development-only-root-ingress-key"
+      )
+      managed_device_enforced = ENV.fetch("PLATFORM_ROOT_MANAGED_DEVICE_ENFORCED", "false")
+      unless %w[true false].include?(managed_device_enforced)
+        raise "PLATFORM_ROOT_MANAGED_DEVICE_ENFORCED must be true or false"
+      end
+      if managed_device_enforced == "true" && device_ingress_signing_key.bytesize < 32
+        raise "PLATFORM_ROOT_INGRESS_SIGNING_KEY must contain at least 32 bytes"
+      end
+      config.x.platform_auth.device_ingress_signing_key = device_ingress_signing_key.freeze
+      config.x.platform_auth.managed_device_enforced = managed_device_enforced == "true"
     end
 
     config.x.identity.browser_origin = if Rails.env.production?

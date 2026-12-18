@@ -1,7 +1,10 @@
 require "json"
+require "digest"
 require "rotp"
 
 abort "Platform Administration E2E support requires the test environment" unless Rails.env.test?
+
+E2E_DEVICE_IDENTITY = ENV.fetch("AFTER_FOUR_E2E_DEVICE_IDENTITY", "after-four-platform-e2e-device")
 
 case ARGV.fetch(0, "seed")
 when "seed"
@@ -16,8 +19,25 @@ when "seed"
   )
   abort "Platform Root bootstrap seed failed" unless result.success?
 
+  now = Time.current
+  Identity::Infrastructure::Persistence::PlatformRootManagedDeviceRecord.find_or_initialize_by(
+    identity_digest: Digest::SHA256.hexdigest(E2E_DEVICE_IDENTITY)
+  ).tap do |device|
+    device.assign_attributes(
+      label: "Disposable Platform E2E device",
+      platform: "other_managed",
+      status: "active",
+      registered_at: now,
+      approved_at: now,
+      revoked_at: nil,
+      revocation_reason: nil
+    )
+    device.save!
+  end
+
   puts "E2E_PLATFORM_FIXTURE=#{JSON.generate({
-    bootstrap_token: result.payload.fetch(:bootstrap_token)
+    bootstrap_token: result.payload.fetch(:bootstrap_token),
+    device_identity: E2E_DEVICE_IDENTITY
   })}"
 when "totp-code"
   input = JSON.parse($stdin.read)
