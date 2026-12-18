@@ -28,9 +28,9 @@ move an item to `INDEPENDENTLY_VERIFIED` or `CLOSED`.
 | ID | Severity / finding | Accountable owner | PR | Evidence and acceptance gate | Independent reviewer | Status |
 |---|---|---|---|---|---|---|
 | H1 | High — Branch Context CAS mixed-version concurrency | Identity/PostgreSQL specialist | #229 | `20261217137000_add_branch_context_compare_and_set.rb`, both session context adapters, and `branch_context_selection_concurrency_spec.rb`; every old/new writer must increment one version and interleavings must reject stale writes | Unassigned | `OPEN` |
-| H2 | High — POS command recovery after lost/malformed response and reload | POS frontend owner | #230 | `59d7bc7d`, `e4ce0934`; durable evidence, original key reconciliation, no unlocked reload write, malformed-success and two-tab reservation real-Rails tests; exact-head independent replay required | Unassigned | `READY_FOR_INDEPENDENT_REVIEW` |
+| H2 | High — POS command recovery after lost/malformed response and reload | POS frontend owner | #230 | `59d7bc7d`, `e4ce0934`, `cf328a19`; durable evidence, original key reconciliation, no unlocked reload write, normalized cross-tab storage events, malformed-success and two-tab reservation real-Rails tests; exact-head independent replay required | Unassigned | `READY_FOR_INDEPENDENT_REVIEW` |
 | H3 | High — Preparation visibility enforcement is not owned by the locked Application transaction | Preparation/Orders security specialist | #229 | `preparation_execution_controller.rb` preflight and Preparation execution use case; authorization must be revalidated in the transaction against the locked resource, including revocation races | Unassigned | `OPEN` |
-| H4 | High — Preparation expand/backfill/contract deployment safety | Database migration and DDD specialist | #230 | `c43bbb9`; real PostgreSQL prior-schema test passes and all scans are timeout-bound. Still requires production-scale timing/lock/recovery evidence and removal/approval of Preparation Infrastructure's direct `public.orders` dependency | Unassigned | `BLOCKED` |
+| H4 | High — Preparation expand/backfill/contract deployment safety | Database migration and DDD specialist | #230 | `c43bbb9`; real PostgreSQL prior-schema test passes and the backfill data/progress scans are timeout-bound. The separate verifier remains an unbounded cross-context join. Production-scale timing/lock/recovery evidence and removal/approval of Preparation Infrastructure's direct `public.orders` dependency are still required | Unassigned | `BLOCKED` |
 | H5 | High — managed-device Root session rolling compatibility | Identity/security specialist | #229 | migration `20261217137300`, both Root authentication adapters and ingress; old/new caller compatibility, nullable transition and fail-closed revocation must be demonstrated | Unassigned | `OPEN` |
 | M1 | Medium — route-level authorization evidence is too generic | Authorization assurance owner | #229 | `config/api_authorization_test_evidence.yml` and generator; each claimed evidence ID must execute the route/capability/tenant case it names | Unassigned | `OPEN` |
 | M2 | Medium — public ingress authentication evidence is incomplete | Authentication/ingress security owner | #229 | public ingress suites must prove spoof, replay, revocation, missing signer and public-path fail-closed behavior without stub-only claims | Unassigned | `OPEN` |
@@ -126,6 +126,13 @@ found an unlocked reload normalization write and insertion-ordered history pruni
 Both findings have regression tests and implementation in `e4ce0934`; they remain
 open until independent re-review on the next exact PR head. The same review confirmed
 H4 remains blocked and L1 lacks retained artifact-backed final-head evidence.
+
+Re-review of `e75a1e970fa218654644f6ced6047ef572f87350` independently
+verified the M3 retention correction, then found that a cross-tab storage event could
+restore raw `pending` state and hide reconciliation UI. Commit `cf328a19` routes
+constructor, synchronization and storage-event reads through one normalization path
+and adds a real-Rails two-tab assertion. H2 remains open pending another exact-head
+independent review.
 
 ## Release decision
 
