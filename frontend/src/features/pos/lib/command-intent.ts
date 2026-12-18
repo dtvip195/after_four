@@ -1,4 +1,4 @@
-import { ApiTransportError } from "@/lib/api-client"
+import { ApiRepresentationError, ApiTransportError } from "@/lib/api-client"
 
 type Intent = { fingerprint: string; key: string }
 
@@ -22,7 +22,7 @@ class CommandIntentRegistry {
   }
 
   failed(slot: string, error: unknown) {
-    if (!(error instanceof ApiTransportError)) this.intents.delete(slot)
+    if (!isUnknownCommandOutcome(error)) this.intents.delete(slot)
   }
 
   pending(slot: string) {
@@ -30,4 +30,8 @@ class CommandIntentRegistry {
   }
 }
 
-export { CommandIntentRegistry }
+function isUnknownCommandOutcome(error: unknown) {
+  return error instanceof ApiTransportError || error instanceof ApiRepresentationError
+}
+
+export { CommandIntentRegistry, isUnknownCommandOutcome }

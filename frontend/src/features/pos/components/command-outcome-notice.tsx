@@ -67,7 +67,7 @@ function CommandOutcomeNotice() {
                 size="sm"
                 variant="ghost"
                 className="mt-2"
-                onClick={() => commandOutcomeStore.acknowledge(outcome.idempotencyKey)}
+                onClick={() => { void commandOutcomeStore.acknowledge(outcome.idempotencyKey) }}
               >
                 <X /> Đã xem
               </Button>
@@ -81,16 +81,16 @@ function CommandOutcomeNotice() {
 
 async function reconcileOutcome(outcome: CommandOutcome) {
   if (!outcome.reconciliation) return
-  commandOutcomeStore.reconciling(outcome.idempotencyKey)
+  await commandOutcomeStore.reconciling(outcome.idempotencyKey)
   try {
     const result = await reconcileCommand(
       outcome.branchId, outcome.idempotencyKey, outcome.reconciliation
     )
-    commandOutcomeStore.reconciled(
+    await commandOutcomeStore.reconciled(
       outcome.idempotencyKey, result.outcome, result.resultReference
     )
   } catch {
-    commandOutcomeStore.unknown(outcome.idempotencyKey)
+    await commandOutcomeStore.unknown(outcome.idempotencyKey)
   }
 }
 

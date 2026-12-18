@@ -33,10 +33,16 @@ type CommandOutcome = PendingCommand & Readonly<{
 }>
 
 const STORAGE_KEY = "after-four.pos-command-outcomes.v1"
+const MUTATION_LOCK_NAME = `${STORAGE_KEY}.mutation`
+const MAX_RETAINED_DEFINITIVE_OUTCOMES = 500
 const OUTCOME_STATUSES = new Set<CommandOutcomeStatus>([
   "pending", "committed", "failed", "unknown", "reconciling", "reconciled",
 ])
 const RECONCILED_OUTCOMES = new Set<ReconciledOutcome>(["committed", "failed", "unknown"])
+
+type MutationCoordinator = Readonly<{
+  run<T>(operation: () => T | Promise<T>): Promise<T>
+}>
 
 class CommandRetryBlockedError extends Error {
   constructor() {
@@ -58,73 +64,81 @@ class CommandOutcomeStore {
   private snapshotValue: readonly CommandOutcome[] = []
   private storageFailure: CommandOutcomeStorageError | null = null
   private readonly storage: Storage | null
+  private readonly mutationCoordinator: MutationCoordinator
 
-  constructor(storage: Storage | null = browserStorage()) {
+  constructor(
+    storage: Storage | null = browserStorage(),
+    mutationCoordinator: MutationCoordinator = browserMutationCoordinator(),
+  ) {
     this.storage = storage
+    this.mutationCoordinator = mutationCoordinator
     this.restore()
+    this.subscribeToStorageChanges()
   }
 
-  pending(command: PendingCommand) {
-    this.assertRetryAllowed(command.slot, command.fingerprint, command.branchId)
-    this.write(command.idempotencyKey, {
-      ...command,
-      status: "pending",
-      resultReference: null,
-      reconciledOutcome: null,
-      acknowledgedAt: null,
-      updatedAt: new Date().toISOString(),
+  async pending(command: PendingCommand) {
+    await this.mutate((records) => {
+      assertRetryAllowed(records.values(), command.slot, command.branchId)
+      records.set(command.idempotencyKey, Object.freeze({
+        ...command,
+        status: "pending",
+        resultReference: null,
+        reconciledOutcome: null,
+        acknowledgedAt: null,
+        updatedAt: new Date().toISOString(),
+      }))
     })
   }
 
-  committed(idempotencyKey: string, resultReference: string | null = null) {
-    this.transition(idempotencyKey, {
+  async committed(idempotencyKey: string, resultReference: string | null = null) {
+    await this.transition(idempotencyKey, {
       status: "committed", resultReference, reconciledOutcome: null,
     })
   }
 
-  failed(idempotencyKey: string) {
-    this.transition(idempotencyKey, {
+  async failed(idempotencyKey: string) {
+    await this.transition(idempotencyKey, {
       status: "failed", resultReference: null, reconciledOutcome: null,
     })
   }
 
-  unknown(idempotencyKey: string) {
-    this.transition(idempotencyKey, {
+  async unknown(idempotencyKey: string) {
+    await this.transition(idempotencyKey, {
       status: "unknown", resultReference: null, reconciledOutcome: null,
     })
   }
 
-  reconciling(idempotencyKey: string) {
-    this.transition(idempotencyKey, {
+  async reconciling(idempotencyKey: string) {
+    await this.transition(idempotencyKey, {
       status: "reconciling", resultReference: null, reconciledOutcome: null,
     })
   }
 
-  reconciled(
+  async reconciled(
     idempotencyKey: string,
     outcome: ReconciledOutcome,
     resultReference: string | null,
   ) {
-    this.transition(idempotencyKey, {
+    await this.transition(idempotencyKey, {
       status: "reconciled", resultReference, reconciledOutcome: outcome,
     })
   }
 
   assertRetryAllowed(slot: string, _fingerprint: string, branchId: string) {
     this.assertStorageHealthy()
-    const retryBlocked = this.snapshot().some((record) => (
-      record.slot === slot && record.branchId === branchId && isUnresolved(record)
-    ))
-    if (retryBlocked) throw new CommandRetryBlockedError()
+    this.synchronizeFromStorage()
+    assertRetryAllowed(this.records.values(), slot, branchId)
   }
 
-  acknowledge(idempotencyKey: string) {
-    const record = this.records.get(idempotencyKey)
-    if (!record || isUnresolved(record)) return
-    this.write(idempotencyKey, {
-      ...record,
-      acknowledgedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+  async acknowledge(idempotencyKey: string) {
+    await this.mutate((records) => {
+      const record = records.get(idempotencyKey)
+      if (!record || isUnresolved(record)) return
+      records.set(idempotencyKey, Object.freeze({
+        ...record,
+        acknowledgedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }))
     })
   }
 
@@ -155,9 +169,13 @@ class CommandOutcomeStore {
             })
           : record
       ))
-      this.records = new Map(normalized.map((record) => [record.idempotencyKey, record]))
+      const restoredRecords = new Map(normalized.map((record) => [record.idempotencyKey, record]))
+      this.records = boundedOutcomeRecords(restoredRecords)
       this.refreshSnapshot()
-      if (normalized.some((record, index) => record !== restored[index])) this.persist(this.records)
+      if (normalized.some((record, index) => record !== restored[index]) ||
+          this.records.size !== restoredRecords.size) {
+        this.persist(this.records)
+      }
     } catch {
       this.records.clear()
       this.refreshSnapshot()
@@ -165,28 +183,43 @@ class CommandOutcomeStore {
     }
   }
 
-  private transition(
+  private async transition(
     idempotencyKey: string,
     change: Pick<CommandOutcome, "status" | "resultReference" | "reconciledOutcome">,
   ) {
-    const current = this.records.get(idempotencyKey)
-    if (!current) throw new Error("Không tìm thấy bằng chứng thao tác cần cập nhật.")
-    this.write(idempotencyKey, {
-      ...current,
-      ...change,
-      acknowledgedAt: null,
-      updatedAt: new Date().toISOString(),
+    await this.mutate((records) => {
+      const current = records.get(idempotencyKey)
+      if (!current) throw new Error("Không tìm thấy bằng chứng thao tác cần cập nhật.")
+      records.set(idempotencyKey, Object.freeze({
+        ...current,
+        ...change,
+        acknowledgedAt: null,
+        updatedAt: new Date().toISOString(),
+      }))
     })
   }
 
-  private write(idempotencyKey: string, outcome: CommandOutcome) {
+  private async mutate(change: (records: Map<string, CommandOutcome>) => void) {
     this.assertStorageHealthy()
-    const records = new Map(this.records)
-    records.set(idempotencyKey, Object.freeze(outcome))
-    this.persist(records)
-    this.records = records
-    this.refreshSnapshot()
-    this.emit()
+    try {
+      await this.mutationCoordinator.run(() => {
+        this.synchronizeFromStorage()
+        this.assertStorageHealthy()
+        const records = new Map(this.records)
+        change(records)
+        const retainedRecords = boundedOutcomeRecords(records)
+        this.persist(retainedRecords)
+        this.records = retainedRecords
+        this.refreshSnapshot()
+        this.emit()
+      })
+    } catch (error: unknown) {
+      if (error instanceof CommandRetryBlockedError || error instanceof CommandOutcomeStorageError) {
+        throw error
+      }
+      this.storageFailure = new CommandOutcomeStorageError()
+      throw this.storageFailure
+    }
   }
 
   private persist(records: ReadonlyMap<string, CommandOutcome>) {
@@ -207,6 +240,43 @@ class CommandOutcomeStore {
     if (this.storageFailure) throw this.storageFailure
   }
 
+  private synchronizeFromStorage() {
+    if (!this.storage) return
+    try {
+      const serialized = this.storage.getItem(STORAGE_KEY)
+      const restored = serialized
+        ? decodeStoredOutcomes(JSON.parse(serialized) as unknown)
+        : []
+      this.records = new Map(restored.map((record) => [record.idempotencyKey, record]))
+      this.refreshSnapshot()
+    } catch {
+      this.records.clear()
+      this.refreshSnapshot()
+      this.storageFailure = new CommandOutcomeStorageError()
+      throw this.storageFailure
+    }
+  }
+
+  private subscribeToStorageChanges() {
+    if (!this.storage || typeof window === "undefined") return
+    window.addEventListener("storage", (event) => {
+      if (event.key !== STORAGE_KEY || event.storageArea !== this.storage) return
+      try {
+        const restored = event.newValue
+          ? decodeStoredOutcomes(JSON.parse(event.newValue) as unknown)
+          : []
+        this.records = new Map(restored.map((record) => [record.idempotencyKey, record]))
+        this.refreshSnapshot()
+        this.emit()
+      } catch {
+        this.records.clear()
+        this.refreshSnapshot()
+        this.storageFailure = new CommandOutcomeStorageError()
+        this.emit()
+      }
+    })
+  }
+
   private refreshSnapshot() {
     this.snapshotValue = Object.freeze(Array.from(this.records.values()))
   }
@@ -223,6 +293,22 @@ function browserStorage(): Storage | null {
   } catch {
     return new UnavailableStorage()
   }
+}
+
+function browserMutationCoordinator(): MutationCoordinator {
+  if (typeof navigator === "undefined") return directMutationCoordinator
+  if (!("locks" in navigator)) return unavailableMutationCoordinator
+  return {
+    run: (operation) => navigator.locks.request(MUTATION_LOCK_NAME, operation),
+  }
+}
+
+const directMutationCoordinator: MutationCoordinator = {
+  run: async (operation) => operation(),
+}
+
+const unavailableMutationCoordinator: MutationCoordinator = {
+  run: async () => { throw new CommandOutcomeStorageError() },
 }
 
 class UnavailableStorage implements Storage {
@@ -318,6 +404,33 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isUnresolved(outcome: CommandOutcome) {
   return ["pending", "unknown", "reconciling"].includes(outcome.status) ||
     (outcome.status === "reconciled" && outcome.reconciledOutcome === "unknown")
+}
+
+function assertRetryAllowed(
+  records: Iterable<CommandOutcome>,
+  slot: string,
+  branchId: string,
+) {
+  for (const record of records) {
+    if (record.slot === slot && record.branchId === branchId && isUnresolved(record)) {
+      throw new CommandRetryBlockedError()
+    }
+  }
+}
+
+function boundedOutcomeRecords(records: ReadonlyMap<string, CommandOutcome>) {
+  const outcomes = Array.from(records.values())
+  const definitive = outcomes.filter((outcome) => !isUnresolved(outcome))
+  if (definitive.length <= MAX_RETAINED_DEFINITIVE_OUTCOMES) return new Map(records)
+
+  const retainedDefinitiveKeys = new Set(
+    definitive
+      .slice(-MAX_RETAINED_DEFINITIVE_OUTCOMES)
+      .map((outcome) => outcome.idempotencyKey),
+  )
+  return new Map(outcomes
+    .filter((outcome) => isUnresolved(outcome) || retainedDefinitiveKeys.has(outcome.idempotencyKey))
+    .map((outcome) => [outcome.idempotencyKey, outcome]))
 }
 
 const commandOutcomeStore = new CommandOutcomeStore()

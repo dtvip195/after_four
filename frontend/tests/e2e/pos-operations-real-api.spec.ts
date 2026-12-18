@@ -251,6 +251,36 @@ test("a connection failure preserves the create intent and blocks retry while it
   expect(retryRequests).toBe(0)
 })
 
+test("two open POS tabs reserve one unresolved command before either request is sent", async ({ context, page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  await refreshPosAuthorization(page)
+  await page.goto("/pos")
+
+  const secondPage = await context.newPage()
+  const sessionEntries = await page.evaluate(() => Object.entries(sessionStorage))
+  await secondPage.goto("/pos")
+  await secondPage.evaluate((entries) => {
+    entries.forEach(([key, value]) => sessionStorage.setItem(key, value))
+  }, sessionEntries)
+  await refreshPosAuthorization(secondPage)
+  await secondPage.reload()
+
+  let submittedCreates = 0
+  await context.route(new RegExp(`/api/v1/branches/${fixture.branch_id}/orders$`), async (route) => {
+    if (route.request().method() !== "POST") return route.continue()
+    submittedCreates += 1
+    await route.abort("failed")
+  })
+
+  await Promise.all([
+    page.getByRole("button", { name: "Tạo đơn nháp" }).click(),
+    secondPage.getByRole("button", { name: "Tạo đơn nháp" }).click(),
+  ])
+
+  await expect.poll(() => submittedCreates).toBe(1)
+})
+
 test("a gateway timeout before request acceptance creates no Order and permits one clean retry", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
@@ -387,6 +417,99 @@ test("server-committed Order and Cash payment recover after lost responses and r
     `/api/v1/branches/${fixture.branch_id}/orders/${committedOrderId}/payment-activity?page[limit]=50`,
     committedPaymentAttemptId,
   )).toBe(1)
+})
+
+test("a committed Order with a malformed success response remains recoverable after reload", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  await refreshPosAuthorization(page)
+
+  let reconciliationAvailable = false
+  let submittedCreates = 0
+  let committedOrderId: string | null = null
+  await page.route(/\/mobile-command-reconciliations$/, async (route) => {
+    if (reconciliationAvailable) return route.continue()
+    await route.abort("failed")
+  })
+  await page.route(new RegExp(`/api/v1/branches/${fixture.branch_id}/orders$`), async (route) => {
+    if (route.request().method() !== "POST") return route.continue()
+    submittedCreates += 1
+    const accepted = await route.fetch()
+    expect(accepted.status()).toBe(201)
+    committedOrderId = readString(readRecord(readRecord(await accepted.json()).data).id)
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: "{",
+    })
+  })
+
+  await page.goto("/pos")
+  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toBeVisible()
+
+  reconciliationAvailable = true
+  await page.getByRole("button", { name: "Đối chiếu lại" }).click()
+  await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toHaveCount(0)
+
+  if (!committedOrderId) throw new Error("Committed Order evidence was not captured")
+  expect(submittedCreates).toBe(1)
+  expect(await countApiResources(
+    page,
+    `/api/v1/branches/${fixture.branch_id}/orders?page[limit]=50`,
+    committedOrderId,
+  )).toBe(1)
+})
+
+test("two distinct Orders and payments complete consecutively in one Branch", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  await refreshPosAuthorization(page)
+  await ensureCashSessionOpen(page)
+
+  const orderNumbers: string[] = []
+  for (let index = 0; index < 2; index += 1) {
+    const orderNumber = await createAndConfirmOrder(page)
+    orderNumbers.push(orderNumber)
+    await page.getByRole("button", { name: "Xác nhận đủ tiền mặt" }).click()
+    await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đã thu tiền" }).click()
+    await expect(page.getByText("Thanh toán được xác nhận")).toBeVisible()
+  }
+  expect(orderNumbers[1]).not.toBe(orderNumbers[0])
+
+  const evidence = await page.evaluate(async ({ branchId, expectedOrderNumbers }) => {
+    const ordersResponse = await fetch(`/api/v1/branches/${branchId}/orders?page[limit]=50`)
+    if (!ordersResponse.ok) throw new Error(`Order evidence read failed with ${ordersResponse.status}`)
+    const ordersBody = await ordersResponse.json() as {
+      data?: Array<{ id?: string, attributes?: { order_number?: string } }>
+    }
+    return Promise.all(expectedOrderNumbers.map(async (orderNumber) => {
+      const matches = ordersBody.data?.filter((item) => item.attributes?.order_number === orderNumber) ?? []
+      const orderId = matches[0]?.id
+      if (!orderId) return { orderNumber, orderCount: matches.length, successfulPaymentCount: 0 }
+      const activityResponse = await fetch(
+        `/api/v1/branches/${branchId}/orders/${orderId}/payment-activity?page[limit]=50`,
+      )
+      if (!activityResponse.ok) {
+        throw new Error(`Payment evidence read failed with ${activityResponse.status}`)
+      }
+      const activityBody = await activityResponse.json() as {
+        data?: Array<{ type?: string, attributes?: { status?: string } }>
+      }
+      const successfulPaymentCount = activityBody.data?.filter((item) => (
+        item.type === "payment_attempt" && item.attributes?.status === "succeeded"
+      )).length ?? 0
+      return { orderNumber, orderCount: matches.length, successfulPaymentCount }
+    }))
+  }, { branchId: fixture.branch_id, expectedOrderNumbers: orderNumbers })
+
+  expect(evidence).toEqual(orderNumbers.map((orderNumber) => ({
+    orderNumber,
+    orderCount: 1,
+    successfulPaymentCount: 1,
+  })))
 })
 
 test("a timeout after Refund acceptance recovers status without duplicating the command", async ({ page }) => {
@@ -602,6 +725,7 @@ async function createAndConfirmOrder(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: "Định giá lại" }).click()
   await page.getByRole("button", { name: "Xác nhận đơn" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đơn" }).click()
+  await expect(page.getByRole("button", { name: "Xác nhận đủ tiền mặt" })).toBeVisible()
   return orderNumber
 }
 
