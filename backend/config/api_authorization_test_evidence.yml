@@ -100,10 +100,10 @@ public_security_models:
     controls: private proxy plane, approved managed-device proof, one-time nonce, ceremony credential, throttling
     evidence: [root_device_and_session]
   invitation_token:
-    controls: high-entropy expiring single-use token, tenant-bound persistence, same-origin request, no-store response
+    controls: same-origin request, generic failure response, no-store response, credential non-disclosure
     evidence: [invitation_ingress]
   recovery_token:
-    controls: high-entropy expiring single-use token, account binding, same-origin request, throttling, no-store response
+    controls: same-origin request, generic failure response, no-store response, credential non-disclosure
     evidence: [recovery_ingress]
   signed_webhook:
     controls: pinned Resend SDK signature and timestamp verification, provider event replay key, request throttling
