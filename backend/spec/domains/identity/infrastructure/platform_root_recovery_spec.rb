@@ -11,6 +11,7 @@ RSpec.describe Identity::Infrastructure::Adapters::WebauthnPlatformRootAuthentic
   RecoveryMaterialRecord = Identity::Infrastructure::Persistence::PlatformRootRecoveryMaterialRecord
   RecoveryRequestRecord = Identity::Infrastructure::Persistence::PlatformRootRecoveryRequestRecord
   EventRecord = Platform::Administration::Infrastructure::Persistence::EventRecord
+  WebauthnManagedDeviceRecord = Identity::Infrastructure::Persistence::PlatformRootManagedDeviceRecord
 
   let(:origin) { "http://localhost:5173" }
   let(:use_case) do
@@ -26,6 +27,14 @@ RSpec.describe Identity::Infrastructure::Adapters::WebauthnPlatformRootAuthentic
 
   before do
     @now = Time.current
+    @managed_device = WebauthnManagedDeviceRecord.create!(
+      identity_digest: Digest::SHA256.hexdigest("webauthn-spec-managed-device"),
+      label: "Thiết bị kiểm thử Root",
+      platform: "macos",
+      status: "active",
+      registered_at: @now - 1.hour,
+      approved_at: @now - 30.minutes
+    )
     @clients = [ fake_client, fake_client ]
     bootstrap_root!
   end
@@ -35,6 +44,9 @@ RSpec.describe Identity::Infrastructure::Adapters::WebauthnPlatformRootAuthentic
   end
 
   def call(operation, **input)
+    if %i[authentication_verify authenticate_session].include?(operation)
+      input[:managed_device_id] ||= @managed_device.id
+    end
     use_case.call(operation:, **input)
   end
 

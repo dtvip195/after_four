@@ -76,7 +76,10 @@ module Api
 
         PreparationCommandAuthorizationAdapter.new.call(
           identity_authorization: current_business_authorization,
-          operation: operation
+          operation: operation,
+          visibility_scope: PreparationOrderVisibilityScopeAdapter.new.call(
+            read_scope: current_order_read_scope
+          )
         )
       rescue ArgumentError, KeyError
         render_resource_not_found

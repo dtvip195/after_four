@@ -5,9 +5,18 @@ RSpec.describe Identity::Infrastructure::Adapters::PinTotpPlatformRootAuthentica
   RootRecoveryCredentialRecord =
     Identity::Infrastructure::Persistence::PlatformRootRecoveryCredentialRecord
   RootSessionRecord = Identity::Infrastructure::Persistence::PlatformRootAuthenticationSessionRecord
+  PinManagedDeviceRecord = Identity::Infrastructure::Persistence::PlatformRootManagedDeviceRecord
 
   before do
     @now = Time.utc(2026, 12, 14, 10, 0, 0)
+    @managed_device = PinManagedDeviceRecord.create!(
+      identity_digest: Digest::SHA256.hexdigest("pin-spec-managed-device"),
+      label: "Thiết bị kiểm thử Root",
+      platform: "macos",
+      status: "active",
+      registered_at: @now - 1.hour,
+      approved_at: @now - 30.minutes
+    )
     @adapter = described_class.new(
       audit_log: PlatformAdministrationAuditLog.new,
       clock: -> { @now }
@@ -15,6 +24,9 @@ RSpec.describe Identity::Infrastructure::Adapters::PinTotpPlatformRootAuthentica
   end
 
   def call(operation, **input)
+    if %i[authentication_verify authenticate_session].include?(operation)
+      input[:managed_device_id] ||= @managed_device.id
+    end
     @adapter.call(operation:, input:)
   end
 
@@ -217,6 +229,38 @@ RSpec.describe Identity::Infrastructure::Adapters::PinTotpPlatformRootAuthentica
       authenticated_credential_id: nil,
       client_label: "RSpec"
     )
+  end
+
+  it "fails closed for a legacy authentication caller that omits managed-device binding" do
+    _issued, initialized = activate_root
+    @now += 30.seconds
+
+    result = @adapter.call(
+      operation: :authentication_verify,
+      input: {
+        account_identifier: "after-four-root",
+        pin: "86420975",
+        totp_code: totp(initialized.payload.fetch(:manual_entry_key))
+      }
+    )
+
+    expect(result).not_to be_success
+    expect(RootSessionRecord.where(revoked_at: nil)).to be_empty
+  end
+
+  it "rejects restoration of a bound session when the legacy caller omits its device" do
+    _issued, initialized = activate_root
+    @now += 30.seconds
+    result = call(
+      :authentication_verify,
+      account_identifier: "after-four-root",
+      pin: "86420975",
+      totp_code: totp(initialized.payload.fetch(:manual_entry_key))
+    )
+
+    restored = @adapter.authenticate_session(cookie_value: result.payload.fetch(:cookie_value))
+
+    expect(restored).not_to be_success
   end
 
   it "uses only the PIN Reset Key for PIN recovery, preserves TOTP, and revokes sessions" do

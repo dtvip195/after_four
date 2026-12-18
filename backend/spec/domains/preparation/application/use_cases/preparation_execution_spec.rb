@@ -157,6 +157,133 @@ RSpec.describe "Preparation execution commands" do
       end
   end
 
+  it "rejects a ticket outside the sealed current-business-day scope after locking" do
+    command = Preparation::Application::UseCases::StartPreparationItem.new(**dependencies)
+    authorization = authorization_for(
+      :item_start,
+      visibility_scope: Preparation::Application::Contracts::OrderVisibilityScope.new(
+        mode: :current_business_day,
+        branch_id: ticket.branch_id,
+        starts_at: now - 300,
+        ends_at: now
+      )
+    )
+
+    expect {
+      command.call(
+        authorization:, ticket_id: ticket.id, item_id: ticket.items.first.id,
+        idempotency_key: "preparation-boundary-key", expected_version: 0
+      )
+    }.to raise_error(Preparation::Domain::Errors::RuleViolation) { |error|
+      expect(error.code).to eq("resource_not_found")
+    }
+    expect(ticket_repository.save_count).to eq(0)
+  end
+
+  it "rejects a ticket that crosses the sealed business-day end while the mutation is locked" do
+    boundary_ticket = build_ticket(order_created_at: now)
+    repository = TicketRepositoryFake.new(boundary_ticket)
+    command = Preparation::Application::UseCases::StartPreparationItem.new(
+      **dependencies.merge(ticket_repository: repository)
+    )
+    authorization = authorization_for(
+      :item_start,
+      visibility_scope: Preparation::Application::Contracts::OrderVisibilityScope.new(
+        mode: :current_business_day,
+        branch_id: boundary_ticket.branch_id,
+        starts_at: now - 1.day,
+        ends_at: now
+      )
+    )
+
+    expect {
+      command.call(
+        authorization:, ticket_id: boundary_ticket.id, item_id: boundary_ticket.items.first.id,
+        idempotency_key: "preparation-cross-boundary-key", expected_version: 0
+      )
+    }.to raise_error(Preparation::Domain::Errors::RuleViolation) { |error|
+      expect(error.code).to eq("resource_not_found")
+    }
+    expect(repository.locked_ids).to eq([ boundary_ticket.id ])
+    expect(repository.save_count).to eq(0)
+  end
+
+  it "fails closed when membership is revoked before the locked mutation reaches the authority guard" do
+    membership = Struct.new(:active).new(true)
+    boundary = Class.new do
+      def initialize(membership)
+        @membership = membership
+      end
+
+      def open_execution(**)
+        return if @membership.active
+
+        raise Preparation::Application::Ports::TransitionBoundary::RuntimeSecurityControlFailure
+      end
+
+      def complete_execution(**) = nil
+    end.new(membership)
+    command = Preparation::Application::UseCases::StartPreparationItem.new(
+      **dependencies.merge(transition_boundary: boundary)
+    )
+    membership.active = false
+
+    expect {
+      command.call(
+        authorization: authorization_for(:item_start), ticket_id: ticket.id,
+        item_id: ticket.items.first.id, idempotency_key: "preparation-revoked-key", expected_version: 0,
+        session_secret: "revoked-membership-session"
+      )
+    }.to raise_error(Preparation::Domain::Errors::RuleViolation) { |error|
+      expect(error.code).to eq("service_unavailable")
+    }
+    expect(ticket_repository.save_count).to eq(0)
+  end
+
+  it "rejects a cross-Brand and cross-Branch ticket identifier after locking" do
+    foreign_ticket = build_ticket(
+      brand_id: "41000000-0000-4000-8000-000000000001",
+      branch_id: "51000000-0000-4000-8000-000000000001"
+    )
+    repository = TicketRepositoryFake.new(ticket, foreign_ticket)
+    command = Preparation::Application::UseCases::StartPreparationItem.new(
+      **dependencies.merge(ticket_repository: repository)
+    )
+
+    expect {
+      command.call(
+        authorization: authorization_for(:item_start),
+        ticket_id: foreign_ticket.id,
+        item_id: foreign_ticket.items.first.id,
+        idempotency_key: "preparation-cross-tenant-key",
+        expected_version: 0
+      )
+    }.to raise_error(Preparation::Domain::Errors::RuleViolation) { |error|
+      expect(error.code).to eq("resource_not_found")
+    }
+    expect(repository.save_count).to eq(0)
+  end
+
+  it "fails closed for an alternate caller without a visibility scope" do
+    expect {
+      Preparation::Application::Contracts::CommandAuthorization.__send__(
+        :issue,
+        operation: :item_start,
+        actor_id: "d0000000-0000-4000-8000-000000000001",
+        brand_id: ticket.brand_id,
+        branch_id: ticket.branch_id,
+        session_id: "d0000000-0000-4000-8000-000000000002",
+        correlation_id: "d0000000-0000-4000-8000-000000000003",
+        capability: "pos.preparation.work.execute",
+        authority_kind: :permission_profile,
+        membership_reference: "d0000000-0000-4000-8000-000000000004",
+        employee_reference: nil,
+        assurance_reference: nil,
+        authorized_at: now
+      )
+    }.to raise_error(ArgumentError)
+  end
+
   it "recognizes Inventory consumption once at Item start and not on replay or completion" do
     gateway = InventoryGatewayFake.new
     start = Preparation::Application::UseCases::StartPreparationItem.new(
@@ -199,7 +326,7 @@ RSpec.describe "Preparation execution commands" do
     expect(gateway.calls.length).to eq(1)
   end
 
-  def authorization_for(operation, branch_id: ticket.branch_id)
+  def authorization_for(operation, branch_id: ticket.branch_id, visibility_scope: nil)
     Preparation::Application::Contracts::CommandAuthorization.__send__(
       :issue,
       operation: operation,
@@ -213,19 +340,26 @@ RSpec.describe "Preparation execution commands" do
       membership_reference: "d0000000-0000-4000-8000-000000000004",
       employee_reference: "d0000000-0000-4000-8000-000000000005",
       assurance_reference: nil,
-      authorized_at: now - 300
+      authorized_at: now - 300,
+      visibility_scope: visibility_scope || Preparation::Application::Contracts::OrderVisibilityScope.new(
+        mode: :all, branch_id: branch_id
+      )
     )
   end
 
-  def build_ticket
+  def build_ticket(
+    brand_id: "40000000-0000-4000-8000-000000000001",
+    branch_id: "50000000-0000-4000-8000-000000000001",
+    order_created_at: now - 900
+  )
     Preparation::Domain::Aggregates::PreparationTicket.queued(
       id: "10000000-0000-4000-8000-000000000001",
       dispatch_id: "20000000-0000-4000-8000-000000000001",
       order_id: "30000000-0000-4000-8000-000000000001",
-      brand_id: "40000000-0000-4000-8000-000000000001",
-      branch_id: "50000000-0000-4000-8000-000000000001",
+      brand_id:,
+      branch_id:,
       order_number: "AF-PREP-COMMAND",
-      order_created_at: now - 900,
+      order_created_at:,
       source_snapshot_fingerprint: "a" * 64,
       items: [ item_attributes(1), item_attributes(2) ],
       accepted_at: now - 600
@@ -252,14 +386,19 @@ RSpec.describe "Preparation execution commands" do
   end
 
   class TicketRepositoryFake
-    attr_reader :ticket, :save_count
+    attr_reader :ticket, :save_count, :locked_ids
 
-    def initialize(ticket)
-      @ticket = ticket
+    def initialize(*tickets)
+      @tickets = tickets.index_by(&:id)
+      @ticket = tickets.first
       @save_count = 0
+      @locked_ids = []
     end
 
-    def lock(_ticket_id) = ticket
+    def lock(ticket_id)
+      locked_ids << ticket_id
+      @tickets.fetch(ticket_id)
+    end
 
     def save(_ticket)
       @save_count += 1

@@ -187,7 +187,10 @@ RSpec.describe "Preparation execution concurrency", :concurrency do
       membership_reference: SecureRandom.uuid,
       employee_reference: nil,
       assurance_reference: SecureRandom.uuid,
-      authorized_at: now - 60
+      authorized_at: now - 60,
+      visibility_scope: Preparation::Application::Contracts::OrderVisibilityScope.new(
+        mode: :all, branch_id: source.fetch(:branch).id
+      )
     )
   end
 

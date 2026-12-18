@@ -320,6 +320,7 @@ module Platform
         PERMISSION_PROFILE_AUTHORITY_CONTRACT_MIGRATION_VERSION = "20261216170000".freeze
         INACTIVE_PERMISSION_GRANT_RECONCILIATION_MIGRATION_VERSION = "20261216180000".freeze
         PLATFORM_ROOT_MANAGED_DEVICE_MIGRATION_VERSION = "20261217137300".freeze
+        PREPARATION_VISIBILITY_RECOVERY_MIGRATION_VERSION = "20261218110100".freeze
         BANK_BENEFICIARY_MIGRATION_VERSION = "20261213012000".freeze
         OWNER_STEP_UP_BINDING_MIGRATION_VERSION = "20261213014000".freeze
         STAGE_C_FRONTLINE_OPERATIONS_MIGRATION_VERSION = "20261213020000".freeze
@@ -470,6 +471,12 @@ module Platform
         ].freeze
         BASE_APPLICATION_PRIVATE_TABLES = %w[
           catalog_runtime_mutation_contexts catalog_runtime_pending_audits
+        ].freeze
+        PREPARATION_VISIBILITY_APPLICATION_PRIVATE_TABLES = %w[
+          orders_preparation_visibility_backfill_runs orders_preparation_visibility_sources
+        ].freeze
+        PREPARATION_VISIBILITY_APPLICATION_OWNER_FUNCTIONS = %w[
+          fill_preparation_order_visibility_snapshot orders_publish_preparation_visibility_source
         ].freeze
         ORDER_RUNTIME_FUNCTIONS = %w[
           assert_payment_successful_total_consistent
@@ -1489,6 +1496,9 @@ module Platform
 
         def application_private_tables
           tables = BASE_APPLICATION_PRIVATE_TABLES.dup
+          if migration_applied?(PREPARATION_VISIBILITY_RECOVERY_MIGRATION_VERSION)
+            tables.concat(PREPARATION_VISIBILITY_APPLICATION_PRIVATE_TABLES)
+          end
           if migration_applied?(POS2D_PERMANENT_IDENTITY_MIGRATION_VERSION)
             tables << "order_item_ownerships"
           end
@@ -1569,6 +1579,9 @@ module Platform
             STAGE_C_APPLICATION_OWNER_FUNCTIONS + STAGE_D_APPLICATION_OWNER_FUNCTIONS +
             STAGE_E_APPLICATION_OWNER_FUNCTIONS +
             STAGE_E_ORDER_COMPATIBILITY_APPLICATION_OWNER_FUNCTIONS
+          if migration_applied?(PREPARATION_VISIBILITY_RECOVERY_MIGRATION_VERSION)
+            application_functions += PREPARATION_VISIBILITY_APPLICATION_OWNER_FUNCTIONS
+          end
           return :application_owner if application_functions.include?(name)
 
           raise PrerequisiteMissing, "database security manifest does not classify function: #{name}"
@@ -1596,6 +1609,9 @@ module Platform
 
         def application_owner_functions
           functions = BASE_APPLICATION_OWNER_FUNCTIONS.dup
+          if migration_applied?(PREPARATION_VISIBILITY_RECOVERY_MIGRATION_VERSION)
+            functions.concat(PREPARATION_VISIBILITY_APPLICATION_OWNER_FUNCTIONS)
+          end
           if migration_applied?(POS2E_FOUNDATION_MIGRATION_VERSION)
             functions.concat(POS2E_FOUNDATION_APPLICATION_OWNER_FUNCTIONS)
           end

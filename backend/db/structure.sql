@@ -3315,6 +3315,45 @@ $$;
 
 
 --
+-- Name: fill_preparation_order_visibility_snapshot(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.fill_preparation_order_visibility_snapshot() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  v_source public.orders_preparation_visibility_sources%ROWTYPE;
+BEGIN
+  SELECT sources.*
+    INTO v_source
+    FROM public.orders_preparation_visibility_sources AS sources
+   WHERE sources.order_id = NEW.order_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'preparation_order_visibility_source_missing'
+      USING ERRCODE = '23514',
+        CONSTRAINT = 'preparation_tickets_order_visibility_source';
+  END IF;
+  IF v_source.branch_id IS DISTINCT FROM NEW.branch_id
+     OR v_source.brand_id IS DISTINCT FROM NEW.brand_id THEN
+    RAISE EXCEPTION 'preparation_order_visibility_source_scope_mismatch'
+      USING ERRCODE = '23514',
+        CONSTRAINT = 'preparation_tickets_order_visibility_source';
+  END IF;
+  IF NEW.order_created_at IS NULL THEN
+    NEW.order_created_at := v_source.order_created_at;
+  ELSIF NEW.order_created_at IS DISTINCT FROM v_source.order_created_at THEN
+    RAISE EXCEPTION 'preparation_order_visibility_source_timestamp_mismatch'
+      USING ERRCODE = '23514',
+        CONSTRAINT = 'preparation_tickets_order_visibility_source';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: guard_cancelled_order_mutation(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5928,6 +5967,52 @@ BEGIN
     RAISE EXCEPTION 'Order cancellation requires an authorized cancellation protocol'
       USING ERRCODE = '42501';
   END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: orders_publish_preparation_visibility_source(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.orders_publish_preparation_visibility_source() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+DECLARE
+  v_brand_id uuid;
+  v_now timestamptz := clock_timestamp();
+BEGIN
+  SELECT branches.brand_id
+    INTO v_brand_id
+    FROM public.branches AS branches
+   WHERE branches.id = NEW.branch_id;
+  IF v_brand_id IS NULL THEN
+    RAISE EXCEPTION 'order_visibility_source_branch_missing'
+      USING ERRCODE = '23514',
+        CONSTRAINT = 'orders_preparation_visibility_source_scope';
+  END IF;
+
+  INSERT INTO public.orders_preparation_visibility_sources (
+    order_id, brand_id, branch_id, order_created_at,
+    source_snapshot_fingerprint, created_at, updated_at
+  ) VALUES (
+    NEW.id, v_brand_id, NEW.branch_id, NEW.created_at,
+    encode(
+      public.digest(
+        convert_to(NEW.id::text || ':' || NEW.branch_id::text || ':' || NEW.created_at::text, 'UTF8'),
+        'sha256'
+      ), 'hex'
+    ),
+    v_now, v_now
+  )
+  ON CONFLICT (order_id) DO UPDATE SET
+    brand_id = EXCLUDED.brand_id,
+    branch_id = EXCLUDED.branch_id,
+    order_created_at = EXCLUDED.order_created_at,
+    source_snapshot_fingerprint = EXCLUDED.source_snapshot_fingerprint,
+    updated_at = EXCLUDED.updated_at;
   RETURN NEW;
 END;
 $$;
@@ -12490,6 +12575,39 @@ CREATE TABLE public.orders (
 
 
 --
+-- Name: orders_preparation_visibility_backfill_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.orders_preparation_visibility_backfill_runs (
+    id integer NOT NULL,
+    last_order_id uuid,
+    processed_count bigint DEFAULT 0 CONSTRAINT orders_preparation_visibility_backfill_processed_count_not_null NOT NULL,
+    status character varying(20) DEFAULT 'pending'::character varying NOT NULL,
+    last_error text,
+    started_at timestamp(6) with time zone,
+    completed_at timestamp(6) with time zone,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT orders_preparation_visibility_backfill_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'blocked'::character varying, 'complete'::character varying])::text[])))
+);
+
+
+--
+-- Name: orders_preparation_visibility_sources; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.orders_preparation_visibility_sources (
+    order_id uuid NOT NULL,
+    brand_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_created_at timestamp(6) with time zone NOT NULL,
+    source_snapshot_fingerprint character varying(64) CONSTRAINT orders_preparation_visibili_source_snapshot_fingerprin_not_null NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    updated_at timestamp(6) with time zone NOT NULL,
+    CONSTRAINT orders_preparation_visibility_source_fingerprint_format CHECK (((source_snapshot_fingerprint)::text ~ '^[0-9a-f]{64}$'::text))
+);
+
+
+--
 -- Name: outbox_events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -13328,6 +13446,7 @@ CREATE TABLE public.platform_root_authentication_sessions (
     authentication_method character varying(32) DEFAULT 'legacy_webauthn'::character varying CONSTRAINT platform_root_authentication_ses_authentication_method_not_null NOT NULL,
     totp_step bigint,
     platform_root_managed_device_id uuid,
+    CONSTRAINT platform_root_sessions_require_managed_device CHECK (((platform_root_managed_device_id IS NOT NULL) OR (revoked_at IS NOT NULL))),
     CONSTRAINT platform_root_session_authentication_evidence CHECK (((((authentication_method)::text = 'legacy_webauthn'::text) AND (authenticated_credential_id IS NOT NULL) AND (totp_step IS NULL)) OR (((authentication_method)::text = 'pin_totp'::text) AND (authenticated_credential_id IS NULL) AND (totp_step IS NOT NULL)))),
     CONSTRAINT platform_root_session_authentication_method CHECK (((authentication_method)::text = ANY ((ARRAY['legacy_webauthn'::character varying, 'pin_totp'::character varying])::text[]))),
     CONSTRAINT platform_root_session_digest_format CHECK ((((secret_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((csrf_verifier_digest)::text ~ '^[0-9a-f]{64}$'::text))),
@@ -15917,11 +16036,35 @@ ALTER TABLE ONLY public.preparation_settlement_contexts
 
 
 --
+-- Name: preparation_tickets preparation_tickets_order_created_at_present; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.preparation_tickets
+    ADD CONSTRAINT preparation_tickets_order_created_at_present CHECK ((order_created_at IS NOT NULL)) NOT VALID;
+
+
+--
 -- Name: preparation_tickets preparation_tickets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.preparation_tickets
     ADD CONSTRAINT preparation_tickets_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: orders_preparation_visibility_backfill_runs orders_preparation_visibility_backfill_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.orders_preparation_visibility_backfill_runs
+    ADD CONSTRAINT orders_preparation_visibility_backfill_runs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: orders_preparation_visibility_sources orders_preparation_visibility_sources_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.orders_preparation_visibility_sources
+    ADD CONSTRAINT orders_preparation_visibility_sources_pkey PRIMARY KEY (order_id);
 
 
 --
@@ -16923,6 +17066,13 @@ CREATE INDEX index_orders_on_customer_profile_id ON public.orders USING btree (c
 --
 
 CREATE UNIQUE INDEX index_orders_on_id_and_branch_id ON public.orders USING btree (id, branch_id);
+
+
+--
+-- Name: index_orders_preparation_visibility_sources_on_scope; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_orders_preparation_visibility_sources_on_scope ON public.orders_preparation_visibility_sources USING btree (brand_id, branch_id, order_created_at, order_id);
 
 
 --
@@ -20125,6 +20275,13 @@ CREATE TRIGGER orders_protect_creation_identity BEFORE UPDATE OF id, branch_id, 
 
 
 --
+-- Name: orders orders_publish_preparation_visibility_source; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER orders_publish_preparation_visibility_source AFTER INSERT OR UPDATE OF branch_id, created_at ON public.orders FOR EACH ROW EXECUTE FUNCTION public.orders_publish_preparation_visibility_source();
+
+
+--
 -- Name: orders orders_protect_payment_contract; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -20472,6 +20629,13 @@ CREATE TRIGGER preparation_remakes_reject_delete BEFORE DELETE ON public.prepara
 --
 
 CREATE CONSTRAINT TRIGGER preparation_settlement_contexts_require_completion AFTER INSERT OR UPDATE ON public.preparation_settlement_contexts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.require_preparation_settlement_completion();
+
+
+--
+-- Name: preparation_tickets preparation_tickets_fill_order_visibility_snapshot; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER preparation_tickets_fill_order_visibility_snapshot BEFORE INSERT OR UPDATE OF order_id, brand_id, branch_id, order_created_at ON public.preparation_tickets FOR EACH ROW EXECUTE FUNCTION public.fill_preparation_order_visibility_snapshot();
 
 
 --
@@ -24819,9 +24983,34 @@ ALTER TABLE ONLY public.preparation_dispatch_failure_evidence
 
 
 --
+-- Name: orders_preparation_visibility_sources fk_rails_2a0355f96f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.orders_preparation_visibility_sources
+    ADD CONSTRAINT fk_rails_2a0355f96f FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: orders_preparation_visibility_sources fk_rails_6bf036a820; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.orders_preparation_visibility_sources
+    ADD CONSTRAINT fk_rails_6bf036a820 FOREIGN KEY (branch_id) REFERENCES public.branches(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: orders_preparation_visibility_sources fk_rails_c1ec67e513; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.orders_preparation_visibility_sources
+    ADD CONSTRAINT fk_rails_c1ec67e513 FOREIGN KEY (brand_id) REFERENCES public.brands(id) ON DELETE RESTRICT;
+
+
 -- AFTER FOUR security supplement: immutable audit registration and ACL
 --
 
+REVOKE ALL ON FUNCTION public.fill_preparation_order_visibility_snapshot() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.orders_publish_preparation_visibility_source() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.prevent_audit_event_mutation() FROM PUBLIC;
 
 INSERT INTO public.brand_audit_event_catalog (
@@ -25498,6 +25687,9 @@ INSERT INTO public.owner_governance_policies (
   (gen_random_uuid(), 'qualified-majority-v2', 'approved', 'two_thirds_active_owners', 'two_thirds_non_target_owners', TRUE, TRUE, '{"actions": {"add": {"threshold": "ceil(2n/3)", "notice_hours": 48}, "depart": {"threshold": "signed_self_request", "notice_hours": 72}, "remove": {"threshold": "ceil(2n/3)", "notice_hours": 72, "root_countersign": true}, "restore": {"threshold": "floor(n/2)+1", "notice_hours": 0, "root_countersign_if_root_suspended": true}, "suspend": {"threshold": "floor(n/2)+1", "notice_hours": 24}, "emergency_suspend": {"review_hours": 72, "review_threshold": "floor(n/2)+1", "initial_threshold": "root_containment_then_owner_review"}}, "non_response": "abstention", "root_is_owner": false, "policy_version": "qualified-majority-v2", "equal_owner_authority": true, "proposal_expiry_hours": 168, "protect_final_active_owner": true}'::jsonb, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', NULL, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', TIMESTAMPTZ '2026-12-16 03:20:27.958903+00');
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261218110100'),
+('20261218110000'),
+('20261218100000'),
 ('20261217137400'),
 ('20261217137300'),
 ('20261217137200'),
