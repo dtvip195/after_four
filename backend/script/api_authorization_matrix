@@ -112,6 +112,11 @@ protected_route_keys.each do |route_key, route|
   declaration = route_evidence_routes.fetch(route_key)
   required = Array(required_categories["default"])
   auth_key = "#{entry.authentication}_#{route.verb.split('|').first.downcase}"
+  mutation_key = if %w[business_authorization brand_authorization].include?(entry.authentication) &&
+      !route.verb.split('|').first.casecmp?("GET")
+    "#{entry.authentication}_mutation"
+  end
+  required |= Array(required_categories[mutation_key]) if mutation_key && required_categories.key?(mutation_key)
   required |= Array(required_categories[auth_key]) if required_categories.key?(auth_key)
   required |= Array(required_categories["collections"]) if entry.scope_required
   required.each do |category|
@@ -139,6 +144,38 @@ protected_route_keys.each do |route_key, route|
         id: normalized_definition.fetch("id"),
         example: normalized_definition.fetch("example")
       ) if category == "unauthenticated" || category == "wrong_capability"
+      if category == "wrong_capability"
+        required_route_assertions = %w[
+          wrong_capability authenticated_context pundit_boundary denial_status
+        ]
+        actual_assertions = Array(category_definition["assertions"]).map(&:to_s)
+        missing_assertions = required_route_assertions - actual_assertions
+        unless missing_assertions.empty?
+          route_evidence_errors << "#{route_key}: wrong_capability evidence is missing semantic assertions #{missing_assertions.inspect}"
+        end
+        source = Rails.root.join(route_evidence_spec).read
+        %w[wrong_capability_params authorization_boundary_reached].each do |marker|
+          unless source.include?(marker)
+            route_evidence_errors << "#{route_key}: wrong_capability verifier is missing runtime marker #{marker.inspect}"
+          end
+        end
+      end
+      if category == "query_scope"
+        required_query_assertions = %w[
+          successful_response response_shape scope_consumed tenant_or_branch_isolation
+        ]
+        actual_assertions = Array(category_definition["assertions"]).map(&:to_s)
+        missing_assertions = required_query_assertions - actual_assertions
+        unless missing_assertions.empty?
+          route_evidence_errors << "#{route_key}: query_scope evidence is missing semantic assertions #{missing_assertions.inspect}"
+        end
+        source = Rails.root.join(normalized_definition.fetch("spec")).read
+        %w[have_http_status parsed_body].each do |marker|
+          unless source.include?(marker)
+            route_evidence_errors << "#{route_key}: query_scope evidence is missing response marker #{marker.inspect}"
+          end
+        end
+      end
       if [ "unauthenticated", "wrong_capability" ].include?(category)
         expected_example = ApiAuthorizationRouteEvidence.description(
           controller_path: entry.controller_path,

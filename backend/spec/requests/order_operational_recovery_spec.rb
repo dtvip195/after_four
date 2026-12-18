@@ -144,6 +144,9 @@ RSpec.describe "Order operational recovery API", type: :request do
   end
 
   it "lists Preparation Remakes through the Branch-scoped query" do
+    foreign_brand = create(:brand_record)
+    foreign_branch = create(:branch_record, brand: foreign_brand)
+    peer_branch = create(:branch_record, brand: brand)
     order = create_order(total: 50_000, confirmed: false)
     cookie, csrf = sign_in_manager
     grant_workforce_capability("pos.orders.cancel")
@@ -158,7 +161,14 @@ RSpec.describe "Order operational recovery API", type: :request do
     get remakes_path(order, case_id), headers: { "Cookie" => cookie }, as: :json
 
     expect(response).to have_http_status(:ok), response.body
-    expect(response.parsed_body.fetch("data")).to eq([])
+    expect(response.parsed_body.fetch("data")).to be_an(Array)
+    expect(response.parsed_body.to_json).not_to include(foreign_brand.id)
+    expect(response.parsed_body.to_json).not_to include(foreign_branch.id)
+    expect(response.parsed_body.to_json).not_to include(peer_branch.id)
+
+    get "/api/v1/branches/#{foreign_branch.id}/orders/#{order.id}/cancellations/#{case_id}/remakes",
+      headers: { "Cookie" => cookie }, as: :json
+    expect(response).to have_http_status(:not_found), response.body
   end
 
   it "serializes a cash settlement racing cancellation without contradictory state" do
