@@ -156,19 +156,9 @@ class CommandOutcomeStore {
       const serialized = this.storage.getItem(STORAGE_KEY)
       if (!serialized) return
 
-      const restored = decodeStoredOutcomes(JSON.parse(serialized) as unknown)
-      const normalized = restored.map((record) => (
-        record.status === "pending" || record.status === "reconciling"
-          ? Object.freeze({
-              ...record,
-              status: "unknown" as const,
-              resultReference: null,
-              reconciledOutcome: null,
-              acknowledgedAt: null,
-              updatedAt: new Date().toISOString(),
-            })
-          : record
-      ))
+      const normalized = normalizeInterruptedOutcomes(
+        decodeStoredOutcomes(JSON.parse(serialized) as unknown),
+      )
       const restoredRecords = new Map(normalized.map((record) => [record.idempotencyKey, record]))
       this.records = boundedOutcomeRecords(restoredRecords)
       this.refreshSnapshot()
@@ -241,7 +231,7 @@ class CommandOutcomeStore {
     try {
       const serialized = this.storage.getItem(STORAGE_KEY)
       const restored = serialized
-        ? decodeStoredOutcomes(JSON.parse(serialized) as unknown)
+        ? normalizeInterruptedOutcomes(decodeStoredOutcomes(JSON.parse(serialized) as unknown))
         : []
       this.records = new Map(restored.map((record) => [record.idempotencyKey, record]))
       this.refreshSnapshot()
@@ -259,7 +249,7 @@ class CommandOutcomeStore {
       if (event.key !== STORAGE_KEY || event.storageArea !== this.storage) return
       try {
         const restored = event.newValue
-          ? decodeStoredOutcomes(JSON.parse(event.newValue) as unknown)
+          ? normalizeInterruptedOutcomes(decodeStoredOutcomes(JSON.parse(event.newValue) as unknown))
           : []
         this.records = new Map(restored.map((record) => [record.idempotencyKey, record]))
         this.refreshSnapshot()
@@ -402,6 +392,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isUnresolved(outcome: CommandOutcome) {
   return ["pending", "unknown", "reconciling"].includes(outcome.status) ||
     (outcome.status === "reconciled" && outcome.reconciledOutcome === "unknown")
+}
+
+function normalizeInterruptedOutcomes(outcomes: readonly CommandOutcome[]) {
+  return outcomes.map((record) => (
+    record.status === "pending" || record.status === "reconciling"
+      ? Object.freeze({
+          ...record,
+          status: "unknown" as const,
+          resultReference: null,
+          reconciledOutcome: null,
+          acknowledgedAt: null,
+          updatedAt: new Date().toISOString(),
+        })
+      : record
+  ))
 }
 
 function assertRetryAllowed(

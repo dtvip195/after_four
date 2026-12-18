@@ -267,18 +267,22 @@ test("two open POS tabs reserve one unresolved command before either request is 
   await secondPage.reload()
 
   let submittedCreates = 0
+  let releaseRequest: (() => void) | undefined
+  const holdRequest = new Promise<void>((resolve) => { releaseRequest = resolve })
   await context.route(new RegExp(`/api/v1/branches/${fixture.branch_id}/orders$`), async (route) => {
     if (route.request().method() !== "POST") return route.continue()
     submittedCreates += 1
+    await holdRequest
     await route.abort("failed")
   })
 
-  await Promise.all([
-    page.getByRole("button", { name: "Tạo đơn nháp" }).click(),
-    secondPage.getByRole("button", { name: "Tạo đơn nháp" }).click(),
-  ])
+  const firstClick = page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await expect(secondPage.getByRole("button", { name: "Đối chiếu lại" })).toBeVisible()
+  const blockedClick = secondPage.getByRole("button", { name: "Tạo đơn nháp" }).click()
 
   await expect.poll(() => submittedCreates).toBe(1)
+  releaseRequest?.()
+  await Promise.all([firstClick, blockedClick])
 })
 
 test("a gateway timeout before request acceptance creates no Order and permits one clean retry", async ({ page }) => {
