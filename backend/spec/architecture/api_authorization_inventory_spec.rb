@@ -1,5 +1,6 @@
 require "rails_helper"
 require "open3"
+require Rails.root.join("lib/api_authorization_route_evidence")
 
 RSpec.describe "API authorization inventory" do
   subject(:inventory) do
@@ -69,6 +70,74 @@ RSpec.describe "API authorization inventory" do
     end.uniq
     expect(evidence.fetch("public_security_models").keys)
       .to contain_exactly(*public_authentication)
+  end
+
+  it "binds every protected route/action to route-specific request and query evidence" do
+    document = YAML.safe_load_file(
+      Rails.root.join("config/api_authorization_route_evidence.yml")
+    )
+    route_evidence = document.fetch("route_evidence").fetch("routes")
+    protected_routes = Rails.application.routes.routes.filter_map do |route|
+      controller = route.defaults[:controller].to_s
+      next unless controller.start_with?("api/v1/")
+
+      entry = Api::V1::ApiAuthorizationRegistry.fetch(controller, route.defaults[:action])
+      next unless entry.protected?
+
+      [ "#{controller}##{route.defaults[:action]}", route, entry ]
+    end
+    expect(route_evidence.keys).to contain_exactly(*protected_routes.map(&:first).uniq)
+
+    ids = []
+    protected_routes.each do |route_key, route, entry|
+      declaration = route_evidence.fetch(route_key)
+      expect(declaration.fetch("unauthenticated")).to include("id", "example")
+      ids << declaration.fetch("unauthenticated").fetch("id")
+
+      if %w[business_authorization brand_authorization].include?(entry.authentication) &&
+          route.verb.split("|").first.casecmp?("GET")
+        expect(declaration.fetch("wrong_capability")).to include("id", "example")
+        ids << declaration.fetch("wrong_capability").fetch("id")
+      end
+
+      if entry.scope_required
+        scope_evidence = declaration.fetch("query_scope")
+        expect(scope_evidence.fetch("status")).to eq("connected")
+        expect(scope_evidence.fetch("execution")).to eq("query")
+        expect(scope_evidence).to include("spec", "example", "id")
+        ids << scope_evidence.fetch("id")
+      end
+    end
+    expect(ids).to all(be_a(String))
+    expect(ids).to eq(ids.uniq)
+    expect(ids).not_to include(a_string_matching(/policy_action_matrix|policy_scope_matrix|unauthenticated_route_matrix/))
+  end
+
+  it "rejects stale or missing route evidence keys" do
+    expect {
+      ApiAuthorizationRouteEvidence.validate_route_keys!(
+        declared: [ "api/v1/orders#show", "api/v1/stale#index" ],
+        expected: [ "api/v1/orders#show", "api/v1/orders#index" ]
+      )
+    }.to raise_error(ArgumentError, /missing=.*orders#index.*stale=.*stale#index/)
+  end
+
+  it "rejects duplicate, generic and untied evidence IDs" do
+    expect {
+      ApiAuthorizationRouteEvidence.validate_unique_ids!([ "orders.show", "orders.show" ])
+    }.to raise_error(ArgumentError, /orders.show/)
+    expect {
+      ApiAuthorizationRouteEvidence.validate_specific_example!(
+        id: "orders.show",
+        example: "policy_action_matrix"
+      )
+    }.to raise_error(ArgumentError, /generic/)
+    expect {
+      ApiAuthorizationRouteEvidence.validate_specific_example!(
+        id: "orders.show",
+        example: "M1 evidence orders.index"
+      )
+    }.to raise_error(ArgumentError, /stable ID/)
   end
 
   it "keeps the expanded route matrix byte-for-byte reproducible" do

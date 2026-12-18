@@ -143,6 +143,24 @@ RSpec.describe "Order operational recovery API", type: :request do
     cancellation_worker&.join(5)
   end
 
+  it "lists Preparation Remakes through the Branch-scoped query" do
+    order = create_order(total: 50_000, confirmed: false)
+    cookie, csrf = sign_in_manager
+    grant_workforce_capability("pos.orders.cancel")
+    post cancellation_collection_path(order),
+      params: { data: { reason: "Customer changed the order before preparation" } },
+      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "remake-scope-cancel-0001"),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    case_id = response.parsed_body.dig("data", "id")
+
+    grant_workforce_capability("pos.preparation.remakes.read")
+    get remakes_path(order, case_id), headers: { "Cookie" => cookie }, as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.fetch("data")).to eq([])
+  end
+
   it "serializes a cash settlement racing cancellation without contradictory state" do
     order = create_supported_order_for_dispatch_race
     cookie, csrf = sign_in_manager

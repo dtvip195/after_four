@@ -2,11 +2,12 @@
 
 **Document status:** ACTIVE
 
-**Implementation state:** Implemented and evidence-validated Pundit HTTP-boundary contract
+**Implementation state:** Implemented Pundit HTTP-boundary contract with route-specific request/query evidence
 
 **Inventory base:** `development` at `99c43dbd677ab4bcd5e300967884affe2017f870`
-Canonical machine-readable sources: `backend/config/api_authorization.yml` and
-`backend/config/api_authorization_test_evidence.yml`
+Canonical machine-readable sources: `backend/config/api_authorization.yml`,
+`backend/config/api_authorization_test_evidence.yml`, and
+`backend/config/api_authorization_route_evidence.yml`
 
 ## Inventory result
 
@@ -39,14 +40,17 @@ fails when:
 4. a public declaration has no narrow `public_reason`;
 5. a collection declaration omits `scope: true`;
 6. a controller or ingress security model lacks concrete test evidence; or
-7. a referenced spec file or literal RSpec identifier does not exist.
+7. a route/action evidence ID is missing, stale, duplicated, generic, or not
+   connected to the declared request/query example.
 
 The expanded route-by-route table is produced by
 `backend/script/api_authorization_matrix`. It includes route number, HTTP verb,
 path, controller/action, authentication boundary, resource, policy action,
 exact or operation-discriminated capability, query/visibility scope, authority
-contract, tenant isolation, and validated spec identifiers. This keeps the path and verb
-columns derived from Rails rather than maintaining a second hand-copied router.
+contract, tenant isolation, and route/action-specific request/query evidence IDs.
+The generator rejects generic policy-only references and collection declarations
+without a connected query assertion. This keeps the path and verb columns derived
+from Rails rather than maintaining a second hand-copied router.
 The checked-in generated result is
 [`generated/api_authorization_route_matrix.md`](generated/api_authorization_route_matrix.md).
 
@@ -92,7 +96,10 @@ The checked-in generated result is
    query/use case.
 5. Add permitted, denied, unauthenticated, wrong-principal, cross-Brand,
    cross-Branch, inactive/revoked and nested-ID request coverage as applicable.
-6. Run the route coverage verifier, policy specs, request specs, architecture
+6. Add the route/action entry to `backend/config/api_authorization_route_evidence.yml`
+   with a stable ID, execution type, expected result, and concrete request/query
+   example. A controller-wide suite name is not sufficient evidence.
+7. Run the route coverage verifier, policy specs, request specs, architecture
    specs and disposable PostgreSQL suite. Regenerate the matrix, then verify it
    byte-for-byte with `script/api_authorization_matrix --check`.
 

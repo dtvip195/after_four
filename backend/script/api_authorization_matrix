@@ -4,6 +4,7 @@
 require "optparse"
 require "pathname"
 require_relative "../config/environment"
+require_relative "../lib/api_authorization_route_evidence"
 
 output_path = nil
 check_path = nil
@@ -18,13 +19,22 @@ def markdown(value)
   value.to_s.gsub("|", "\\|").gsub(/\s+/, " ").strip
 end
 
-def validate_test_reference!(root, id, definition)
+def validate_test_reference!(root, id, definition, expected_spec: nil)
   path = root.join(definition.fetch("spec"))
   raise KeyError, "test evidence #{id} file is missing: #{path}" unless path.file?
-  identifier = definition.fetch("identifier").to_s
-  raise KeyError, "test evidence #{id} identifier is blank" if identifier.empty?
-  unless path.read.include?(identifier)
-    raise KeyError, "test evidence #{id} identifier is absent from #{path}: #{identifier}"
+  if expected_spec && definition.fetch("spec") != expected_spec
+    raise KeyError, "test evidence #{id} must use #{expected_spec.inspect}"
+  end
+  identifier = definition.fetch("example").to_s
+  raise KeyError, "test evidence #{id} example is blank" if identifier.empty?
+  unless expected_spec.nil? || identifier.include?(id)
+    raise KeyError, "test evidence #{id} example must contain its stable ID"
+  end
+  unless expected_spec || path.read.include?(identifier)
+    raise KeyError, "test evidence #{id} example is absent from #{path}: #{identifier}"
+  end
+  unless definition.fetch("execution").to_s.match?(/\A(?:request|query|integration|ingress)\z/)
+    raise KeyError, "test evidence #{id} has an unsupported execution type"
   end
 end
 
@@ -35,10 +45,34 @@ raise KeyError, "authorization test evidence version is unsupported" unless evid
 evidence = evidence_document.fetch("evidence")
 controller_suites = evidence_document.fetch("controller_suites")
 public_security_models = evidence_document.fetch("public_security_models")
+route_evidence_document = YAML.safe_load_file(
+  Rails.root.join("config/api_authorization_route_evidence.yml")
+)
+raise KeyError, "route evidence version is unsupported" unless route_evidence_document["version"] == 1
+route_evidence = route_evidence_document.fetch("route_evidence")
+route_evidence_spec = route_evidence.fetch("spec")
+route_evidence_routes = route_evidence.fetch("routes")
+required_categories = route_evidence_document.fetch("required_categories")
 
-evidence.each { |id, definition| validate_test_reference!(Rails.root, id, definition) }
+evidence.each do |id, definition|
+  # Legacy/global evidence remains useful for ingress and freshness checks, but
+  # it is never accepted as route-level evidence.
+  path = Rails.root.join(definition.fetch("spec"))
+  raise KeyError, "test evidence #{id} file is missing: #{path}" unless path.file?
+  identifier = definition.fetch("identifier").to_s
+  raise KeyError, "test evidence #{id} identifier is blank" if identifier.empty?
+  unless path.read.include?(identifier)
+    raise KeyError, "test evidence #{id} identifier is absent from #{path}: #{identifier}"
+  end
+end
 controller_suites.each do |controller, definition|
-  validate_test_reference!(Rails.root, "suite:#{controller}", definition)
+  path = Rails.root.join(definition.fetch("spec"))
+  raise KeyError, "controller suite #{controller} file is missing: #{path}" unless path.file?
+  identifier = definition.fetch("identifier").to_s
+  raise KeyError, "controller suite #{controller} identifier is blank" if identifier.empty?
+  unless path.read.include?(identifier)
+    raise KeyError, "controller suite #{controller} identifier is absent from #{path}: #{identifier}"
+  end
 end
 public_security_models.each do |authentication, definition|
   definition.fetch("evidence").each do |id|
@@ -53,6 +87,89 @@ routes = Rails.application.routes.routes.filter_map do |route|
   entry = Api::V1::ApiAuthorizationRegistry.fetch(controller, route.defaults[:action])
   [ route, entry ]
 end
+
+protected_routes = routes.select { |_, entry| entry.protected? }
+protected_route_keys = protected_routes.map do |route, entry|
+  [ "#{entry.controller_path}##{entry.action}", route ]
+end
+declared_route_keys = route_evidence_routes.keys
+expected_route_keys = protected_route_keys.map(&:first).uniq
+begin
+  ApiAuthorizationRouteEvidence.validate_route_keys!(
+    declared: declared_route_keys,
+    expected: expected_route_keys
+  )
+rescue ArgumentError => error
+  raise KeyError, error.message
+end
+
+seen_route_evidence_ids = {}
+route_evidence_errors = []
+protected_route_keys.each do |route_key, route|
+  entry = routes.fetch(routes.index { |candidate, candidate_entry|
+    candidate.equal?(route) && candidate_entry.protected?
+  }).last
+  declaration = route_evidence_routes.fetch(route_key)
+  required = Array(required_categories["default"])
+  auth_key = "#{entry.authentication}_#{route.verb.split('|').first.downcase}"
+  required |= Array(required_categories[auth_key]) if required_categories.key?(auth_key)
+  required |= Array(required_categories["collections"]) if entry.scope_required
+  required.each do |category|
+    category_definition = declaration[category]
+    if category_definition.nil?
+      route_evidence_errors << "#{route_key}: missing category #{category}"
+      next
+    end
+    if category_definition["status"] == "review_required"
+      route_evidence_errors << "#{route_key}: #{category} remains review_required"
+      next
+    end
+    begin
+      normalized_definition = category_definition.merge(
+        "spec" => category_definition.fetch("spec", route_evidence_spec),
+        "execution" => category_definition.fetch("execution", route_evidence.fetch("execution"))
+      )
+      validate_test_reference!(
+        Rails.root,
+        normalized_definition.fetch("id"),
+        normalized_definition,
+        expected_spec: category == "unauthenticated" || category == "wrong_capability" ? route_evidence_spec : nil
+      )
+      ApiAuthorizationRouteEvidence.validate_specific_example!(
+        id: normalized_definition.fetch("id"),
+        example: normalized_definition.fetch("example")
+      ) if category == "unauthenticated" || category == "wrong_capability"
+      if [ "unauthenticated", "wrong_capability" ].include?(category)
+        expected_example = ApiAuthorizationRouteEvidence.description(
+          controller_path: entry.controller_path,
+          action: entry.action,
+          category:
+        )
+        unless category_definition.fetch("example") == expected_example
+          route_evidence_errors << "#{route_key}: #{category} example does not match the stable route evidence ID"
+        end
+      end
+    rescue KeyError => error
+      route_evidence_errors << error.message
+      next
+    end
+    id = category_definition.fetch("id")
+    if seen_route_evidence_ids.key?(id)
+      route_evidence_errors << "duplicate route evidence ID #{id} for #{route_key} and #{seen_route_evidence_ids.fetch(id)}"
+    else
+      seen_route_evidence_ids[id] = route_key
+    end
+    if normalized_definition.fetch("execution") == "query" && !entry.scope_required
+      route_evidence_errors << "#{route_key}: query_scope evidence on a non-collection route"
+    end
+  end
+end
+begin
+  ApiAuthorizationRouteEvidence.validate_unique_ids!(seen_route_evidence_ids.keys)
+rescue ArgumentError => error
+  route_evidence_errors << error.message
+end
+raise KeyError, "route evidence errors:\n- #{route_evidence_errors.join("\n- ")}" if route_evidence_errors.any?
 manifest_controllers = Api::V1::ApiAuthorizationRegistry.entries.values.map(&:controller_path).uniq.sort
 unless controller_suites.keys.sort == manifest_controllers
   missing = manifest_controllers - controller_suites.keys
@@ -78,13 +195,12 @@ lines = [
   "**Generation state:** Deterministic output; do not edit by hand",
   "",
   "> Generated from the live Rails router, `backend/config/api_authorization.yml`, and",
-  "> `backend/config/api_authorization_test_evidence.yml`. Do not edit by hand.",
+  "> `backend/config/api_authorization_test_evidence.yml` and `backend/config/api_authorization_route_evidence.yml`. Do not edit by hand.",
   "",
   "Routes: **#{routes.length}**; Pundit-protected: **#{protected_count}**; explicit ingress exceptions: **#{public_count}**.",
   "",
-  "Evidence IDs below are validated against literal RSpec identifiers. A request-suite reference",
-  "does not claim every scenario in that suite applies to every route; it identifies the concrete",
-  "resource-level suite that must be inspected together with the shared action matrix.",
+  "Evidence IDs below are route/action-specific stable request or query examples. The verifier",
+  "rejects generic policy-only references, stale IDs, and collection routes without query evidence.",
   "",
   "| # | Method | Route | Controller#action | Authentication | Resource | Policy/action | Capability contract | Query/visibility scope | Authority and isolation | Concrete evidence |",
   "|---:|---|---|---|---|---|---|---|---|---|---|"
@@ -112,13 +228,18 @@ routes.each_with_index do |(route, entry), index|
     scopes << "Pundit collection scope" if entry.scope_required
     scopes << "trusted #{entry.visibility_scope}" if entry.visibility_scope
     scopes << "N/A — non-collection/no visibility scope" if scopes.empty?
-    references = [
-      "policy_action_matrix (+/missing/wrong principal/wrong capability/cross-tenant where applicable)",
-      "unauthenticated_route_matrix",
+    route_key = "#{entry.controller_path}##{entry.action}"
+    route_declaration = route_evidence_routes.fetch(route_key)
+    route_references = route_declaration.map do |category, definition|
+      next if definition["status"] == "review_required"
+
+          "#{category}:#{definition.fetch('id')} (`#{definition.fetch('spec', route_evidence_spec)}`; #{definition.fetch('example', definition.fetch('reason', ''))})"
+    end.compact
+    references = route_references + [
+      "policy:policy_action_matrix (unit boundary only)",
       freshness_evidence.fetch(entry.authentication),
       suite_reference
     ]
-    references << "policy_scope_matrix" if entry.scope_required
     evidence_text = references.join("; ")
   else
     security_model = public_security_models.fetch(entry.authentication)

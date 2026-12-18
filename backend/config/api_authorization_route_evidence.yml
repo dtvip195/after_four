@@ -1,0 +1,1424 @@
+---
+version: 1
+route_evidence:
+  spec: spec/requests/api_authorization_route_evidence_spec.rb
+  execution: request
+  routes:
+    api/v1/auth/sessions#show:
+      unauthenticated:
+        id: m1.api.v1.auth.sessions.show.unauthenticated
+        example: M1 evidence m1.api.v1.auth.sessions.show.unauthenticated [api/v1/auth/sessions#show]
+    api/v1/auth/sessions#destroy:
+      unauthenticated:
+        id: m1.api.v1.auth.sessions.destroy.unauthenticated
+        example: M1 evidence m1.api.v1.auth.sessions.destroy.unauthenticated [api/v1/auth/sessions#destroy]
+    api/v1/workforce_branch_sessions#index:
+      unauthenticated:
+        id: m1.api.v1.workforce_branch_sessions.index.unauthenticated
+        example: M1 evidence m1.api.v1.workforce_branch_sessions.index.unauthenticated
+          [api/v1/workforce_branch_sessions#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/brand_scoped_workforce_authentication_spec.rb
+        example: lists all active Branch memberships and establishes one server-validated
+          context
+        execution: query
+        id: m1.api.v1.workforce_branch_sessions.index.query_scope
+    api/v1/workforce_branch_sessions#update:
+      unauthenticated:
+        id: m1.api.v1.workforce_branch_sessions.update.unauthenticated
+        example: M1 evidence m1.api.v1.workforce_branch_sessions.update.unauthenticated
+          [api/v1/workforce_branch_sessions#update]
+    api/v1/mobile/sessions#show:
+      unauthenticated:
+        id: m1.api.v1.mobile.sessions.show.unauthenticated
+        example: M1 evidence m1.api.v1.mobile.sessions.show.unauthenticated [api/v1/mobile/sessions#show]
+    api/v1/mobile/sessions#destroy:
+      unauthenticated:
+        id: m1.api.v1.mobile.sessions.destroy.unauthenticated
+        example: M1 evidence m1.api.v1.mobile.sessions.destroy.unauthenticated [api/v1/mobile/sessions#destroy]
+    api/v1/platform_root_authentication#show:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.show.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.show.unauthenticated
+          [api/v1/platform_root_authentication#show]
+    api/v1/platform_root_authentication#destroy:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.destroy.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.destroy.unauthenticated
+          [api/v1/platform_root_authentication#destroy]
+    api/v1/platform_root_authentication#migration_initialize:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.migration_initialize.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.migration_initialize.unauthenticated
+          [api/v1/platform_root_authentication#migration_initialize]
+    api/v1/platform_root_authentication#migration_restart:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.migration_restart.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.migration_restart.unauthenticated
+          [api/v1/platform_root_authentication#migration_restart]
+    api/v1/platform_root_authentication#migration_confirm:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.migration_confirm.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.migration_confirm.unauthenticated
+          [api/v1/platform_root_authentication#migration_confirm]
+    api/v1/owner_authentication#show:
+      unauthenticated:
+        id: m1.api.v1.owner_authentication.show.unauthenticated
+        example: M1 evidence m1.api.v1.owner_authentication.show.unauthenticated [api/v1/owner_authentication#show]
+    api/v1/owner_authentication#destroy:
+      unauthenticated:
+        id: m1.api.v1.owner_authentication.destroy.unauthenticated
+        example: M1 evidence m1.api.v1.owner_authentication.destroy.unauthenticated
+          [api/v1/owner_authentication#destroy]
+    api/v1/owner_branch_sessions#show:
+      unauthenticated:
+        id: m1.api.v1.owner_branch_sessions.show.unauthenticated
+        example: M1 evidence m1.api.v1.owner_branch_sessions.show.unauthenticated
+          [api/v1/owner_branch_sessions#show]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_pos_authorization_spec.rb
+        example: requires the server-selected Branch and gives ownership unrestricted
+          history in that Branch
+        execution: query
+        id: m1.api.v1.owner_branch_sessions.show.query_scope
+    api/v1/owner_branch_sessions#update:
+      unauthenticated:
+        id: m1.api.v1.owner_branch_sessions.update.unauthenticated
+        example: M1 evidence m1.api.v1.owner_branch_sessions.update.unauthenticated
+          [api/v1/owner_branch_sessions#update]
+    api/v1/owner_authentication#step_up_options:
+      unauthenticated:
+        id: m1.api.v1.owner_authentication.step_up_options.unauthenticated
+        example: M1 evidence m1.api.v1.owner_authentication.step_up_options.unauthenticated
+          [api/v1/owner_authentication#step_up_options]
+    api/v1/owner_authentication#step_up_verify:
+      unauthenticated:
+        id: m1.api.v1.owner_authentication.step_up_verify.unauthenticated
+        example: M1 evidence m1.api.v1.owner_authentication.step_up_verify.unauthenticated
+          [api/v1/owner_authentication#step_up_verify]
+    api/v1/owner_dashboard#show:
+      unauthenticated:
+        id: m1.api.v1.owner_dashboard.show.unauthenticated
+        example: M1 evidence m1.api.v1.owner_dashboard.show.unauthenticated [api/v1/owner_dashboard#show]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: returns one Brand-scoped Owner dashboard summary from the authenticated
+          assignment
+        execution: query
+        id: m1.api.v1.owner_dashboard.show.query_scope
+    api/v1/owner_brand_management#list_branches:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.list_branches.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.list_branches.unauthenticated
+          [api/v1/owner_brand_management#list_branches]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: lists and selects only active Branches in the authenticated Owner's
+          Brand
+        execution: query
+        id: m1.api.v1.owner_brand_management.list_branches.query_scope
+    api/v1/owner_brand_management#create_branch:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.create_branch.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.create_branch.unauthenticated
+          [api/v1/owner_brand_management#create_branch]
+    api/v1/owner_brand_management#transition_branch:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.transition_branch.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.transition_branch.unauthenticated
+          [api/v1/owner_brand_management#transition_branch]
+    api/v1/owner_brand_management#list_accounts:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.list_accounts.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.list_accounts.unauthenticated
+          [api/v1/owner_brand_management#list_accounts]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: creates Branches and Manager/Staff accounts directly under the Brand
+        execution: query
+        id: m1.api.v1.owner_brand_management.list_accounts.query_scope
+    api/v1/owner_brand_management#create_account:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.create_account.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.create_account.unauthenticated
+          [api/v1/owner_brand_management#create_account]
+    api/v1/owner_brand_management#transition_account:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.transition_account.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.transition_account.unauthenticated
+          [api/v1/owner_brand_management#transition_account]
+    api/v1/owner_permission_settings#catalogue:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.catalogue.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.catalogue.unauthenticated
+          [api/v1/owner_permission_settings#catalogue]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: publishes a named profile and assigns an existing account at Branch
+          Detail
+        execution: query
+        id: m1.api.v1.owner_permission_settings.catalogue.query_scope
+    api/v1/owner_permission_settings#list_profiles:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.list_profiles.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.list_profiles.unauthenticated
+          [api/v1/owner_permission_settings#list_profiles]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: publishes a named profile and assigns an existing account at Branch
+          Detail
+        execution: query
+        id: m1.api.v1.owner_permission_settings.list_profiles.query_scope
+    api/v1/owner_permission_settings#list_assignments:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.list_assignments.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.list_assignments.unauthenticated
+          [api/v1/owner_permission_settings#list_assignments]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: publishes a named profile and assigns an existing account at Branch
+          Detail
+        execution: query
+        id: m1.api.v1.owner_permission_settings.list_assignments.query_scope
+    api/v1/owner_permission_settings#directory:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.directory.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.directory.unauthenticated
+          [api/v1/owner_permission_settings#directory]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: publishes a named profile and assigns an existing account at Branch
+          Detail
+        execution: query
+        id: m1.api.v1.owner_permission_settings.directory.query_scope
+    api/v1/owner_permission_settings#create_profile:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.create_profile.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.create_profile.unauthenticated
+          [api/v1/owner_permission_settings#create_profile]
+    api/v1/owner_permission_settings#create_revision:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.create_revision.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.create_revision.unauthenticated
+          [api/v1/owner_permission_settings#create_revision]
+    api/v1/owner_permission_settings#publish_revision:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.publish_revision.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.publish_revision.unauthenticated
+          [api/v1/owner_permission_settings#publish_revision]
+    api/v1/owner_permission_settings#archive_profile:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.archive_profile.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.archive_profile.unauthenticated
+          [api/v1/owner_permission_settings#archive_profile]
+    api/v1/owner_permission_settings#assign_account:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.assign_account.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.assign_account.unauthenticated
+          [api/v1/owner_permission_settings#assign_account]
+    api/v1/owner_permission_settings#end_assignment:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.end_assignment.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.end_assignment.unauthenticated
+          [api/v1/owner_permission_settings#end_assignment]
+    api/v1/owner_administration#list_branch_onboarding:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.list_branch_onboarding.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.list_branch_onboarding.unauthenticated
+          [api/v1/owner_administration#list_branch_onboarding]
+      query_scope:
+        status: connected
+        id: m1.api.v1.owner_administration.list_branch_onboarding.query_scope
+        spec: spec/requests/owner_privileged_commands_spec.rb
+        example: reads Branch onboarding through the Owner-scoped operation query
+        execution: query
+    api/v1/owner_administration#configure_branch:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.configure_branch.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.configure_branch.unauthenticated
+          [api/v1/owner_administration#configure_branch]
+    api/v1/owner_administration#activate_branch:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.activate_branch.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.activate_branch.unauthenticated
+          [api/v1/owner_administration#activate_branch]
+    api/v1/owner_administration#suspend_branch:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.suspend_branch.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.suspend_branch.unauthenticated
+          [api/v1/owner_administration#suspend_branch]
+    api/v1/owner_administration#integration_status:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.integration_status.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.integration_status.unauthenticated
+          [api/v1/owner_administration#integration_status]
+      query_scope:
+        status: connected
+        id: m1.api.v1.owner_administration.integration_status.query_scope
+        spec: spec/requests/owner_privileged_commands_spec.rb
+        example: reads integration status through the Owner-scoped operation query
+        execution: query
+    api/v1/owner_administration#growth_overview:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.growth_overview.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.growth_overview.unauthenticated
+          [api/v1/owner_administration#growth_overview]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: uses the same authenticated Brand context for Growth without accepting
+          a Brand parameter
+        execution: query
+        id: m1.api.v1.owner_administration.growth_overview.query_scope
+    api/v1/owner_administration#list_workforce:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.list_workforce.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.list_workforce.unauthenticated
+          [api/v1/owner_administration#list_workforce]
+      query_scope:
+        status: connected
+        id: m1.api.v1.owner_administration.list_workforce.query_scope
+        spec: spec/requests/owner_privileged_commands_spec.rb
+        example: reads workforce through the Owner-scoped operation query
+        execution: query
+    api/v1/owner_administration#invite_workforce:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.invite_workforce.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.invite_workforce.unauthenticated
+          [api/v1/owner_administration#invite_workforce]
+    api/v1/owner_administration#cancel_workforce_invitation:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.cancel_workforce_invitation.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.cancel_workforce_invitation.unauthenticated
+          [api/v1/owner_administration#cancel_workforce_invitation]
+    api/v1/owner_administration#transition_workforce:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.transition_workforce.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.transition_workforce.unauthenticated
+          [api/v1/owner_administration#transition_workforce]
+    api/v1/owner_administration#issue_workforce_recovery:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.issue_workforce_recovery.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.issue_workforce_recovery.unauthenticated
+          [api/v1/owner_administration#issue_workforce_recovery]
+    api/v1/owner_administration#create_workforce_delegation:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.create_workforce_delegation.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.create_workforce_delegation.unauthenticated
+          [api/v1/owner_administration#create_workforce_delegation]
+    api/v1/owner_administration#revoke_workforce_delegation:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.revoke_workforce_delegation.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.revoke_workforce_delegation.unauthenticated
+          [api/v1/owner_administration#revoke_workforce_delegation]
+    api/v1/owner_administration#list_bank_beneficiary_configurations:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.list_bank_beneficiary_configurations.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.list_bank_beneficiary_configurations.unauthenticated
+          [api/v1/owner_administration#list_bank_beneficiary_configurations]
+      query_scope:
+        status: connected
+        id: m1.api.v1.owner_administration.list_bank_beneficiary_configurations.query_scope
+        spec: spec/requests/owner_privileged_commands_spec.rb
+        example: reads bank beneficiary configurations through the Owner-scoped operation
+          query
+        execution: query
+    api/v1/owner_administration#configure_bank_beneficiary:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.configure_bank_beneficiary.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.configure_bank_beneficiary.unauthenticated
+          [api/v1/owner_administration#configure_bank_beneficiary]
+    api/v1/owner_administration#revoke_bank_beneficiary_configuration:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.revoke_bank_beneficiary_configuration.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.revoke_bank_beneficiary_configuration.unauthenticated
+          [api/v1/owner_administration#revoke_bank_beneficiary_configuration]
+    api/v1/owner_administration#list_support_access:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.list_support_access.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.list_support_access.unauthenticated
+          [api/v1/owner_administration#list_support_access]
+      query_scope:
+        status: connected
+        id: m1.api.v1.owner_administration.list_support_access.query_scope
+        spec: spec/requests/owner_privileged_commands_spec.rb
+        example: reads support access through the Owner-scoped operation query
+        execution: query
+    api/v1/owner_administration#approve_support_access:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.approve_support_access.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.approve_support_access.unauthenticated
+          [api/v1/owner_administration#approve_support_access]
+    api/v1/owner_administration#revoke_support_access:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.revoke_support_access.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.revoke_support_access.unauthenticated
+          [api/v1/owner_administration#revoke_support_access]
+    api/v1/owner_administration#list_governance_proposals:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.list_governance_proposals.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.list_governance_proposals.unauthenticated
+          [api/v1/owner_administration#list_governance_proposals]
+      query_scope:
+        status: connected
+        id: m1.api.v1.owner_administration.list_governance_proposals.query_scope
+        spec: spec/requests/owner_privileged_commands_spec.rb
+        example: reads governance proposals through the Owner-scoped operation query
+        execution: query
+    api/v1/owner_administration#create_governance_proposal:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.create_governance_proposal.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.create_governance_proposal.unauthenticated
+          [api/v1/owner_administration#create_governance_proposal]
+    api/v1/owner_administration#decide_governance_proposal:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.decide_governance_proposal.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.decide_governance_proposal.unauthenticated
+          [api/v1/owner_administration#decide_governance_proposal]
+    api/v1/owner_administration#cancel_governance_departure:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.cancel_governance_departure.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.cancel_governance_departure.unauthenticated
+          [api/v1/owner_administration#cancel_governance_departure]
+    api/v1/platform_root_authentication#step_up_options:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.step_up_options.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.step_up_options.unauthenticated
+          [api/v1/platform_root_authentication#step_up_options]
+    api/v1/platform_root_authentication#step_up_verify:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.step_up_verify.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.step_up_verify.unauthenticated
+          [api/v1/platform_root_authentication#step_up_verify]
+    api/v1/platform_root_authentication#factor_options:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.factor_options.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.factor_options.unauthenticated
+          [api/v1/platform_root_authentication#factor_options]
+    api/v1/platform_root_authentication#factor_verify:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.factor_verify.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.factor_verify.unauthenticated
+          [api/v1/platform_root_authentication#factor_verify]
+    api/v1/platform_root_authentication#factor_revoke:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.factor_revoke.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.factor_revoke.unauthenticated
+          [api/v1/platform_root_authentication#factor_revoke]
+    api/v1/platform_root_authentication#rotate_recovery_materials:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.rotate_recovery_materials.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.rotate_recovery_materials.unauthenticated
+          [api/v1/platform_root_authentication#rotate_recovery_materials]
+    api/v1/platform_notifications#index:
+      unauthenticated:
+        id: m1.api.v1.platform_notifications.index.unauthenticated
+        example: M1 evidence m1.api.v1.platform_notifications.index.unauthenticated
+          [api/v1/platform_notifications#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: isolates every notification inbox behind its own authenticated identity
+          boundary
+        execution: query
+        id: m1.api.v1.platform_notifications.index.query_scope
+    api/v1/platform_notifications#mark_all_read:
+      unauthenticated:
+        id: m1.api.v1.platform_notifications.mark_all_read.unauthenticated
+        example: M1 evidence m1.api.v1.platform_notifications.mark_all_read.unauthenticated
+          [api/v1/platform_notifications#mark_all_read]
+    api/v1/platform_notifications#mark_read:
+      unauthenticated:
+        id: m1.api.v1.platform_notifications.mark_read.unauthenticated
+        example: M1 evidence m1.api.v1.platform_notifications.mark_read.unauthenticated
+          [api/v1/platform_notifications#mark_read]
+    api/v1/owner_notifications#index:
+      unauthenticated:
+        id: m1.api.v1.owner_notifications.index.unauthenticated
+        example: M1 evidence m1.api.v1.owner_notifications.index.unauthenticated [api/v1/owner_notifications#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: isolates every notification inbox behind its own authenticated identity
+          boundary
+        execution: query
+        id: m1.api.v1.owner_notifications.index.query_scope
+    api/v1/owner_notifications#mark_all_read:
+      unauthenticated:
+        id: m1.api.v1.owner_notifications.mark_all_read.unauthenticated
+        example: M1 evidence m1.api.v1.owner_notifications.mark_all_read.unauthenticated
+          [api/v1/owner_notifications#mark_all_read]
+    api/v1/owner_notifications#mark_read:
+      unauthenticated:
+        id: m1.api.v1.owner_notifications.mark_read.unauthenticated
+        example: M1 evidence m1.api.v1.owner_notifications.mark_read.unauthenticated
+          [api/v1/owner_notifications#mark_read]
+    api/v1/workforce_notifications#index:
+      unauthenticated:
+        id: m1.api.v1.workforce_notifications.index.unauthenticated
+        example: M1 evidence m1.api.v1.workforce_notifications.index.unauthenticated
+          [api/v1/workforce_notifications#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: isolates every notification inbox behind its own authenticated identity
+          boundary
+        execution: query
+        id: m1.api.v1.workforce_notifications.index.query_scope
+    api/v1/workforce_notifications#mark_all_read:
+      unauthenticated:
+        id: m1.api.v1.workforce_notifications.mark_all_read.unauthenticated
+        example: M1 evidence m1.api.v1.workforce_notifications.mark_all_read.unauthenticated
+          [api/v1/workforce_notifications#mark_all_read]
+    api/v1/workforce_notifications#mark_read:
+      unauthenticated:
+        id: m1.api.v1.workforce_notifications.mark_read.unauthenticated
+        example: M1 evidence m1.api.v1.workforce_notifications.mark_read.unauthenticated
+          [api/v1/workforce_notifications#mark_read]
+    api/v1/platform_administration#overview:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.overview.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.overview.unauthenticated
+          [api/v1/platform_administration#overview]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: isolates every notification inbox behind its own authenticated identity
+          boundary
+        execution: query
+        id: m1.api.v1.platform_administration.overview.query_scope
+    api/v1/platform_administration#list_brands:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.list_brands.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.list_brands.unauthenticated
+          [api/v1/platform_administration#list_brands]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: isolates every notification inbox behind its own authenticated identity
+          boundary
+        execution: query
+        id: m1.api.v1.platform_administration.list_brands.query_scope
+    api/v1/platform_administration#show_brand:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.show_brand.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.show_brand.unauthenticated
+          [api/v1/platform_administration#show_brand]
+    api/v1/platform_administration#create_brand:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.create_brand.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.create_brand.unauthenticated
+          [api/v1/platform_administration#create_brand]
+    api/v1/platform_administration#update_brand:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.update_brand.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.update_brand.unauthenticated
+          [api/v1/platform_administration#update_brand]
+    api/v1/platform_administration#transition_brand:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.transition_brand.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.transition_brand.unauthenticated
+          [api/v1/platform_administration#transition_brand]
+    api/v1/platform_administration#list_owners:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.list_owners.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.list_owners.unauthenticated
+          [api/v1/platform_administration#list_owners]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: isolates every notification inbox behind its own authenticated identity
+          boundary
+        execution: query
+        id: m1.api.v1.platform_administration.list_owners.query_scope
+    api/v1/platform_administration#create_owner:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.create_owner.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.create_owner.unauthenticated
+          [api/v1/platform_administration#create_owner]
+    api/v1/platform_administration#assign_owner_to_brand:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.assign_owner_to_brand.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.assign_owner_to_brand.unauthenticated
+          [api/v1/platform_administration#assign_owner_to_brand]
+    api/v1/platform_administration#revoke_owner_invitation:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.revoke_owner_invitation.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.revoke_owner_invitation.unauthenticated
+          [api/v1/platform_administration#revoke_owner_invitation]
+    api/v1/platform_administration#emergency_suspend_owner:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.emergency_suspend_owner.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.emergency_suspend_owner.unauthenticated
+          [api/v1/platform_administration#emergency_suspend_owner]
+    api/v1/platform_administration#decide_owner_governance:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.decide_owner_governance.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.decide_owner_governance.unauthenticated
+          [api/v1/platform_administration#decide_owner_governance]
+    api/v1/platform_administration#update_owner_identity:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.update_owner_identity.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.update_owner_identity.unauthenticated
+          [api/v1/platform_administration#update_owner_identity]
+    api/v1/platform_administration#list_accounts:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.list_accounts.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.list_accounts.unauthenticated
+          [api/v1/platform_administration#list_accounts]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: isolates every notification inbox behind its own authenticated identity
+          boundary
+        execution: query
+        id: m1.api.v1.platform_administration.list_accounts.query_scope
+    api/v1/platform_administration#security_center:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.security_center.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.security_center.unauthenticated
+          [api/v1/platform_administration#security_center]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: isolates every notification inbox behind its own authenticated identity
+          boundary
+        execution: query
+        id: m1.api.v1.platform_administration.security_center.query_scope
+    api/v1/platform_administration#revoke_root_session:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.revoke_root_session.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.revoke_root_session.unauthenticated
+          [api/v1/platform_administration#revoke_root_session]
+    api/v1/platform_administration#list_audit_events:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.list_audit_events.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.list_audit_events.unauthenticated
+          [api/v1/platform_administration#list_audit_events]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: isolates every notification inbox behind its own authenticated identity
+          boundary
+        execution: query
+        id: m1.api.v1.platform_administration.list_audit_events.query_scope
+    api/v1/platform_administration#list_support_grants:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.list_support_grants.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.list_support_grants.unauthenticated
+          [api/v1/platform_administration#list_support_grants]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: isolates every notification inbox behind its own authenticated identity
+          boundary
+        execution: query
+        id: m1.api.v1.platform_administration.list_support_grants.query_scope
+    api/v1/platform_administration#request_support_access:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.request_support_access.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.request_support_access.unauthenticated
+          [api/v1/platform_administration#request_support_access]
+    api/v1/platform_administration#activate_support_access:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.activate_support_access.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.activate_support_access.unauthenticated
+          [api/v1/platform_administration#activate_support_access]
+    api/v1/platform_administration#revoke_support_access:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.revoke_support_access.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.revoke_support_access.unauthenticated
+          [api/v1/platform_administration#revoke_support_access]
+    api/v1/manager_workforce_invitations#create:
+      unauthenticated:
+        id: m1.api.v1.manager_workforce_invitations.create.unauthenticated
+        example: M1 evidence m1.api.v1.manager_workforce_invitations.create.unauthenticated
+          [api/v1/manager_workforce_invitations#create]
+    api/v1/platform_administration#settings:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.settings.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.settings.unauthenticated
+          [api/v1/platform_administration#settings]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: isolates every notification inbox behind its own authenticated identity
+          boundary
+        execution: query
+        id: m1.api.v1.platform_administration.settings.query_scope
+    api/v1/platform_administration#operations:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.operations.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.operations.unauthenticated
+          [api/v1/platform_administration#operations]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: isolates every notification inbox behind its own authenticated identity
+          boundary
+        execution: query
+        id: m1.api.v1.platform_administration.operations.query_scope
+    api/v1/catalog_administration#index:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.index.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.index.unauthenticated
+          [api/v1/catalog_administration#index]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.index.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.index.wrong_capability
+          [api/v1/catalog_administration#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/catalog_administration_spec.rb
+        example: returns only the authenticated Brand's bounded Brand and Branch context
+        execution: query
+        id: m1.api.v1.catalog_administration.index.query_scope
+    api/v1/catalog_contexts#index:
+      unauthenticated:
+        id: m1.api.v1.catalog_contexts.index.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_contexts.index.unauthenticated [api/v1/catalog_contexts#index]
+      wrong_capability:
+        id: m1.api.v1.catalog_contexts.index.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_contexts.index.wrong_capability [api/v1/catalog_contexts#index]
+      query_scope:
+        status: connected
+        id: m1.api.v1.catalog_contexts.index.query_scope
+        spec: spec/requests/catalog_administration_spec.rb
+        example: returns only the authenticated Brand's bounded context through the
+          query
+        execution: query
+    api/v1/pos_catalog_contexts#index:
+      unauthenticated:
+        id: m1.api.v1.pos_catalog_contexts.index.unauthenticated
+        example: M1 evidence m1.api.v1.pos_catalog_contexts.index.unauthenticated
+          [api/v1/pos_catalog_contexts#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/pos_order_reads_spec.rb
+        example: publishes non-sensitive POS capabilities from the selected Permission
+          Profile
+        execution: query
+        id: m1.api.v1.pos_catalog_contexts.index.query_scope
+    api/v1/catalog_administration#create_category:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.create_category.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.create_category.unauthenticated
+          [api/v1/catalog_administration#create_category]
+    api/v1/catalog_administration#update_category:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.update_category.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.update_category.unauthenticated
+          [api/v1/catalog_administration#update_category]
+    api/v1/catalog_administration#transition_category:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.transition_category.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.transition_category.unauthenticated
+          [api/v1/catalog_administration#transition_category]
+    api/v1/catalog_administration#create_product:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.create_product.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.create_product.unauthenticated
+          [api/v1/catalog_administration#create_product]
+    api/v1/catalog_administration#update_product:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.update_product.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.update_product.unauthenticated
+          [api/v1/catalog_administration#update_product]
+    api/v1/catalog_administration#create_variant:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.create_variant.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.create_variant.unauthenticated
+          [api/v1/catalog_administration#create_variant]
+    api/v1/catalog_administration#update_variant:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.update_variant.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.update_variant.unauthenticated
+          [api/v1/catalog_administration#update_variant]
+    api/v1/catalog_administration#transition_variant:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.transition_variant.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.transition_variant.unauthenticated
+          [api/v1/catalog_administration#transition_variant]
+    api/v1/catalog_administration#create_modifier_group:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.create_modifier_group.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.create_modifier_group.unauthenticated
+          [api/v1/catalog_administration#create_modifier_group]
+    api/v1/catalog_administration#update_modifier_group:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.update_modifier_group.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.update_modifier_group.unauthenticated
+          [api/v1/catalog_administration#update_modifier_group]
+    api/v1/catalog_administration#transition_modifier_group:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.transition_modifier_group.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.transition_modifier_group.unauthenticated
+          [api/v1/catalog_administration#transition_modifier_group]
+    api/v1/catalog_administration#create_modifier_option:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.create_modifier_option.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.create_modifier_option.unauthenticated
+          [api/v1/catalog_administration#create_modifier_option]
+    api/v1/catalog_administration#update_modifier_option:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.update_modifier_option.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.update_modifier_option.unauthenticated
+          [api/v1/catalog_administration#update_modifier_option]
+    api/v1/catalog_administration#transition_modifier_option:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.transition_modifier_option.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.transition_modifier_option.unauthenticated
+          [api/v1/catalog_administration#transition_modifier_option]
+    api/v1/catalog_administration#upsert_modifier_application:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.upsert_modifier_application.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.upsert_modifier_application.unauthenticated
+          [api/v1/catalog_administration#upsert_modifier_application]
+    api/v1/catalog_administration#create_price:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.create_price.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.create_price.unauthenticated
+          [api/v1/catalog_administration#create_price]
+    api/v1/catalog_administration#update_price:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.update_price.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.update_price.unauthenticated
+          [api/v1/catalog_administration#update_price]
+    api/v1/catalog_administration#submit_price:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.submit_price.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.submit_price.unauthenticated
+          [api/v1/catalog_administration#submit_price]
+    api/v1/catalog_administration#publish_price:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.publish_price.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.publish_price.unauthenticated
+          [api/v1/catalog_administration#publish_price]
+    api/v1/catalog_administration#cancel_price:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.cancel_price.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.cancel_price.unauthenticated
+          [api/v1/catalog_administration#cancel_price]
+    api/v1/catalog_administration#upsert_assortment:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.upsert_assortment.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.upsert_assortment.unauthenticated
+          [api/v1/catalog_administration#upsert_assortment]
+    api/v1/catalog_administration#publish_menu:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.publish_menu.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.publish_menu.unauthenticated
+          [api/v1/catalog_administration#publish_menu]
+    api/v1/catalog#index:
+      unauthenticated:
+        id: m1.api.v1.catalog.index.unauthenticated
+        example: M1 evidence m1.api.v1.catalog.index.unauthenticated [api/v1/catalog#index]
+      wrong_capability:
+        id: m1.api.v1.catalog.index.wrong_capability
+        example: M1 evidence m1.api.v1.catalog.index.wrong_capability [api/v1/catalog#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/catalog_commercial_reads_spec.rb
+        example: serves the real bounded Branch menu with authoritative published
+          price evidence
+        execution: query
+        id: m1.api.v1.catalog.index.query_scope
+    api/v1/catalog#menu:
+      unauthenticated:
+        id: m1.api.v1.catalog.menu.unauthenticated
+        example: M1 evidence m1.api.v1.catalog.menu.unauthenticated [api/v1/catalog#menu]
+      wrong_capability:
+        id: m1.api.v1.catalog.menu.wrong_capability
+        example: M1 evidence m1.api.v1.catalog.menu.wrong_capability [api/v1/catalog#menu]
+      query_scope:
+        status: connected
+        spec: spec/requests/catalog_commercial_reads_spec.rb
+        example: serves the real bounded Branch menu with authoritative published
+          price evidence
+        execution: query
+        id: m1.api.v1.catalog.menu.query_scope
+    api/v1/branch_availability#index:
+      unauthenticated:
+        id: m1.api.v1.branch_availability.index.unauthenticated
+        example: M1 evidence m1.api.v1.branch_availability.index.unauthenticated [api/v1/branch_availability#index]
+      wrong_capability:
+        id: m1.api.v1.branch_availability.index.wrong_capability
+        example: M1 evidence m1.api.v1.branch_availability.index.wrong_capability
+          [api/v1/branch_availability#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/branch_availability_spec.rb
+        example: fails closed without exact authority and conceals cross-Branch state
+        execution: query
+        id: m1.api.v1.branch_availability.index.query_scope
+    api/v1/inventory#index:
+      unauthenticated:
+        id: m1.api.v1.inventory.index.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.index.unauthenticated [api/v1/inventory#index]
+      wrong_capability:
+        id: m1.api.v1.inventory.index.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.index.wrong_capability [api/v1/inventory#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/inventory_spec.rb
+        example: creates a Branch-scoped material and returns an explicitly uninitialized
+          position
+        execution: query
+        id: m1.api.v1.inventory.index.query_scope
+    api/v1/inventory#cost_report:
+      unauthenticated:
+        id: m1.api.v1.inventory.cost_report.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.cost_report.unauthenticated [api/v1/inventory#cost_report]
+      wrong_capability:
+        id: m1.api.v1.inventory.cost_report.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.cost_report.wrong_capability [api/v1/inventory#cost_report]
+      query_scope:
+        status: connected
+        spec: spec/requests/inventory_spec.rb
+        example: fails closed without grants and keeps cost visibility separately
+          authorized
+        execution: query
+        id: m1.api.v1.inventory.cost_report.query_scope
+    api/v1/inventory#create_material:
+      unauthenticated:
+        id: m1.api.v1.inventory.create_material.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.create_material.unauthenticated [api/v1/inventory#create_material]
+    api/v1/inventory#create_supplier:
+      unauthenticated:
+        id: m1.api.v1.inventory.create_supplier.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.create_supplier.unauthenticated [api/v1/inventory#create_supplier]
+    api/v1/inventory#create_recipe:
+      unauthenticated:
+        id: m1.api.v1.inventory.create_recipe.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.create_recipe.unauthenticated [api/v1/inventory#create_recipe]
+    api/v1/inventory#submit_recipe:
+      unauthenticated:
+        id: m1.api.v1.inventory.submit_recipe.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.submit_recipe.unauthenticated [api/v1/inventory#submit_recipe]
+    api/v1/inventory#approve_recipe:
+      unauthenticated:
+        id: m1.api.v1.inventory.approve_recipe.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.approve_recipe.unauthenticated [api/v1/inventory#approve_recipe]
+    api/v1/inventory#activate_recipe:
+      unauthenticated:
+        id: m1.api.v1.inventory.activate_recipe.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.activate_recipe.unauthenticated [api/v1/inventory#activate_recipe]
+    api/v1/inventory#receive_goods:
+      unauthenticated:
+        id: m1.api.v1.inventory.receive_goods.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.receive_goods.unauthenticated [api/v1/inventory#receive_goods]
+    api/v1/inventory#create_stocktake:
+      unauthenticated:
+        id: m1.api.v1.inventory.create_stocktake.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.create_stocktake.unauthenticated
+          [api/v1/inventory#create_stocktake]
+    api/v1/inventory#post_stocktake:
+      unauthenticated:
+        id: m1.api.v1.inventory.post_stocktake.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.post_stocktake.unauthenticated [api/v1/inventory#post_stocktake]
+    api/v1/inventory#record_waste:
+      unauthenticated:
+        id: m1.api.v1.inventory.record_waste.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.record_waste.unauthenticated [api/v1/inventory#record_waste]
+    api/v1/customers#index:
+      unauthenticated:
+        id: m1.api.v1.customers.index.unauthenticated
+        example: M1 evidence m1.api.v1.customers.index.unauthenticated [api/v1/customers#index]
+      wrong_capability:
+        id: m1.api.v1.customers.index.wrong_capability
+        example: M1 evidence m1.api.v1.customers.index.wrong_capability [api/v1/customers#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/customers_and_loyalty_spec.rb
+        example: registers idempotently, searches with minimized data, opens a privacy
+          case and associates a Draft Order
+        execution: query
+        id: m1.api.v1.customers.index.query_scope
+    api/v1/customers#create:
+      unauthenticated:
+        id: m1.api.v1.customers.create.unauthenticated
+        example: M1 evidence m1.api.v1.customers.create.unauthenticated [api/v1/customers#create]
+    api/v1/customers#show:
+      unauthenticated:
+        id: m1.api.v1.customers.show.unauthenticated
+        example: M1 evidence m1.api.v1.customers.show.unauthenticated [api/v1/customers#show]
+      wrong_capability:
+        id: m1.api.v1.customers.show.wrong_capability
+        example: M1 evidence m1.api.v1.customers.show.wrong_capability [api/v1/customers#show]
+    api/v1/customers#update:
+      unauthenticated:
+        id: m1.api.v1.customers.update.unauthenticated
+        example: M1 evidence m1.api.v1.customers.update.unauthenticated [api/v1/customers#update]
+    api/v1/customers#purchase_history:
+      unauthenticated:
+        id: m1.api.v1.customers.purchase_history.unauthenticated
+        example: M1 evidence m1.api.v1.customers.purchase_history.unauthenticated
+          [api/v1/customers#purchase_history]
+      wrong_capability:
+        id: m1.api.v1.customers.purchase_history.wrong_capability
+        example: M1 evidence m1.api.v1.customers.purchase_history.wrong_capability
+          [api/v1/customers#purchase_history]
+      query_scope:
+        status: connected
+        spec: spec/requests/customers_and_loyalty_spec.rb
+        example: registers idempotently, searches with minimized data, opens a privacy
+          case and associates a Draft Order
+        execution: query
+        id: m1.api.v1.customers.purchase_history.query_scope
+    api/v1/customers#record_consent:
+      unauthenticated:
+        id: m1.api.v1.customers.record_consent.unauthenticated
+        example: M1 evidence m1.api.v1.customers.record_consent.unauthenticated [api/v1/customers#record_consent]
+    api/v1/customers#add_note:
+      unauthenticated:
+        id: m1.api.v1.customers.add_note.unauthenticated
+        example: M1 evidence m1.api.v1.customers.add_note.unauthenticated [api/v1/customers#add_note]
+    api/v1/customers#open_privacy_case:
+      unauthenticated:
+        id: m1.api.v1.customers.open_privacy_case.unauthenticated
+        example: M1 evidence m1.api.v1.customers.open_privacy_case.unauthenticated
+          [api/v1/customers#open_privacy_case]
+    api/v1/customers#decide_privacy_case:
+      unauthenticated:
+        id: m1.api.v1.customers.decide_privacy_case.unauthenticated
+        example: M1 evidence m1.api.v1.customers.decide_privacy_case.unauthenticated
+          [api/v1/customers#decide_privacy_case]
+    api/v1/customers#anonymize:
+      unauthenticated:
+        id: m1.api.v1.customers.anonymize.unauthenticated
+        example: M1 evidence m1.api.v1.customers.anonymize.unauthenticated [api/v1/customers#anonymize]
+    api/v1/loyalty#show:
+      unauthenticated:
+        id: m1.api.v1.loyalty.show.unauthenticated
+        example: M1 evidence m1.api.v1.loyalty.show.unauthenticated [api/v1/loyalty#show]
+      wrong_capability:
+        id: m1.api.v1.loyalty.show.wrong_capability
+        example: M1 evidence m1.api.v1.loyalty.show.wrong_capability [api/v1/loyalty#show]
+    api/v1/loyalty#request_adjustment:
+      unauthenticated:
+        id: m1.api.v1.loyalty.request_adjustment.unauthenticated
+        example: M1 evidence m1.api.v1.loyalty.request_adjustment.unauthenticated
+          [api/v1/loyalty#request_adjustment]
+    api/v1/loyalty#decide_adjustment:
+      unauthenticated:
+        id: m1.api.v1.loyalty.decide_adjustment.unauthenticated
+        example: M1 evidence m1.api.v1.loyalty.decide_adjustment.unauthenticated [api/v1/loyalty#decide_adjustment]
+    api/v1/branch_availability#change:
+      unauthenticated:
+        id: m1.api.v1.branch_availability.change.unauthenticated
+        example: M1 evidence m1.api.v1.branch_availability.change.unauthenticated
+          [api/v1/branch_availability#change]
+    api/v1/catalog#quote:
+      unauthenticated:
+        id: m1.api.v1.catalog.quote.unauthenticated
+        example: M1 evidence m1.api.v1.catalog.quote.unauthenticated [api/v1/catalog#quote]
+    api/v1/mobile_command_reconciliations#create:
+      unauthenticated:
+        id: m1.api.v1.mobile_command_reconciliations.create.unauthenticated
+        example: M1 evidence m1.api.v1.mobile_command_reconciliations.create.unauthenticated
+          [api/v1/mobile_command_reconciliations#create]
+    api/v1/orders#index:
+      unauthenticated:
+        id: m1.api.v1.orders.index.unauthenticated
+        example: M1 evidence m1.api.v1.orders.index.unauthenticated [api/v1/orders#index]
+      wrong_capability:
+        id: m1.api.v1.orders.index.wrong_capability
+        example: M1 evidence m1.api.v1.orders.index.wrong_capability [api/v1/orders#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/pos_order_reads_spec.rb
+        example: lists Orders with stable opaque keyset pagination and a unique tie-breaker
+        execution: query
+        id: m1.api.v1.orders.index.query_scope
+    api/v1/orders#show:
+      unauthenticated:
+        id: m1.api.v1.orders.show.unauthenticated
+        example: M1 evidence m1.api.v1.orders.show.unauthenticated [api/v1/orders#show]
+      wrong_capability:
+        id: m1.api.v1.orders.show.wrong_capability
+        example: M1 evidence m1.api.v1.orders.show.wrong_capability [api/v1/orders#show]
+    api/v1/order_operations#create:
+      unauthenticated:
+        id: m1.api.v1.order_operations.create.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.create.unauthenticated [api/v1/order_operations#create]
+    api/v1/order_operations#add_item:
+      unauthenticated:
+        id: m1.api.v1.order_operations.add_item.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.add_item.unauthenticated [api/v1/order_operations#add_item]
+    api/v1/order_operations#change_item_quantity:
+      unauthenticated:
+        id: m1.api.v1.order_operations.change_item_quantity.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.change_item_quantity.unauthenticated
+          [api/v1/order_operations#change_item_quantity]
+    api/v1/order_operations#remove_item:
+      unauthenticated:
+        id: m1.api.v1.order_operations.remove_item.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.remove_item.unauthenticated
+          [api/v1/order_operations#remove_item]
+    api/v1/order_operations#reprice:
+      unauthenticated:
+        id: m1.api.v1.order_operations.reprice.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.reprice.unauthenticated [api/v1/order_operations#reprice]
+    api/v1/order_operations#change_table_reference:
+      unauthenticated:
+        id: m1.api.v1.order_operations.change_table_reference.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.change_table_reference.unauthenticated
+          [api/v1/order_operations#change_table_reference]
+    api/v1/order_operations#confirm:
+      unauthenticated:
+        id: m1.api.v1.order_operations.confirm.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.confirm.unauthenticated [api/v1/order_operations#confirm]
+    api/v1/customers#associate_order:
+      unauthenticated:
+        id: m1.api.v1.customers.associate_order.unauthenticated
+        example: M1 evidence m1.api.v1.customers.associate_order.unauthenticated [api/v1/customers#associate_order]
+    api/v1/loyalty#redeem:
+      unauthenticated:
+        id: m1.api.v1.loyalty.redeem.unauthenticated
+        example: M1 evidence m1.api.v1.loyalty.redeem.unauthenticated [api/v1/loyalty#redeem]
+    api/v1/payments#show:
+      unauthenticated:
+        id: m1.api.v1.payments.show.unauthenticated
+        example: M1 evidence m1.api.v1.payments.show.unauthenticated [api/v1/payments#show]
+      wrong_capability:
+        id: m1.api.v1.payments.show.wrong_capability
+        example: M1 evidence m1.api.v1.payments.show.wrong_capability [api/v1/payments#show]
+    api/v1/payments#bank_transfer_instructions:
+      unauthenticated:
+        id: m1.api.v1.payments.bank_transfer_instructions.unauthenticated
+        example: M1 evidence m1.api.v1.payments.bank_transfer_instructions.unauthenticated
+          [api/v1/payments#bank_transfer_instructions]
+      wrong_capability:
+        id: m1.api.v1.payments.bank_transfer_instructions.wrong_capability
+        example: M1 evidence m1.api.v1.payments.bank_transfer_instructions.wrong_capability
+          [api/v1/payments#bank_transfer_instructions]
+    api/v1/payment_operations#confirm_cash:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.confirm_cash.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.confirm_cash.unauthenticated
+          [api/v1/payment_operations#confirm_cash]
+    api/v1/payment_operations#record_customer_claim:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.record_customer_claim.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.record_customer_claim.unauthenticated
+          [api/v1/payment_operations#record_customer_claim]
+    api/v1/payment_operations#record_bank_observation:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.record_bank_observation.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.record_bank_observation.unauthenticated
+          [api/v1/payment_operations#record_bank_observation]
+    api/v1/payment_operations#approve_reconciliation:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.approve_reconciliation.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.approve_reconciliation.unauthenticated
+          [api/v1/payment_operations#approve_reconciliation]
+    api/v1/payment_operations#reject_reconciliation:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.reject_reconciliation.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.reject_reconciliation.unauthenticated
+          [api/v1/payment_operations#reject_reconciliation]
+    api/v1/payment_operations#reopen_reconciliation:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.reopen_reconciliation.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.reopen_reconciliation.unauthenticated
+          [api/v1/payment_operations#reopen_reconciliation]
+    api/v1/payment_operations#request_refund:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.request_refund.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.request_refund.unauthenticated
+          [api/v1/payment_operations#request_refund]
+    api/v1/payment_operations#approve_refund:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.approve_refund.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.approve_refund.unauthenticated
+          [api/v1/payment_operations#approve_refund]
+    api/v1/payment_operations#execute_refund:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.execute_refund.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.execute_refund.unauthenticated
+          [api/v1/payment_operations#execute_refund]
+    api/v1/payment_operations#fail_refund_execution:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.fail_refund_execution.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.fail_refund_execution.unauthenticated
+          [api/v1/payment_operations#fail_refund_execution]
+    api/v1/order_cancellations#show:
+      unauthenticated:
+        id: m1.api.v1.order_cancellations.show.unauthenticated
+        example: M1 evidence m1.api.v1.order_cancellations.show.unauthenticated [api/v1/order_cancellations#show]
+      wrong_capability:
+        id: m1.api.v1.order_cancellations.show.wrong_capability
+        example: M1 evidence m1.api.v1.order_cancellations.show.wrong_capability [api/v1/order_cancellations#show]
+    api/v1/order_cancellations#create:
+      unauthenticated:
+        id: m1.api.v1.order_cancellations.create.unauthenticated
+        example: M1 evidence m1.api.v1.order_cancellations.create.unauthenticated
+          [api/v1/order_cancellations#create]
+    api/v1/order_cancellations#approve:
+      unauthenticated:
+        id: m1.api.v1.order_cancellations.approve.unauthenticated
+        example: M1 evidence m1.api.v1.order_cancellations.approve.unauthenticated
+          [api/v1/order_cancellations#approve]
+    api/v1/order_cancellations#close:
+      unauthenticated:
+        id: m1.api.v1.order_cancellations.close.unauthenticated
+        example: M1 evidence m1.api.v1.order_cancellations.close.unauthenticated [api/v1/order_cancellations#close]
+    api/v1/preparation_remakes#index:
+      unauthenticated:
+        id: m1.api.v1.preparation_remakes.index.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_remakes.index.unauthenticated [api/v1/preparation_remakes#index]
+      wrong_capability:
+        id: m1.api.v1.preparation_remakes.index.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_remakes.index.wrong_capability
+          [api/v1/preparation_remakes#index]
+      query_scope:
+        status: connected
+        id: m1.api.v1.preparation_remakes.index.query_scope
+        spec: spec/requests/order_operational_recovery_spec.rb
+        example: lists Preparation Remakes through the Branch-scoped query
+        execution: query
+    api/v1/preparation_remakes#create:
+      unauthenticated:
+        id: m1.api.v1.preparation_remakes.create.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_remakes.create.unauthenticated
+          [api/v1/preparation_remakes#create]
+    api/v1/preparation_remakes#approve:
+      unauthenticated:
+        id: m1.api.v1.preparation_remakes.approve.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_remakes.approve.unauthenticated
+          [api/v1/preparation_remakes#approve]
+    api/v1/preparation_remakes#queue:
+      unauthenticated:
+        id: m1.api.v1.preparation_remakes.queue.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_remakes.queue.unauthenticated [api/v1/preparation_remakes#queue]
+    api/v1/preparation_remakes#complete:
+      unauthenticated:
+        id: m1.api.v1.preparation_remakes.complete.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_remakes.complete.unauthenticated
+          [api/v1/preparation_remakes#complete]
+    api/v1/cash_sessions#show:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.show.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.show.unauthenticated [api/v1/cash_sessions#show]
+      wrong_capability:
+        id: m1.api.v1.cash_sessions.show.wrong_capability
+        example: M1 evidence m1.api.v1.cash_sessions.show.wrong_capability [api/v1/cash_sessions#show]
+    api/v1/cash_sessions#create:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.create.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.create.unauthenticated [api/v1/cash_sessions#create]
+    api/v1/cash_sessions#count:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.count.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.count.unauthenticated [api/v1/cash_sessions#count]
+    api/v1/cash_sessions#close:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.close.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.close.unauthenticated [api/v1/cash_sessions#close]
+    api/v1/cash_sessions#force_close:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.force_close.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.force_close.unauthenticated [api/v1/cash_sessions#force_close]
+    api/v1/cash_sessions#dispose:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.dispose.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.dispose.unauthenticated [api/v1/cash_sessions#dispose]
+    api/v1/cash_sessions#request_handover:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.request_handover.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.request_handover.unauthenticated
+          [api/v1/cash_sessions#request_handover]
+    api/v1/cash_sessions#accept_handover:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.accept_handover.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.accept_handover.unauthenticated
+          [api/v1/cash_sessions#accept_handover]
+    api/v1/cash_sessions#authorize_movement:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.authorize_movement.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.authorize_movement.unauthenticated
+          [api/v1/cash_sessions#authorize_movement]
+    api/v1/cash_sessions#execute_movement:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.execute_movement.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.execute_movement.unauthenticated
+          [api/v1/cash_sessions#execute_movement]
+    api/v1/daily_closings#show:
+      unauthenticated:
+        id: m1.api.v1.daily_closings.show.unauthenticated
+        example: M1 evidence m1.api.v1.daily_closings.show.unauthenticated [api/v1/daily_closings#show]
+      wrong_capability:
+        id: m1.api.v1.daily_closings.show.wrong_capability
+        example: M1 evidence m1.api.v1.daily_closings.show.wrong_capability [api/v1/daily_closings#show]
+    api/v1/print_jobs#index:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.index.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.index.unauthenticated [api/v1/print_jobs#index]
+      wrong_capability:
+        id: m1.api.v1.print_jobs.index.wrong_capability
+        example: M1 evidence m1.api.v1.print_jobs.index.wrong_capability [api/v1/print_jobs#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/preparation_ticket_reads_spec.rb
+        example: lists only Branch Tickets oldest-first with stable encrypted keyset
+          pagination
+        execution: query
+        id: m1.api.v1.print_jobs.index.query_scope
+    api/v1/print_jobs#create:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.create.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.create.unauthenticated [api/v1/print_jobs#create]
+    api/v1/print_jobs#submit:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.submit.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.submit.unauthenticated [api/v1/print_jobs#submit]
+    api/v1/print_jobs#confirm:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.confirm.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.confirm.unauthenticated [api/v1/print_jobs#confirm]
+    api/v1/print_jobs#fail:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.fail.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.fail.unauthenticated [api/v1/print_jobs#fail]
+    api/v1/print_jobs#unknown:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.unknown.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.unknown.unauthenticated [api/v1/print_jobs#unknown]
+    api/v1/print_jobs#fallback:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.fallback.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.fallback.unauthenticated [api/v1/print_jobs#fallback]
+    api/v1/daily_closings#prepare:
+      unauthenticated:
+        id: m1.api.v1.daily_closings.prepare.unauthenticated
+        example: M1 evidence m1.api.v1.daily_closings.prepare.unauthenticated [api/v1/daily_closings#prepare]
+    api/v1/daily_closings#finalize:
+      unauthenticated:
+        id: m1.api.v1.daily_closings.finalize.unauthenticated
+        example: M1 evidence m1.api.v1.daily_closings.finalize.unauthenticated [api/v1/daily_closings#finalize]
+    api/v1/payment_operations#activity:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.activity.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.activity.unauthenticated
+          [api/v1/payment_operations#activity]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.activity.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.activity.wrong_capability
+          [api/v1/payment_operations#activity]
+      query_scope:
+        status: connected
+        spec: spec/requests/pos_payment_operations_spec.rb
+        example: lists scoped financial activity with opaque keyset pagination and
+          redacted evidence
+        execution: query
+        id: m1.api.v1.payment_operations.activity.query_scope
+    api/v1/payment_operations#recovery:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.recovery.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.recovery.unauthenticated
+          [api/v1/payment_operations#recovery]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.recovery.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.recovery.wrong_capability
+          [api/v1/payment_operations#recovery]
+    api/v1/preparation_dispatches#show:
+      unauthenticated:
+        id: m1.api.v1.preparation_dispatches.show.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_dispatches.show.unauthenticated
+          [api/v1/preparation_dispatches#show]
+      wrong_capability:
+        id: m1.api.v1.preparation_dispatches.show.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_dispatches.show.wrong_capability
+          [api/v1/preparation_dispatches#show]
+    api/v1/preparation_tickets#index:
+      unauthenticated:
+        id: m1.api.v1.preparation_tickets.index.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_tickets.index.unauthenticated [api/v1/preparation_tickets#index]
+      wrong_capability:
+        id: m1.api.v1.preparation_tickets.index.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_tickets.index.wrong_capability
+          [api/v1/preparation_tickets#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/preparation_ticket_reads_spec.rb
+        example: lists only Branch Tickets oldest-first with stable encrypted keyset
+          pagination
+        execution: query
+        id: m1.api.v1.preparation_tickets.index.query_scope
+    api/v1/preparation_tickets#show:
+      unauthenticated:
+        id: m1.api.v1.preparation_tickets.show.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_tickets.show.unauthenticated [api/v1/preparation_tickets#show]
+      wrong_capability:
+        id: m1.api.v1.preparation_tickets.show.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_tickets.show.wrong_capability [api/v1/preparation_tickets#show]
+    api/v1/preparation_handoffs#index:
+      unauthenticated:
+        id: m1.api.v1.preparation_handoffs.index.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_handoffs.index.unauthenticated
+          [api/v1/preparation_handoffs#index]
+      wrong_capability:
+        id: m1.api.v1.preparation_handoffs.index.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_handoffs.index.wrong_capability
+          [api/v1/preparation_handoffs#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/preparation_ticket_reads_spec.rb
+        example: applies the trusted Order business-day scope to Ticket, Handoff and
+          command paths
+        execution: query
+        id: m1.api.v1.preparation_handoffs.index.query_scope
+    api/v1/preparation_handoffs#mark_ready:
+      unauthenticated:
+        id: m1.api.v1.preparation_handoffs.mark_ready.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_handoffs.mark_ready.unauthenticated
+          [api/v1/preparation_handoffs#mark_ready]
+    api/v1/preparation_handoffs#hand_over:
+      unauthenticated:
+        id: m1.api.v1.preparation_handoffs.hand_over.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_handoffs.hand_over.unauthenticated
+          [api/v1/preparation_handoffs#hand_over]
+    api/v1/preparation_handoffs#report_issue:
+      unauthenticated:
+        id: m1.api.v1.preparation_handoffs.report_issue.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_handoffs.report_issue.unauthenticated
+          [api/v1/preparation_handoffs#report_issue]
+    api/v1/preparation_execution#start_item:
+      unauthenticated:
+        id: m1.api.v1.preparation_execution.start_item.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_execution.start_item.unauthenticated
+          [api/v1/preparation_execution#start_item]
+    api/v1/preparation_execution#complete_item:
+      unauthenticated:
+        id: m1.api.v1.preparation_execution.complete_item.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_execution.complete_item.unauthenticated
+          [api/v1/preparation_execution#complete_item]
+    api/v1/preparation_execution#complete_ticket:
+      unauthenticated:
+        id: m1.api.v1.preparation_execution.complete_ticket.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_execution.complete_ticket.unauthenticated
+          [api/v1/preparation_execution#complete_ticket]
+required_categories:
+  default:
+  - unauthenticated
+  business_authorization:
+  - unauthenticated
+  brand_authorization:
+  - unauthenticated
+  collections:
+  - query_scope
+  business_authorization_get:
+  - unauthenticated
+  - wrong_capability
+  brand_authorization_get:
+  - unauthenticated
+  - wrong_capability
