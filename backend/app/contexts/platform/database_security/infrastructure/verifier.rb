@@ -543,8 +543,7 @@ module Platform
           if Provisioner::IDENTITY_CREDENTIAL_FUNCTIONS.include?(name)
             return { manifest.fetch(:identity_authentication_executor) => %w[EXECUTE] }
           end
-          if Provisioner::IDENTITY_SESSION_FUNCTIONS.include?(name) &&
-              !Provisioner::LEGACY_BRAND_IDENTITY_SESSION_FUNCTIONS.include?(name)
+          if Provisioner::IDENTITY_SESSION_FUNCTIONS.include?(name)
             expected = { manifest.fetch(:runtime) => %w[EXECUTE] }
             if Provisioner::AUTHENTICATION_PROCESS_SESSION_FUNCTIONS.include?(name)
               expected[manifest.fetch(:identity_authentication_executor)] = %w[EXECUTE]

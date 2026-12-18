@@ -83,8 +83,14 @@ module Platform
           BASE_IDENTITY_SESSION_FUNCTIONS + NONRENEWING_IDENTITY_SESSION_FUNCTIONS +
             BRAND_IDENTITY_SESSION_FUNCTIONS
         ).freeze
+        BRANCH_CONTEXT_CLOCK_FUNCTIONS = %w[
+          identity_enforce_workforce_branch_context_version
+          identity_enforce_owner_branch_context_version
+        ].freeze
+        BRANCH_CONTEXT_CLOCK_MIGRATION_VERSION = "20261217137400"
         IDENTITY_AUTHORITY_FUNCTIONS = (
-          IDENTITY_CREDENTIAL_FUNCTIONS + IDENTITY_SESSION_FUNCTIONS
+          IDENTITY_CREDENTIAL_FUNCTIONS + IDENTITY_SESSION_FUNCTIONS +
+            BRANCH_CONTEXT_CLOCK_FUNCTIONS
         ).freeze
         IDENTITY_CREDENTIAL_FUNCTION_SIGNATURES = [
           "public.identity_authenticate_credentials(uuid, varchar, varchar)",
@@ -97,6 +103,7 @@ module Platform
           "public.identity_revoke_all_authentication_sessions(uuid, varchar, varchar)",
           "public.identity_validate_session(uuid, varchar)",
           "public.identity_authenticate_brand_session(uuid, varchar)",
+          "public.identity_select_workforce_branch(uuid, varchar, uuid)",
           "public.identity_compare_and_select_workforce_branch(uuid, varchar, uuid, integer)",
           "public.identity_validate_brand_session(uuid, varchar)",
           "public.identity_verify_brand_session_csrf(uuid, uuid, varchar, varchar)"
@@ -1690,6 +1697,9 @@ module Platform
 
         def identity_authority_functions
           functions = IDENTITY_AUTHORITY_FUNCTIONS.dup
+          functions -= BRANCH_CONTEXT_CLOCK_FUNCTIONS unless migration_applied?(
+            BRANCH_CONTEXT_CLOCK_MIGRATION_VERSION
+          )
           functions -= NONRENEWING_IDENTITY_SESSION_FUNCTIONS unless
             migration_applied?(NONRENEWING_IDENTITY_SESSION_MIGRATION_VERSION)
           functions -= (BRAND_IDENTITY_CREDENTIAL_FUNCTIONS +

@@ -33,7 +33,7 @@ RSpec.describe "Platform Root managed-device runtime database privileges", :b2_d
         runtime_role,
         "public.identity_select_workforce_branch(uuid, character varying, uuid)",
         "EXECUTE"
-      )).to eq("f")
+      )).to eq("t")
       expect(function_privilege(
         database,
         runtime_role,
