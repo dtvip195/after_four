@@ -1,8 +1,10 @@
 # AFTER FOUR PR #229 / PR #230 remediation release gate
 
-**Document status:** ACTIVE  
-**Evidence date:** 2026-12-18  
-**PR dependency:** `#230 -> #229 -> development`  
+**Document status:** ACTIVE
+
+**Evidence date:** 2026-12-18
+
+**PR dependency:** `#230 -> #229 -> development`
 **Production use:** NOT AUTHORIZED
 
 This register tracks the independent-review findings carried by PR #229 and its
