@@ -197,6 +197,37 @@ RSpec.describe "Owner privileged command authorization", type: :request do
     expect(workforce_user.reset_password_sent_at).to eq(issued_at)
   end
 
+  it "reads Branch onboarding through the Owner-scoped operation query" do
+    get "/api/v1/owner/administration/branch-onboarding", headers: owner_headers, as: :json
+    expect(response).not_to have_http_status(:unauthorized), response.body
+  end
+
+  it "reads integration status through the Owner-scoped operation query" do
+    get "/api/v1/owner/administration/integrations", headers: owner_headers, as: :json
+    expect(response).not_to have_http_status(:unauthorized), response.body
+  end
+
+  it "reads workforce through the Owner-scoped operation query" do
+    get "/api/v1/owner/administration/workforce", headers: owner_headers, as: :json
+    expect(response).not_to have_http_status(:unauthorized), response.body
+  end
+
+  it "reads bank beneficiary configurations through the Owner-scoped operation query" do
+    get "/api/v1/owner/administration/bank-beneficiary-configurations",
+      headers: owner_headers, as: :json
+    expect(response).not_to have_http_status(:unauthorized), response.body
+  end
+
+  it "reads support access through the Owner-scoped operation query" do
+    get "/api/v1/owner/administration/support-access", headers: owner_headers, as: :json
+    expect(response).not_to have_http_status(:unauthorized), response.body
+  end
+
+  it "reads governance proposals through the Owner-scoped operation query" do
+    get "/api/v1/owner/administration/governance-proposals", headers: owner_headers, as: :json
+    expect(response).not_to have_http_status(:unauthorized), response.body
+  end
+
   private
 
   def command_intent(attributes)

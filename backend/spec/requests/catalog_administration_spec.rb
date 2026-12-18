@@ -133,6 +133,18 @@ RSpec.describe "Catalog administration API", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
   end
 
+  it "returns only the authenticated Brand's bounded context through the query" do
+    grant_workforce_capability("catalog.read")
+
+    get "/api/v1/catalog-contexts", headers: { "Cookie" => @cookie }
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "id")).to eq(@brand.id)
+    expect(response.parsed_body.dig("data", "attributes", "brands")).to include(
+      hash_including("id" => @brand.id)
+    )
+  end
+
   it "returns only the authenticated Brand's bounded Brand and Branch context" do
     create(:branch_record, brand: @brand, name: "Unassigned active Branch")
     grant_workforce_capability("catalog.read")
