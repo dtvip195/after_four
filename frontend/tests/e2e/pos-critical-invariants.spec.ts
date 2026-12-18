@@ -88,7 +88,9 @@ test("restores unresolved command evidence after a reload and preserves its idem
     reconciliation: { operation: "orders.create", target: {} },
   })
 
+  const writesBeforeReload = storage.writeCount
   const afterReload = new CommandOutcomeStore(storage)
+  expect(storage.writeCount).toBe(writesBeforeReload)
   expect(afterReload.snapshot()).toMatchObject([{
     idempotencyKey: "web-command-00000003",
     status: "unknown",
@@ -200,6 +202,54 @@ test("bounds definitive browser history without pruning an unresolved outcome", 
   expect(restored.some((outcome) => outcome.idempotencyKey === "web-command-unresolved")).toBe(true)
   expect(restored.some((outcome) => outcome.idempotencyKey === "web-command-definitive-000")).toBe(false)
   expect(restored.some((outcome) => outcome.idempotencyKey === "web-command-definitive-504")).toBe(true)
+})
+
+test("retains the most recently resolved outcome when definitive history is bounded", async () => {
+  const storage = new MemoryStorage()
+  const oldTimestamp = "2026-12-17T00:00:00.000Z"
+  const definitiveRecords = Array.from({ length: 500 }, (_, index) => ({
+    idempotencyKey: `web-command-completed-${String(index).padStart(3, "0")}`,
+    slot: `completed:${index}`,
+    fingerprint: `completed:${index}`,
+    branchId: "branch-1",
+    branchName: "Chi nhánh Một",
+    commandLabel: "Thao tác đã hoàn tất",
+    resourceReference: `record-${index}`,
+    reconciliation: null,
+    status: "committed",
+    resultReference: `result-${index}`,
+    reconciledOutcome: null,
+    acknowledgedAt: null,
+    updatedAt: "2026-12-18T00:00:00.000Z",
+  }))
+  storage.setItem("after-four.pos-command-outcomes.v1", JSON.stringify({
+    version: 1,
+    records: [{
+      idempotencyKey: "web-command-old-unresolved",
+      slot: "create",
+      fingerprint: "branch-1:takeaway:",
+      branchId: "branch-1",
+      branchName: "Chi nhánh Một",
+      commandLabel: "Tạo đơn hàng",
+      resourceReference: "Đơn hàng mới",
+      reconciliation: null,
+      status: "unknown",
+      resultReference: null,
+      reconciledOutcome: null,
+      acknowledgedAt: null,
+      updatedAt: oldTimestamp,
+    }, ...definitiveRecords],
+  }))
+
+  const store = new CommandOutcomeStore(storage)
+  await store.reconciled("web-command-old-unresolved", "committed", "order-late")
+
+  expect(store.snapshot()).toHaveLength(500)
+  expect(store.snapshot()).toContainEqual(expect.objectContaining({
+    idempotencyKey: "web-command-old-unresolved",
+    status: "reconciled",
+    resultReference: "order-late",
+  }))
 })
 
 test("uses one operation epoch for reload and Branch selection responses", () => {
@@ -375,6 +425,7 @@ function money(amount: string) {
 class MemoryStorage implements Storage {
   private values = new Map<string, string>()
   failWrites = false
+  writeCount = 0
 
   get length() { return this.values.size }
   clear() { this.values.clear() }
@@ -383,6 +434,7 @@ class MemoryStorage implements Storage {
   removeItem(key: string) { this.values.delete(key) }
   setItem(key: string, value: string) {
     if (this.failWrites) throw new Error("storage unavailable")
+    this.writeCount += 1
     this.values.set(key, value)
   }
 }

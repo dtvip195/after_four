@@ -172,10 +172,6 @@ class CommandOutcomeStore {
       const restoredRecords = new Map(normalized.map((record) => [record.idempotencyKey, record]))
       this.records = boundedOutcomeRecords(restoredRecords)
       this.refreshSnapshot()
-      if (normalized.some((record, index) => record !== restored[index]) ||
-          this.records.size !== restoredRecords.size) {
-        this.persist(this.records)
-      }
     } catch {
       this.records.clear()
       this.refreshSnapshot()
@@ -296,7 +292,9 @@ function browserStorage(): Storage | null {
 }
 
 function browserMutationCoordinator(): MutationCoordinator {
-  if (typeof navigator === "undefined") return directMutationCoordinator
+  if (typeof window === "undefined" || typeof navigator === "undefined") {
+    return directMutationCoordinator
+  }
   if (!("locks" in navigator)) return unavailableMutationCoordinator
   return {
     run: (operation) => navigator.locks.request(MUTATION_LOCK_NAME, operation),
@@ -425,6 +423,7 @@ function boundedOutcomeRecords(records: ReadonlyMap<string, CommandOutcome>) {
 
   const retainedDefinitiveKeys = new Set(
     definitive
+      .toSorted((left, right) => Date.parse(left.updatedAt) - Date.parse(right.updatedAt))
       .slice(-MAX_RETAINED_DEFINITIVE_OUTCOMES)
       .map((outcome) => outcome.idempotencyKey),
   )
