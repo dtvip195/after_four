@@ -35,6 +35,7 @@ RSpec.configure do |config|
   config.include PermissionProfileAuthorityTestSupport
   config.before do
     Api::V1::Auth::SessionsController::SECURITY_RATE_LIMIT_STORE.clear_for_test!
+    Api::V1::OwnerAuthenticationController::SECURITY_RATE_LIMIT_STORE.clear_for_test!
     Api::V1::PlatformRootAuthenticationController::SECURITY_RATE_LIMIT_STORE.clear_for_test!
   end
   config.filter_rails_from_backtrace!
