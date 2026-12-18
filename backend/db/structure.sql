@@ -4071,6 +4071,56 @@ $$;
 
 
 --
+-- Name: identity_enforce_owner_branch_context_version(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.identity_enforce_owner_branch_context_version() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF NEW.branch_context_version <> OLD.branch_context_version
+     AND NEW.branch_context_version <> OLD.branch_context_version + 1 THEN
+    RAISE EXCEPTION 'owner_sessions_branch_context_version_step'
+      USING ERRCODE = 'check_violation',
+            CONSTRAINT = 'owner_sessions_branch_context_version_step';
+  END IF;
+
+  IF NEW.selected_branch_id IS DISTINCT FROM OLD.selected_branch_id
+     AND NEW.branch_context_version = OLD.branch_context_version THEN
+    NEW.branch_context_version := OLD.branch_context_version + 1;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: identity_enforce_workforce_branch_context_version(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.identity_enforce_workforce_branch_context_version() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  IF NEW.branch_context_version <> OLD.branch_context_version
+     AND NEW.branch_context_version <> OLD.branch_context_version + 1 THEN
+    RAISE EXCEPTION 'authentication_sessions_branch_context_version_step'
+      USING ERRCODE = 'check_violation',
+            CONSTRAINT = 'authentication_sessions_branch_context_version_step';
+  END IF;
+
+  IF NEW.workforce_branch_membership_id IS DISTINCT FROM OLD.workforce_branch_membership_id
+     AND NEW.branch_context_version = OLD.branch_context_version THEN
+    NEW.branch_context_version := OLD.branch_context_version + 1;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: identity_protect_current_owner_assignment(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -19249,6 +19299,13 @@ CREATE TRIGGER audit_events_reject_truncate BEFORE TRUNCATE ON public.audit_even
 
 
 --
+-- Name: authentication_sessions authentication_sessions_enforce_branch_context_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER authentication_sessions_enforce_branch_context_version BEFORE UPDATE OF workforce_branch_membership_id, branch_context_version ON public.authentication_sessions FOR EACH ROW EXECUTE FUNCTION public.identity_enforce_workforce_branch_context_version();
+
+
+--
 -- Name: bank_transfer_beneficiary_configurations bank_beneficiary_configurations_protect_history; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -20156,6 +20213,13 @@ CREATE TRIGGER owner_membership_proposals_protect_history BEFORE DELETE OR UPDAT
 --
 
 CREATE TRIGGER owner_membership_proposals_reject_truncate BEFORE TRUNCATE ON public.owner_assignment_proposals FOR EACH STATEMENT EXECUTE FUNCTION public.platform_protect_immutable_history();
+
+
+--
+-- Name: owner_authentication_sessions owner_sessions_enforce_branch_context_version; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER owner_sessions_enforce_branch_context_version BEFORE UPDATE OF selected_branch_id, branch_context_version ON public.owner_authentication_sessions FOR EACH ROW EXECUTE FUNCTION public.identity_enforce_owner_branch_context_version();
 
 
 --
@@ -25434,6 +25498,7 @@ INSERT INTO public.owner_governance_policies (
   (gen_random_uuid(), 'qualified-majority-v2', 'approved', 'two_thirds_active_owners', 'two_thirds_non_target_owners', TRUE, TRUE, '{"actions": {"add": {"threshold": "ceil(2n/3)", "notice_hours": 48}, "depart": {"threshold": "signed_self_request", "notice_hours": 72}, "remove": {"threshold": "ceil(2n/3)", "notice_hours": 72, "root_countersign": true}, "restore": {"threshold": "floor(n/2)+1", "notice_hours": 0, "root_countersign_if_root_suspended": true}, "suspend": {"threshold": "floor(n/2)+1", "notice_hours": 24}, "emergency_suspend": {"review_hours": 72, "review_threshold": "floor(n/2)+1", "initial_threshold": "root_containment_then_owner_review"}}, "non_response": "abstention", "root_is_owner": false, "policy_version": "qualified-majority-v2", "equal_owner_authority": true, "proposal_expiry_hours": 168, "protect_final_active_owner": true}'::jsonb, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', NULL, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', TIMESTAMPTZ '2026-12-16 03:20:27.958903+00');
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261217137400'),
 ('20261217137300'),
 ('20261217137200'),
 ('20261217137100'),
