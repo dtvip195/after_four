@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { CommandIntentRegistry } from "@/features/pos/lib/command-intent"
 import {
-  CommandRetryBlockedError,
   commandOutcomeStore,
 } from "@/features/pos/lib/command-outcome-store"
 import { reconcileCommand } from "@/features/pos/command-reconciliation-api"
@@ -56,7 +55,7 @@ function useCommandIntent() {
     try {
       commandOutcomeStore.assertRetryAllowed(slot, fingerprint, scope.branchId)
     } catch (caught: unknown) {
-      if (caught instanceof CommandRetryBlockedError) setCommandError(caught)
+      setCommandError(caught)
       throw caught
     }
     const run = ++activeRun.current

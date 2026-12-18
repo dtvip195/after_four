@@ -25,12 +25,14 @@ function CommandOutcomeNotice() {
     commandOutcomeStore.snapshot,
     commandOutcomeStore.snapshot,
   )
-  if (outcomes.length === 0) return null
+  const visibleOutcomes = outcomes.filter((outcome) => outcome.acknowledgedAt === null)
+  if (visibleOutcomes.length === 0) return null
 
   return (
     <section className="mb-4 space-y-2" aria-label="Kết quả thao tác đang theo dõi">
-      {outcomes.slice(-5).map((outcome) => {
-        const unresolved = ["pending", "unknown", "reconciling"].includes(outcome.status)
+      {visibleOutcomes.slice(-5).map((outcome) => {
+        const unresolved = ["pending", "unknown", "reconciling"].includes(outcome.status) ||
+          (outcome.status === "reconciled" && outcome.reconciledOutcome === "unknown")
         const Icon = outcome.status === "committed" || outcome.reconciledOutcome === "committed"
           ? CheckCircle2
           : unresolved ? LoaderCircle : AlertTriangle

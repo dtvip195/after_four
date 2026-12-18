@@ -318,6 +318,77 @@ test("a Draft and its deep links recover authoritative detail after reload", asy
     .toHaveAttribute("href", `/pos?order=${draft.orderId}`)
 })
 
+test("server-committed Order and Cash payment recover after lost responses and reload without duplicates", async ({ page }) => {
+  test.setTimeout(180_000)
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  await refreshPosAuthorization(page)
+  await ensureCashSessionOpen(page)
+
+  let reconciliationAvailable = false
+  let submittedCreates = 0
+  let submittedCashConfirmations = 0
+  let committedOrderId: string | null = null
+  let committedOrderNumber: string | null = null
+  let committedPaymentAttemptId: string | null = null
+  await page.route(/\/mobile-command-reconciliations$/, async (route) => {
+    if (reconciliationAvailable) return route.continue()
+    await route.abort("failed")
+  })
+  await page.route(new RegExp(`/api/v1/branches/${fixture.branch_id}/orders$`), async (route) => {
+    if (route.request().method() !== "POST") return route.continue()
+    submittedCreates += 1
+    const accepted = await route.fetch()
+    expect(accepted.status()).toBe(201)
+    const data = readRecord(readRecord(await accepted.json()).data)
+    committedOrderId = readString(data.id)
+    committedOrderNumber = readString(readRecord(data.attributes).order_number)
+    await route.abort("failed")
+  })
+
+  await page.goto("/pos")
+  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toBeVisible()
+  reconciliationAvailable = true
+  await page.getByRole("button", { name: "Đối chiếu lại" }).click()
+  await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toHaveCount(0)
+
+  if (!committedOrderId || !committedOrderNumber) throw new Error("Committed Order evidence was not captured")
+  expect(submittedCreates).toBe(1)
+  expect(await countApiResources(page, `/api/v1/branches/${fixture.branch_id}/orders?page[limit]=50`, committedOrderId))
+    .toBe(1)
+
+  await addItemAndConfirmOrder(page, committedOrderId)
+  await page.route(/\/payment-attempts\/cash-confirmations$/, async (route) => {
+    if (route.request().method() !== "POST") return route.continue()
+    submittedCashConfirmations += 1
+    const accepted = await route.fetch()
+    expect(accepted.status()).toBe(201)
+    const data = readRecord(readRecord(await accepted.json()).data)
+    committedPaymentAttemptId = readString(data.id)
+    await route.abort("failed")
+  })
+  reconciliationAvailable = false
+  await page.getByRole("button", { name: "Xác nhận đủ tiền mặt" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đã thu tiền" }).click()
+  await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toBeVisible()
+  reconciliationAvailable = true
+  await page.getByRole("button", { name: "Đối chiếu lại" }).click()
+  await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toHaveCount(0)
+
+  if (!committedPaymentAttemptId) throw new Error("Committed payment evidence was not captured")
+  expect(submittedCashConfirmations).toBe(1)
+  expect(await countApiResources(
+    page,
+    `/api/v1/branches/${fixture.branch_id}/orders/${committedOrderId}/payment-activity?page[limit]=50`,
+    committedPaymentAttemptId,
+  )).toBe(1)
+})
+
 test("a timeout after Refund acceptance recovers status without duplicating the command", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
@@ -326,14 +397,22 @@ test("a timeout after Refund acceptance recovers status without duplicating the 
   const orderNumber = await createAndConfirmOrder(page)
   await page.getByRole("button", { name: "Xác nhận đủ tiền mặt" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đã thu tiền" }).click()
+  await expect(page.getByText("Thanh toán được xác nhận")).toBeVisible()
   await openOrder(page, orderNumber)
 
+  let reconciliationAvailable = false
   let submittedRefunds = 0
+  let committedRefundId: string | null = null
+  await page.route(/\/mobile-command-reconciliations$/, async (route) => {
+    if (reconciliationAvailable) return route.continue()
+    await route.abort("failed")
+  })
   await page.route(/\/api\/v1\/branches\/[^/]+\/orders\/[^/]+\/refunds$/, async (route) => {
     if (route.request().method() !== "POST") return route.continue()
     submittedRefunds += 1
     const accepted = await route.fetch()
     expect(accepted.status()).toBe(201)
+    committedRefundId = readString(readRecord(readRecord(await accepted.json()).data).id)
     await route.abort("failed")
   })
 
@@ -346,7 +425,28 @@ test("a timeout after Refund acceptance recovers status without duplicating the 
   expect(submittedRefunds).toBe(1)
 
   await page.reload()
+  const refundOutcome = page.getByRole("status").filter({ hasText: "Yêu cầu hoàn tiền" })
+  await expect(refundOutcome.getByRole("button", { name: "Đối chiếu lại" })).toBeVisible()
   await expect(refundCard.getByText("Đã yêu cầu", { exact: true })).toBeVisible()
+  reconciliationAvailable = true
+  await refundOutcome.getByRole("button", { name: "Đối chiếu lại" }).click()
+  await expect(refundOutcome.getByRole("button", { name: "Đối chiếu lại" })).toHaveCount(0)
+  if (!committedRefundId) throw new Error("Committed Refund evidence was not captured")
+  const recovery: unknown = await page.evaluate(async ({ branchId, targetOrderNumber }) => {
+    const ordersResponse = await fetch(`/api/v1/branches/${branchId}/orders?page[limit]=50`)
+    const ordersBody = await ordersResponse.json() as {
+      data?: Array<{ id?: string, attributes?: { order_number?: string } }>
+    }
+    const orderId = ordersBody.data?.find((item) => item.attributes?.order_number === targetOrderNumber)?.id
+    if (!orderId) throw new Error("Order was not found for Refund evidence verification")
+    const response = await fetch(`/api/v1/branches/${branchId}/orders/${orderId}/payment-recovery`)
+    if (!response.ok) throw new Error(`Refund recovery read failed with ${response.status}`)
+    return response.json()
+  }, { branchId: fixture.branch_id, targetOrderNumber: orderNumber })
+  const refunds = readRecord(readRecord(readRecord(recovery).data).attributes).refunds
+  expect(Array.isArray(refunds) ? refunds.filter((value) => (
+    readRecord(value).id === committedRefundId
+  )).length : -1).toBe(1)
   expect(submittedRefunds).toBe(1)
 })
 
@@ -488,11 +588,15 @@ async function createAndConfirmOrder(page: import("@playwright/test").Page) {
   await page.goto("/pos")
   await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
   await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
-  await page.getByLabel("Tìm món").fill("Paginated Product 001")
-  await page.getByRole("button").filter({ hasText: "Paginated Product 001" }).click()
-  await page.getByRole("button", { name: "Xác minh & thêm món" }).click()
   const orderTitle = page.getByText(/^Đơn AF-/)
   await expect(orderTitle).toBeVisible()
+  await page.getByLabel("Tìm món").fill("Paginated Product 001")
+  const product = page.getByRole("button").filter({ hasText: "Paginated Product 001" })
+  await expect(product).toBeEnabled()
+  await product.click()
+  const add = page.getByRole("button", { name: "Xác minh & thêm món" })
+  await expect(add).toBeEnabled()
+  await add.click()
   const orderNumber = (await orderTitle.textContent())?.replace(/^Đơn /, "")
   if (!orderNumber) throw new Error("Order number was not rendered")
   await page.getByRole("button", { name: "Định giá lại" }).click()
@@ -559,12 +663,17 @@ async function switchUser(
 async function createDraftWithItem(page: import("@playwright/test").Page) {
   await page.goto("/pos")
   await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await expect(page.getByText(/^Đơn AF-/)).toBeVisible()
   await page.getByLabel("Tìm món").fill("Paginated Product 001")
-  await page.getByRole("button").filter({ hasText: "Paginated Product 001" }).click()
+  const product = page.getByRole("button").filter({ hasText: "Paginated Product 001" })
+  await expect(product).toBeEnabled()
+  await product.click()
   const responsePromise = page.waitForResponse((response) =>
     response.request().method() === "POST" && /\/orders\/[^/]+\/items$/.test(new URL(response.url()).pathname)
   )
-  await page.getByRole("button", { name: "Xác minh & thêm món" }).click()
+  const add = page.getByRole("button", { name: "Xác minh & thêm món" })
+  await expect(add).toBeEnabled()
+  await add.click()
   const body: unknown = await (await responsePromise).json()
   const data = readRecord(readRecord(body).data)
   const attributes = readRecord(data.attributes)
@@ -573,6 +682,38 @@ async function createDraftWithItem(page: import("@playwright/test").Page) {
   const version = data.version
   if (typeof version !== "number" || !Number.isInteger(version)) throw new Error("Expected an integer order version")
   return { orderId: readString(data.id), itemId: readString(readRecord(items[0]).id), version }
+}
+
+async function addItemAndConfirmOrder(
+  page: import("@playwright/test").Page,
+  orderId: string,
+) {
+  await page.goto(`/pos?order=${orderId}`)
+  await expect(page.getByText(/^Đơn AF-/)).toBeVisible()
+  await page.getByLabel("Tìm món").fill("Paginated Product 001")
+  const product = page.getByRole("button").filter({ hasText: "Paginated Product 001" })
+  await expect(product).toBeEnabled()
+  await product.click()
+  const add = page.getByRole("button", { name: "Xác minh & thêm món" })
+  await expect(add).toBeEnabled()
+  await add.click()
+  await page.getByRole("button", { name: "Định giá lại" }).click()
+  await page.getByRole("button", { name: "Xác nhận đơn" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đơn" }).click()
+  await expect(page.getByRole("button", { name: "Xác nhận đủ tiền mặt" })).toBeVisible()
+}
+
+async function countApiResources(
+  page: import("@playwright/test").Page,
+  path: string,
+  resourceId: string,
+) {
+  return page.evaluate(async ({ requestPath, targetId }) => {
+    const response = await fetch(requestPath)
+    if (!response.ok) throw new Error(`Evidence read failed with ${response.status}`)
+    const body = await response.json() as { data?: Array<{ id?: string }> }
+    return body.data?.filter((item) => item.id === targetId).length ?? -1
+  }, { requestPath: path, targetId: resourceId })
 }
 
 function readOrderTotal(value: unknown) {

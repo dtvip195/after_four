@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test"
 
 import { CommandIntentRegistry } from "../../src/features/pos/lib/command-intent"
 import {
+  CommandOutcomeStorageError,
   CommandOutcomeStore,
   CommandRetryBlockedError,
 } from "../../src/features/pos/lib/command-outcome-store"
@@ -71,6 +72,90 @@ test("retains committed and unknown command evidence independently of the select
   store.reconciling("web-command-00000002")
   store.reconciled("web-command-00000002", "failed", null)
   expect(() => store.assertRetryAllowed("refund", "refund-1", "branch-2")).not.toThrow()
+})
+
+test("restores unresolved command evidence after a reload and preserves its idempotency key", () => {
+  const storage = new MemoryStorage()
+  const beforeReload = new CommandOutcomeStore(storage)
+  beforeReload.pending({
+    idempotencyKey: "web-command-00000003",
+    slot: "create",
+    fingerprint: "branch-1:takeaway:",
+    branchId: "branch-1",
+    branchName: "Chi nhánh Một",
+    commandLabel: "Tạo đơn hàng",
+    resourceReference: "Đơn hàng mới",
+    reconciliation: { operation: "orders.create", target: {} },
+  })
+
+  const afterReload = new CommandOutcomeStore(storage)
+  expect(afterReload.snapshot()).toMatchObject([{
+    idempotencyKey: "web-command-00000003",
+    status: "unknown",
+    reconciliation: { operation: "orders.create", target: {} },
+  }])
+  expect(() => afterReload.assertRetryAllowed("create", "changed-intent", "branch-1"))
+    .toThrow(CommandRetryBlockedError)
+
+  afterReload.reconciling("web-command-00000003")
+  afterReload.reconciled("web-command-00000003", "committed", "order-1")
+  const afterSecondReload = new CommandOutcomeStore(storage)
+  expect(afterSecondReload.snapshot()).toMatchObject([{
+    idempotencyKey: "web-command-00000003",
+    status: "reconciled",
+    reconciledOutcome: "committed",
+    resultReference: "order-1",
+  }])
+})
+
+test("allows a new intent after a definitive outcome and acknowledges without deleting history", () => {
+  const storage = new MemoryStorage()
+  const store = new CommandOutcomeStore(storage)
+  store.pending({
+    idempotencyKey: "web-command-00000004",
+    slot: "create",
+    fingerprint: "branch-1:takeaway:",
+    branchId: "branch-1",
+    branchName: "Chi nhánh Một",
+    commandLabel: "Tạo đơn hàng",
+    resourceReference: "Đơn hàng mới",
+  })
+  store.committed("web-command-00000004", "order-1")
+
+  expect(() => store.assertRetryAllowed("create", "branch-1:takeaway:", "branch-1"))
+    .not.toThrow()
+  expect(() => store.assertRetryAllowed("create", "branch-1:dine_in:B12", "branch-1"))
+    .not.toThrow()
+
+  store.acknowledge("web-command-00000004")
+  expect(store.snapshot()).toMatchObject([{
+    idempotencyKey: "web-command-00000004",
+    status: "committed",
+    acknowledgedAt: expect.any(String),
+  }])
+
+  const afterReload = new CommandOutcomeStore(storage)
+  expect(afterReload.snapshot()).toMatchObject([{
+    idempotencyKey: "web-command-00000004",
+    acknowledgedAt: expect.any(String),
+  }])
+})
+
+test("fails closed before a command when durable evidence cannot be written", () => {
+  const storage = new MemoryStorage()
+  storage.failWrites = true
+  const store = new CommandOutcomeStore(storage)
+
+  expect(() => store.pending({
+    idempotencyKey: "web-command-00000005",
+    slot: "cash",
+    fingerprint: "order-1",
+    branchId: "branch-1",
+    branchName: "Chi nhánh Một",
+    commandLabel: "Xác nhận thanh toán tiền mặt",
+    resourceReference: "AF-001",
+  })).toThrow(CommandOutcomeStorageError)
+  expect(store.snapshot()).toEqual([])
 })
 
 test("uses one operation epoch for reload and Branch selection responses", () => {
@@ -241,4 +326,19 @@ function readRecord(value: unknown): Record<string, unknown> {
 
 function money(amount: string) {
   return { amount, currency: "VND" }
+}
+
+class MemoryStorage implements Storage {
+  private values = new Map<string, string>()
+  failWrites = false
+
+  get length() { return this.values.size }
+  clear() { this.values.clear() }
+  getItem(key: string) { return this.values.get(key) ?? null }
+  key(index: number) { return Array.from(this.values.keys())[index] ?? null }
+  removeItem(key: string) { this.values.delete(key) }
+  setItem(key: string, value: string) {
+    if (this.failWrites) throw new Error("storage unavailable")
+    this.values.set(key, value)
+  }
 }
