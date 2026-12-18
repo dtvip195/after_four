@@ -87,11 +87,17 @@ module Preparation
         end
 
         def remaining_count
-          connection.select_value(<<~SQL).to_i
-            SELECT count(*)
-              FROM public.preparation_tickets
-             WHERE order_created_at IS NULL
-          SQL
+          result = nil
+          connection.transaction(requires_new: true) do
+            set_local_timeout("lock_timeout", lock_timeout_ms)
+            set_local_timeout("statement_timeout", statement_timeout_ms)
+            result = connection.select_value(<<~SQL)
+              SELECT count(*)
+                FROM public.preparation_tickets
+               WHERE order_created_at IS NULL
+            SQL
+          end
+          result.to_i
         end
 
         def bounded_integer(value, name, maximum: nil)

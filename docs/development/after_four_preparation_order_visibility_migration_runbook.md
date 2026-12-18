@@ -73,7 +73,7 @@ BATCH_SIZE=500 MAX_BATCHES=20 \
   bin/rails preparation:order_visibility:backfill
 ```
 
-Each committed batch emits JSON containing `processed`, `remaining`, `batches`, and `complete`. The query locks only its bounded candidate set and uses `FOR UPDATE SKIP LOCKED`; a busy row remains null and is retried by a later run. Stopping the process between batches is safe. Re-run the same command until `remaining` is zero. A source mismatch rolls back that batch and requires investigation; do not manufacture or overwrite Order evidence.
+Each committed batch emits JSON containing `processed`, `remaining`, `batches`, and `complete`. The query locks only its bounded candidate set and uses `FOR UPDATE SKIP LOCKED`; a busy row remains null and is retried by a later run. The exact remaining-row count runs in its own read transaction with the same lock and statement timeouts, so a progress scan cannot run without the configured bound. Stopping the process between batches is safe. Re-run the same command until `remaining` is zero. A source mismatch or progress-count timeout preserves already committed batches and requires investigation; do not manufacture or overwrite Order evidence.
 
 Run the exact-evidence verifier:
 
