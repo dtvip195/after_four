@@ -74,10 +74,11 @@ function useOrderMutationQueue(onOrderChange: (order: OrderOperation | null) => 
             reconciliation: options.reconciliation,
           },
         )
-        if (isBranchScopeCurrent(capturedScope) &&
-          (options.orderId === null || currentOrder.current?.id === options.orderId)) {
-          setCurrentOrder(result)
+        if (!isBranchScopeCurrent(capturedScope) ||
+          (options.orderId !== null && currentOrder.current?.id !== options.orderId)) {
+          throw new StaleQueuedOrderMutationError()
         }
+        setCurrentOrder(result)
         return result
       } catch (caught: unknown) {
         if (isConcurrentOrderError(caught) && options.orderId && isBranchScopeCurrent(capturedScope)) {
