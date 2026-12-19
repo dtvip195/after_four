@@ -192,7 +192,7 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   const signInResponse = await ownerSignInResponse
   expect(signInResponse.status(), await signInResponse.text()).toBe(201)
   await expect(page).toHaveURL(/\/owner\/dashboard$/)
-  await expect(page.getByText("Tổng quan chủ sở hữu", { exact: true })).toBeVisible()
+  await expect(page.locator("header").getByText("Nền tảng chủ sở hữu", { exact: true })).toBeVisible()
 
   await page.context().clearCookies({ name: "after_four_platform_root" })
   const ownerRootImpersonationStatus = await page.evaluate(async () => {
@@ -212,11 +212,11 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   })
   expect(ownerRootImpersonationStatus).toBe(401)
 
-  await page.getByRole("link", { name: "Mở trang quản trị" }).click()
+  await page.locator("aside").getByRole("link", { name: "Quản trị thương hiệu" }).click()
   await expect(page).toHaveURL(/\/owner\/administration$/)
 
   await page.getByLabel("Tên chi nhánh").fill("E2E Branch")
-  await page.getByLabel("IANA timezone").fill("Asia/Tokyo")
+  await page.getByLabel("Múi giờ").selectOption("Asia/Tokyo")
   await page.getByRole("button", { name: "Tạo chi nhánh" }).click()
   await expect(page.getByRole("alert").filter({ hasText: messages.branch.success.created })).toBeVisible()
 
@@ -228,7 +228,7 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   await page.getByRole("button", { name: "Tạo tài khoản" }).click()
   await expect(page.getByRole("alert").filter({ hasText: messages.workforce.success.account_created })).toBeVisible()
 
-  await page.getByRole("link", { name: "Cài đặt quyền" }).click()
+  await page.locator("aside").getByRole("link", { name: "Quyền truy cập" }).click()
   await page.getByLabel("Tên hồ sơ").fill("E2E Branch Manager")
   await page.getByLabel("Mô tả").fill("Quyền tiếp nhận quản lý tại chi nhánh được phân công")
   await page.getByLabel(/Xem thực đơn/).check()
@@ -238,7 +238,7 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   await page.getByRole("button", { name: "Xuất bản" }).click()
   await expect(page.getByRole("alert").filter({ hasText: messages.permissions.success.revision_published })).toBeVisible()
 
-  await page.getByLabel("Tài khoản").selectOption({ label: "E2E Manager" })
+  await page.getByLabel("Tài khoản", { exact: true }).selectOption({ label: "E2E Manager" })
   await page.getByLabel("Chi nhánh", { exact: true }).selectOption({ label: "E2E Branch" })
   await page.getByLabel("Hồ sơ đã xuất bản").selectOption({ label: "E2E Branch Manager" })
   await page.getByRole("button", { name: "Phân công tài khoản" }).click()

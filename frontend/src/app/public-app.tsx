@@ -32,6 +32,7 @@ const AvailabilityPage = lazy(() => import("@/features/pos/pages/availability-pa
 const InventoryPage = lazy(() => import("@/features/inventory/pages/inventory-page").then((module) => ({ default: module.InventoryPage })))
 const CustomersPage = lazy(() => import("@/features/customers/pages/customers-page").then((module) => ({ default: module.CustomersPage })))
 const OwnerGrowthPage = lazy(() => import("@/features/owner-admin/pages/owner-growth-page").then((module) => ({ default: module.OwnerGrowthPage })))
+const OwnerNotificationsPage = lazy(() => import("@/features/owner-admin/pages/owner-notifications-page").then((module) => ({ default: module.OwnerNotificationsPage })))
 const CatalogAdminPage = lazy(() => import("@/features/catalog/pages/catalog-admin-page").then((module) => ({ default: module.CatalogAdminPage })))
 
 function suspended(element: React.ReactNode) { return <Suspense fallback={<PageLoading />}>{element}</Suspense> }
@@ -52,6 +53,7 @@ function PublicApp() {
       <Route path="/owner/administration" element={suspended(<OwnerPlatformPage />)} />
       <Route path="/owner/settings/permissions" element={suspended(<PermissionSettingsPage />)} />
       <Route path="/owner/growth" element={suspended(<OwnerGrowthPage />)} />
+      <Route path="/owner/notifications" element={suspended(<OwnerNotificationsPage />)} />
     </Route>
     <Route element={<ProtectedRoute />}>
       <Route path="/design-system" element={suspended(<DesignSystemPage />)} />

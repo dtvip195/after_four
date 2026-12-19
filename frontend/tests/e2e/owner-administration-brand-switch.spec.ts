@@ -14,6 +14,14 @@ test("Owner Platform is bound to the session Brand and exposes no Brand switch",
       } })
       return
     }
+    if (path === "/api/v1/owner/dashboard") {
+      await route.fulfill({ json: { brand: { name: "After four", status: "active" }, branches: { total: 1, active: 1, suspended: 0, closed: 0, items: [] }, workforce: { total: 0, managers: 0, staff: 0, active: 0, inactive: 0 }, permissions: { profiles: 0, published_profiles: 0, assigned_memberships: 0, unassigned_accounts: 0 } } })
+      return
+    }
+    if (path === "/api/v1/owner/session/branches") {
+      await route.fulfill({ json: { data: { type: "owner_branch_context", id: "owner-context", attributes: { selected_branch_id: null, version: 1, role_key: "owner", capability_codes: [], branches: [] } } } })
+      return
+    }
     if (path === "/api/v1/owner/brand/branches") {
       branchReads += 1
       await route.fulfill({ json: { branches: [
@@ -36,7 +44,8 @@ test("Owner Platform is bound to the session Brand and exposes no Brand switch",
   })
 
   await page.goto("/owner/administration")
-  await expect(page.getByText(`Thương hiệu ${brandId}`, { exact: true })).toBeVisible()
+  await expect(page.getByText("After four", { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(brandId, { exact: true })).toHaveCount(0)
   await expect(page.getByText("Hội An", { exact: true })).toBeVisible()
   await expect(page.getByText("Staff One", { exact: true })).toBeVisible()
   await expect(page.getByLabel("Thương hiệu", { exact: true })).toHaveCount(0)
@@ -64,6 +73,14 @@ test("Owner Platform validates Branch and workforce input locally without API tr
       await route.fulfill({ json: {
         session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: null },
       } })
+      return
+    }
+    if (path === "/api/v1/owner/dashboard") {
+      await route.fulfill({ json: { brand: { name: "After four", status: "active" }, branches: { total: 0, active: 0, suspended: 0, closed: 0, items: [] }, workforce: { total: 0, managers: 0, staff: 0, active: 0, inactive: 0 }, permissions: { profiles: 0, published_profiles: 0, assigned_memberships: 0, unassigned_accounts: 0 } } })
+      return
+    }
+    if (path === "/api/v1/owner/session/branches") {
+      await route.fulfill({ json: { data: { type: "owner_branch_context", id: "owner-context", attributes: { selected_branch_id: null, version: 1, role_key: "owner", capability_codes: [], branches: [] } } } })
       return
     }
     if (path === "/api/v1/owner/brand/branches") {
