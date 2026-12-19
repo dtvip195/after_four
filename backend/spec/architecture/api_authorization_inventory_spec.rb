@@ -12,7 +12,6 @@ RSpec.describe "API authorization inventory" do
       controller = route.defaults[:controller].to_s
       next unless controller.start_with?("api/v1/")
       next if controller == "api/v1/platform_root_e2e"
-      next if controller == "api/v1/platform_root_e2e"
 
       [ controller, route.defaults[:action].to_s ]
     end
