@@ -19,7 +19,8 @@ All required final gates below are green. This branch is prepared for review onl
 - Base branch: `development`
 - Merge base: `832710a10442906b0eeda1913969339c4717ec9f`
 - Remediation branch: `fix/qc-blocker-remediation-20261219`
-- Final remediation commit: recorded in the handoff after commit/PR creation
+- Source remediation commit: `789d64d1` (`Remediate end-to-end QC blockers`)
+- Pull request: [#235 — Remediate end-to-end QC blockers](https://github.com/dtvip195/after_four/pull/235)
 - QC date: 2026-12-19 (Asia/Tokyo)
 - Browser: headed Chromium, desktop viewport 1440×900; the suite also exercises phone/tablet responsive cases.
 - UI language: Vietnamese (`vi-VN`)
