@@ -42,6 +42,20 @@ module ApiAuthorizationRouteEvidence
     raise ArgumentError, "duplicate route evidence IDs: #{duplicates.inspect}"
   end
 
+  def validate_route_aliases!(routes)
+    aliases = routes.group_by do |route|
+      controller = route.defaults[:controller].to_s
+      action = route.defaults[:action].to_s
+      "#{controller}##{action}"
+    end.filter_map do |route_key, matching_routes|
+      paths = matching_routes.map { |route| route.path.spec.to_s }.uniq
+      [ route_key, paths ] if paths.length > 1
+    end.to_h
+    return true if aliases.empty?
+
+    raise ArgumentError, "duplicate live route aliases require explicit evidence: #{aliases.inspect}"
+  end
+
   def validate_specific_example!(id:, example:)
     raise ArgumentError, "route evidence #{id} has a blank example" if example.to_s.empty?
     if GENERIC_IDS.any? { |generic| example.include?(generic) }

@@ -11,6 +11,7 @@ require_relative "support/audit_event_cleanup"
 require_relative "support/concurrent_request_test_support"
 require_relative "support/ordering_application_test_support"
 require_relative "support/permission_profile_authority_test_support"
+require_relative "support/api_authorization_query_evidence"
 
 begin
   ActiveRecord::Migration.maintain_test_schema!
@@ -37,6 +38,19 @@ RSpec.configure do |config|
     Api::V1::Auth::SessionsController::SECURITY_RATE_LIMIT_STORE.clear_for_test!
     Api::V1::OwnerAuthenticationController::SECURITY_RATE_LIMIT_STORE.clear_for_test!
     Api::V1::PlatformRootAuthenticationController::SECURITY_RATE_LIMIT_STORE.clear_for_test!
+  end
+  config.around do |example|
+    runtime_scope_keys = []
+    subscriber = ActiveSupport::Notifications.subscribe("after_four.api_authorization.query_scope") do |_name, _started, _finished, _unique_id, payload|
+      runtime_scope_keys << "#{payload.fetch(:controller_path)}##{payload.fetch(:action)}"
+    end
+    example.run
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber) if subscriber
+    ApiAuthorizationQueryEvidence.observe(example, runtime_scope_keys: runtime_scope_keys || [])
+  end
+  config.after(:suite) do
+    ApiAuthorizationQueryEvidence.verify! if ENV["VERIFY_API_AUTHORIZATION_QUERY_EVIDENCE"] == "1"
   end
   config.filter_rails_from_backtrace!
 end

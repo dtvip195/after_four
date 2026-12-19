@@ -12,6 +12,9 @@ RSpec.describe "API authorization route evidence", type: :request do
     platform_root_device_proofs audit_events platform_administration_events
   ].freeze
   ROUTE_EVIDENCE_EXECUTED = Set.new
+  WRONG_CAPABILITY_CONTRACT = YAML.safe_load_file(
+    Rails.root.join("config/api_authorization_route_evidence.yml")
+  ).fetch("route_evidence").fetch("wrong_capability_contract").freeze
 
   around do |example|
     example.run
@@ -224,8 +227,16 @@ RSpec.describe "API authorization route evidence", type: :request do
 
   def assert_wrong_capability_evidence!(policy_boundary_reached:, status:, error_code:)
     expect(policy_boundary_reached).to be(true)
-    expect(status).to be_in([ 403, 404 ])
-    expect(error_code).to be_in(%w[forbidden resource_not_found])
+    expect(status).to be_in(WRONG_CAPABILITY_CONTRACT.fetch("allowed_statuses"))
+    if status == WRONG_CAPABILITY_CONTRACT.fetch("hidden_status")
+      # Collection and object routes intentionally conceal absent resources.
+      # A hidden 404 is accepted only after the real Pundit boundary fired and
+      # only with the canonical resource_not_found contract; it is not accepted
+      # as a substitute for an unauthenticated or unexecuted policy check.
+      expect(error_code).to eq(WRONG_CAPABILITY_CONTRACT.fetch("hidden_error_code"))
+    else
+      expect(error_code).to eq(WRONG_CAPABILITY_CONTRACT.fetch("visible_error_code"))
+    end
   end
 
   it "does not accept evidence that bypasses the Pundit policy boundary" do
@@ -241,6 +252,7 @@ RSpec.describe "API authorization route evidence", type: :request do
   route_evidence_inventory = Rails.application.routes.routes.filter_map do |route|
     controller = route.defaults[:controller].to_s
     next unless controller.start_with?("api/v1/")
+    next if controller == "api/v1/platform_root_e2e"
 
     entry = Api::V1::ApiAuthorizationRegistry.fetch(controller, route.defaults[:action])
     [ route, entry ] if entry.protected?
@@ -269,9 +281,10 @@ RSpec.describe "API authorization route evidence", type: :request do
     ) do
       fixture = real_wrong_capability_fixture(entry)
       policy_boundary_reached = false
-      allow_any_instance_of(entry.policy_class).to receive("#{entry.action}?").and_wrap_original do |original, *args|
-        policy_boundary_reached = true
-        original.call(*args)
+      subscriber = lambda do |name, _started, _finished, _unique_id, payload|
+        policy_boundary_reached = true if name == "after_four.api_authorization.policy" &&
+          payload[:policy_class] == entry.policy_class.name &&
+          payload[:policy_action].to_s == "#{entry.action}?"
       end
 
       method = route.verb.split("|").first.downcase
@@ -293,11 +306,13 @@ RSpec.describe "API authorization route evidence", type: :request do
         headers: request_headers
       }
       request_options[:as] = :json unless method == "get"
-      perform_without_domain_mutation(
-        method,
-        concrete_path(route, **fixture.slice(:brand_id, :branch_id)),
-        **request_options
-      )
+      ActiveSupport::Notifications.subscribed(subscriber, "after_four.api_authorization.policy") do
+        perform_without_domain_mutation(
+          method,
+          concrete_path(route, **fixture.slice(:brand_id, :branch_id)),
+          **request_options
+        )
+      end
 
       assert_wrong_capability_evidence!(
         policy_boundary_reached:,

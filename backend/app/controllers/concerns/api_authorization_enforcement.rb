@@ -42,9 +42,20 @@ module ApiAuthorizationEnforcement
       branch_id: request.path_parameters[:branch_id]
     )
     @current_api_authorization_request = request_record
-    authorize request_record, request_record.policy_action, policy_class: entry.policy_class
+    ActiveSupport::Notifications.instrument(
+      "after_four.api_authorization.policy",
+      controller_path:, action: action_name, policy_class: entry.policy_class.name,
+      policy_action: request_record.policy_action
+    ) do
+      authorize request_record, request_record.policy_action, policy_class: entry.policy_class
+    end
     @current_api_authorization_scope = if entry.scope_required
-      policy_scope(request_record, policy_scope_class: entry.policy_class.const_get(:Scope))
+      scope = policy_scope(request_record, policy_scope_class: entry.policy_class.const_get(:Scope))
+      ActiveSupport::Notifications.instrument(
+        "after_four.api_authorization.query_scope",
+        controller_path:, action: action_name, policy_class: entry.policy_class.name
+      )
+      scope
     else
       request_record
     end

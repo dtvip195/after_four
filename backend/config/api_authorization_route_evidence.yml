@@ -3,6 +3,11 @@ version: 1
 route_evidence:
   spec: spec/requests/api_authorization_route_evidence_spec.rb
   execution: request
+  wrong_capability_contract:
+    allowed_statuses: [403, 404]
+    hidden_status: 404
+    hidden_error_code: resource_not_found
+    visible_error_code: forbidden
   routes:
     api/v1/auth/sessions#show:
       unauthenticated:
@@ -132,7 +137,7 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/owner_brand_management_and_permissions_spec.rb
-        example: lists and selects only active Branches in the authenticated Owner's Brand [api/v1/owner_brand_management#list_branches]
+        example: lists only active Branches through the canonical Owner Brand collection endpoint [api/v1/owner_brand_management#list_branches]
         execution: query
         assertions:
         - successful_response
@@ -774,6 +779,21 @@ route_evidence:
         id: m1.api.v1.platform_administration.revoke_support_access.unauthenticated
         example: M1 evidence m1.api.v1.platform_administration.revoke_support_access.unauthenticated
           [api/v1/platform_administration#revoke_support_access]
+    api/v1/platform_administration#create_managed_device:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.create_managed_device.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.create_managed_device.unauthenticated
+          [api/v1/platform_administration#create_managed_device]
+    api/v1/platform_administration#approve_managed_device:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.approve_managed_device.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.approve_managed_device.unauthenticated
+          [api/v1/platform_administration#approve_managed_device]
+    api/v1/platform_administration#revoke_managed_device:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.revoke_managed_device.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.revoke_managed_device.unauthenticated
+          [api/v1/platform_administration#revoke_managed_device]
     api/v1/manager_workforce_invitations#create:
       unauthenticated:
         id: m1.api.v1.manager_workforce_invitations.create.unauthenticated
@@ -2198,7 +2218,7 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/preparation_ticket_reads_spec.rb
-        example: lists only Branch Tickets oldest-first with stable encrypted keyset pagination [api/v1/print_jobs#index]
+        example: hides previous-day Print Jobs and rejects known previous-day source IDs without history authority [api/v1/print_jobs#index]
         execution: query
         assertions:
         - successful_response

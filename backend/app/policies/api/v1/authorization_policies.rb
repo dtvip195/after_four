@@ -213,7 +213,8 @@ module Api
           :update_owner_identity, :list_accounts, :security_center,
           :revoke_root_session, :list_audit_events, :list_support_grants,
           :request_support_access, :activate_support_access,
-          :revoke_support_access, :settings, :operations
+          :revoke_support_access, :create_managed_device, :approve_managed_device,
+          :revoke_managed_device, :settings, :operations
       end
 
       class WorkforceAdministrationPolicy < SealedApplicationAuthorizationPolicy

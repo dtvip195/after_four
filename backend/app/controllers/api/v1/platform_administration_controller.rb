@@ -9,6 +9,7 @@ module Api
         emergency_suspend_owner decide_owner_governance
         update_owner_identity revoke_root_session
         request_support_access activate_support_access revoke_support_access
+        create_managed_device approve_managed_device revoke_managed_device
       ].freeze
 
       before_action :prevent_privileged_response_caching
@@ -140,6 +141,22 @@ module Api
 
       def revoke_support_access
         render_console(:revoke_support_access, id: params[:id], reason: params[:reason])
+      end
+
+      def create_managed_device
+        render_console(
+          :create_managed_device,
+          { identity: params[:identity], label: params[:label], platform: params[:platform] },
+          success_status: :created
+        )
+      end
+
+      def approve_managed_device
+        render_console(:approve_managed_device, id: params[:id], reason: params[:reason])
+      end
+
+      def revoke_managed_device
+        render_console(:revoke_managed_device, id: params[:id], reason: params[:reason])
       end
 
       def settings = render_console(:settings)

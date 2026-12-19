@@ -105,6 +105,22 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
       .to have_attributes(selected_branch_id: active_branch.id)
   end
 
+  it "lists only active Branches through the canonical Owner Brand collection endpoint" do
+    own_active = BrandManagement::Infrastructure::Persistence::BranchRecord.create!(
+      brand:, name: "Owner scoped branch", timezone_name: "UTC", platform_status: "active"
+    )
+    foreign_brand = create(:brand_record)
+    foreign_branch = create(:branch_record, brand: foreign_brand, platform_status: "active")
+
+    get "/api/v1/owner/brand/branches", as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    branches = response.parsed_body.fetch("branches")
+    expect(branches.map { |item| item.fetch("id") }).to include(own_active.id)
+    expect(branches.map { |item| item.fetch("id") }).not_to include(foreign_branch.id)
+    expect(response.body).not_to include(foreign_brand.id)
+  end
+
   it "creates Branches and Manager/Staff accounts directly under the Brand" do
     post "/api/v1/owner/brand/branches",
       params: { name: "Hội An", timezone_name: "Asia/Ho_Chi_Minh" },

@@ -809,9 +809,6 @@ module Platform
           if migration_applied?(Provisioner::BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
             tables.concat(Provisioner::BRAND_ROOTED_ARCHITECTURE_RUNTIME_READ_ONLY_TABLES)
           end
-          if migration_applied?(Provisioner::PLATFORM_ROOT_MANAGED_DEVICE_MIGRATION_VERSION)
-            tables.concat(Provisioner::PLATFORM_ROOT_MANAGED_DEVICE_RUNTIME_READ_ONLY_TABLES)
-          end
           tables
         end
 

@@ -16,6 +16,11 @@ module PlatformAdministrationComposition
         runtime_configuration: PlatformAdministrationRuntimeConfiguration.new,
         brand_role_provisioner: BrandRoleProvisioningAdapter.new
       ),
+      managed_device_governance: Platform::Administration::Application::Workflows::ManagedDeviceGovernance.new(
+        store: PlatformAdministrationPersistenceComposition.managed_device_governance_store,
+        audit_trail: PlatformAdministrationPersistenceComposition.audit_trail,
+        transaction_boundary: PlatformAdministrationPersistenceComposition.transaction_boundary
+      ),
       root_authorization: PlatformRootAuthorization.new
     )
   end

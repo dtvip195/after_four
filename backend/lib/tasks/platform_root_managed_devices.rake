@@ -1,58 +1,48 @@
-require "digest"
-
 namespace :platform_root do
   namespace :devices do
-    desc "Register a pending Platform Root managed-device identity from the private edge"
+    desc "Register a pending Platform Root managed-device identity through the application governance workflow"
     task register: :environment do
-      identity = ENV.fetch("PLATFORM_ROOT_DEVICE_IDENTITY")
-      label = ENV.fetch("PLATFORM_ROOT_DEVICE_LABEL").strip
-      platform = ENV.fetch("PLATFORM_ROOT_DEVICE_PLATFORM")
-      abort "Device label is required" if label.empty?
-      unless %w[windows_server macos other_managed].include?(platform)
-        abort "Device platform must be windows_server, macos, or other_managed"
-      end
-      digest = Digest::SHA256.hexdigest(identity)
-      now = Time.current
-      record = Identity::Infrastructure::Persistence::PlatformRootManagedDeviceRecord.create!(
-        identity_digest: digest,
-        label: label.first(120),
-        platform:,
-        status: "pending",
-        registered_at: now,
-        created_at: now,
-        updated_at: now
+      result = platform_root_device_governance.register(
+        context: platform_root_device_context,
+        identity: ENV.fetch("PLATFORM_ROOT_DEVICE_IDENTITY"),
+        label: ENV.fetch("PLATFORM_ROOT_DEVICE_LABEL"),
+        platform: ENV.fetch("PLATFORM_ROOT_DEVICE_PLATFORM")
       )
-      puts "Pending managed device registered: #{record.id}"
-    ensure
-      identity = nil
+      puts "Pending managed device registered: #{result.fetch(:id)}"
     end
 
-    desc "Approve a previously registered Platform Root managed device"
+    desc "Approve a pending Platform Root managed device with a distinct active Root approver"
     task approve: :environment do
-      id = ENV.fetch("PLATFORM_ROOT_MANAGED_DEVICE_ID")
-      record = Identity::Infrastructure::Persistence::PlatformRootManagedDeviceRecord.lock.find(id)
-      abort "Only a pending managed device can be approved" unless record.status == "pending"
-      record.update!(status: "active", approved_at: Time.current)
-      puts "Managed device approved: #{record.id}"
+      result = platform_root_device_governance.approve(
+        context: platform_root_device_context(approver: true),
+        id: ENV.fetch("PLATFORM_ROOT_MANAGED_DEVICE_ID"),
+        reason: ENV.fetch("PLATFORM_ROOT_DEVICE_APPROVAL_REASON")
+      )
+      puts "Managed device approved: #{result.fetch(:id)}"
     end
 
-    desc "Revoke a Platform Root managed device and every session bound to it"
+    desc "Revoke a Platform Root managed device and its active sessions atomically"
     task revoke: :environment do
-      id = ENV.fetch("PLATFORM_ROOT_MANAGED_DEVICE_ID")
-      reason = ENV.fetch("PLATFORM_ROOT_DEVICE_REVOCATION_REASON").strip.first(500)
-      abort "Revocation reason is required" if reason.empty?
-      now = Time.current
-      ApplicationRecord.transaction do
-        record = Identity::Infrastructure::Persistence::PlatformRootManagedDeviceRecord.lock.find(id)
-        abort "Managed device is already revoked" if record.status == "revoked"
-        record.update!(status: "revoked", revoked_at: now, revocation_reason: reason)
-        record.authentication_sessions.where(revoked_at: nil).update_all(
-          revoked_at: now,
-          revocation_reason: "managed_device_revoked",
-          updated_at: now
-        )
-      end
-      puts "Managed device and its active Root sessions revoked: #{id}"
+      result = platform_root_device_governance.revoke(
+        context: platform_root_device_context,
+        id: ENV.fetch("PLATFORM_ROOT_MANAGED_DEVICE_ID"),
+        reason: ENV.fetch("PLATFORM_ROOT_DEVICE_REVOCATION_REASON")
+      )
+      puts "Managed device and its active Root sessions revoked: #{result.fetch(:id)}"
     end
   end
+end
+
+def platform_root_device_governance
+  Platform::Administration::Application::Workflows::ManagedDeviceGovernance.new(
+    store: PlatformAdministrationPersistenceComposition.managed_device_governance_store,
+    audit_trail: PlatformAdministrationPersistenceComposition.audit_trail,
+    transaction_boundary: PlatformAdministrationPersistenceComposition.transaction_boundary
+  )
+end
+
+def platform_root_device_context(approver: false)
+  key = approver ? "PLATFORM_ROOT_APPROVER_ID" : "PLATFORM_ROOT_ACTOR_ID"
+  session_key = approver ? "PLATFORM_ROOT_APPROVAL_SESSION_ID" : "PLATFORM_ROOT_REGISTRATION_SESSION_ID"
+  Struct.new(:root_identity_id, :session_id).new(ENV.fetch(key), ENV.fetch(session_key))
 end

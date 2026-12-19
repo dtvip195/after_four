@@ -13533,8 +13533,16 @@ CREATE TABLE public.platform_root_managed_devices (
     revocation_reason character varying(500),
     created_at timestamp(6) with time zone NOT NULL,
     updated_at timestamp(6) with time zone NOT NULL,
+    registered_by_platform_root_identity_id uuid,
+    approved_by_platform_root_identity_id uuid,
+    revoked_by_platform_root_identity_id uuid,
+    registered_by_platform_root_session_id uuid,
+    approved_by_platform_root_session_id uuid,
+    approval_reason character varying(500),
     CONSTRAINT platform_root_managed_devices_identity_digest CHECK (((identity_digest)::text ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT platform_root_managed_devices_lifecycle CHECK (((((status)::text = 'pending'::text) AND (approved_at IS NULL) AND (revoked_at IS NULL)) OR (((status)::text = 'active'::text) AND (approved_at IS NOT NULL) AND (revoked_at IS NULL)) OR (((status)::text = 'revoked'::text) AND (revoked_at IS NOT NULL)))),
+    CONSTRAINT platform_root_managed_devices_active_governance CHECK (((status)::text <> 'active'::text OR ((registered_by_platform_root_identity_id IS NOT NULL) AND (approved_by_platform_root_identity_id IS NOT NULL) AND (NULLIF(btrim((approval_reason)::text), ''::text) IS NOT NULL)))),
+    CONSTRAINT platform_root_managed_devices_approval_separation CHECK (((approved_by_platform_root_identity_id IS NULL) OR (registered_by_platform_root_identity_id IS NULL) OR (approved_by_platform_root_identity_id <> registered_by_platform_root_identity_id) OR ((registered_by_platform_root_session_id IS NOT NULL) AND (approved_by_platform_root_session_id IS NOT NULL) AND (approved_by_platform_root_session_id <> registered_by_platform_root_session_id)))),
     CONSTRAINT platform_root_managed_devices_platform CHECK (((platform)::text = ANY ((ARRAY['windows_server'::character varying, 'macos'::character varying, 'other_managed'::character varying])::text[]))),
     CONSTRAINT platform_root_managed_devices_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying, 'revoked'::character varying])::text[])))
 );
@@ -19195,6 +19203,26 @@ CREATE UNIQUE INDEX uq_platform_root_device_proof_nonce ON public.platform_root_
 
 CREATE UNIQUE INDEX uq_platform_root_managed_device_identity ON public.platform_root_managed_devices USING btree (identity_digest);
 
+--
+-- Name: ix_platform_root_devices_registered_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_root_devices_registered_by ON public.platform_root_managed_devices USING btree (registered_by_platform_root_identity_id);
+
+
+--
+-- Name: ix_platform_root_devices_approved_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_root_devices_approved_by ON public.platform_root_managed_devices USING btree (approved_by_platform_root_identity_id);
+
+
+--
+-- Name: ix_platform_root_devices_revoked_by; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_platform_root_devices_revoked_by ON public.platform_root_managed_devices USING btree (revoked_by_platform_root_identity_id);
+
 
 --
 -- Name: uq_platform_root_pending_recovery_ceremony; Type: INDEX; Schema: public; Owner: -
@@ -23510,6 +23538,8 @@ ALTER TABLE ONLY public.platform_root_device_proofs
     ADD CONSTRAINT fk_rails_83c13b2b9a FOREIGN KEY (platform_root_managed_device_id) REFERENCES public.platform_root_managed_devices(id) ON DELETE RESTRICT;
 
 
+
+
 --
 -- Name: report_permission_grants fk_rails_83ed2444cc; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
@@ -25687,6 +25717,7 @@ INSERT INTO public.owner_governance_policies (
   (gen_random_uuid(), 'qualified-majority-v2', 'approved', 'two_thirds_active_owners', 'two_thirds_non_target_owners', TRUE, TRUE, '{"actions": {"add": {"threshold": "ceil(2n/3)", "notice_hours": 48}, "depart": {"threshold": "signed_self_request", "notice_hours": 72}, "remove": {"threshold": "ceil(2n/3)", "notice_hours": 72, "root_countersign": true}, "restore": {"threshold": "floor(n/2)+1", "notice_hours": 0, "root_countersign_if_root_suspended": true}, "suspend": {"threshold": "floor(n/2)+1", "notice_hours": 24}, "emergency_suspend": {"review_hours": 72, "review_threshold": "floor(n/2)+1", "initial_threshold": "root_containment_then_owner_review"}}, "non_response": "abstention", "root_is_owner": false, "policy_version": "qualified-majority-v2", "equal_owner_authority": true, "proposal_expiry_hours": 168, "protect_final_active_owner": true}'::jsonb, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', NULL, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', TIMESTAMPTZ '2026-12-16 03:20:27.958903+00');
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261219120000'),
 ('20261218110100'),
 ('20261218110000'),
 ('20261218100000'),

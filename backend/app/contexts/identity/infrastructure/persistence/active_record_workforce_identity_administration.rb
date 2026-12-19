@@ -125,6 +125,7 @@ module Identity
           user = UserRecord.create!(
             brand_id:,
             username:,
+            account_name: username,
             email:,
             classification:,
             status: "active",

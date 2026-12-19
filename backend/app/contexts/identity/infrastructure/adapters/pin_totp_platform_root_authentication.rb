@@ -419,7 +419,11 @@ module Identity
         def active_managed_device?(managed_device_id)
           Persistence::PlatformRootManagedDeviceRecord.where(
             id: managed_device_id, status: "active"
-          ).where.not(approved_at: nil).where(revoked_at: nil).exists?
+          ).where.not(approved_at: nil, registered_by_platform_root_identity_id: nil,
+            approved_by_platform_root_identity_id: nil, approval_reason: nil)
+            .where(revoked_at: nil)
+            .where("NULLIF(BTRIM(approval_reason), '') IS NOT NULL")
+            .exists?
         end
 
         def verify_csrf(context:, cookie_value:, token:)

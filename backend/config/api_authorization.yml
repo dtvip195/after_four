@@ -261,6 +261,9 @@ controllers:
       request_support_access: { authentication: platform_root_session, scope: false }
       activate_support_access: { authentication: platform_root_session, scope: false }
       revoke_support_access: { authentication: platform_root_session, scope: false }
+      create_managed_device: { authentication: platform_root_session, scope: false }
+      approve_managed_device: { authentication: platform_root_session, scope: false }
+      revoke_managed_device: { authentication: platform_root_session, scope: false }
       settings: { authentication: platform_root_session, scope: true }
       operations: { authentication: platform_root_session, scope: true }
 

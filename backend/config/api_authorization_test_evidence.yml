@@ -27,11 +27,11 @@ evidence:
     spec: spec/requests/platform_root_managed_device_policy_spec.rb
     identifier: rejects every Root ceremony and session action before dispatch when device proof is missing
   resend_current_and_tamper:
-    spec: spec/domains/platform/notifications/resend_webhook_verifier_spec.rb
-    identifier: accepts a current signed event and rejects tampering
+    spec: spec/requests/resend_webhook_ingress_spec.rb
+    identifier: accepts a current signed event, records it once, and rejects tampering
   resend_stale_timestamp:
-    spec: spec/domains/platform/notifications/resend_webhook_verifier_spec.rb
-    identifier: rejects a correctly signed event whose SDK timestamp tolerance has expired
+    spec: spec/requests/resend_webhook_ingress_spec.rb
+    identifier: rejects a correctly signed webhook whose timestamp tolerance has expired
   password_authentication:
     spec: spec/requests/identity_sessions_spec.rb
     identifier: logs in with a generic safe response and an opaque protected cookie
@@ -100,10 +100,10 @@ public_security_models:
     controls: private proxy plane, approved managed-device proof, one-time nonce, ceremony credential, throttling
     evidence: [root_device_and_session]
   invitation_token:
-    controls: same-origin request, generic failure response, no-store response, credential non-disclosure
+    controls: same-origin request, generic failure response, no-store response, credential non-disclosure, expiry, single-use consumption and replay rejection
     evidence: [invitation_ingress]
   recovery_token:
-    controls: same-origin request, generic failure response, no-store response, credential non-disclosure
+    controls: same-origin request, generic failure response, no-store response, credential non-disclosure, expiry, single-use consumption and replay rejection
     evidence: [recovery_ingress]
   signed_webhook:
     controls: pinned Resend SDK signature and timestamp verification, provider event replay key, request throttling

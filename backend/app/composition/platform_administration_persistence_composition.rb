@@ -16,4 +16,8 @@ module PlatformAdministrationPersistenceComposition
   def target_directory
     PlatformTargetAdministrationDirectory.new
   end
+
+  def managed_device_governance_store
+    Identity::Infrastructure::Adapters::ActiveRecordManagedDeviceGovernanceStore.new
+  end
 end
