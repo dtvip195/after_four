@@ -12,7 +12,10 @@ RSpec.describe Identity::Infrastructure::Security::PlatformRootManagedDeviceIngr
       platform: "macos",
       status: "active",
       registered_at: now - 1.hour,
-      approved_at: now - 30.minutes
+      approved_at: now - 30.minutes,
+      registered_by_platform_root_identity_id: SecureRandom.uuid,
+      approved_by_platform_root_identity_id: SecureRandom.uuid,
+      approval_reason: "Disposable test enrollment"
     )
   end
   let(:verifier) do

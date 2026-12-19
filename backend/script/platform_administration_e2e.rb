@@ -1,6 +1,7 @@
 require "json"
 require "digest"
 require "rotp"
+require "securerandom"
 
 abort "Platform Administration E2E support requires the test environment" unless Rails.env.test?
 
@@ -29,6 +30,9 @@ when "seed"
       status: "active",
       registered_at: now,
       approved_at: now,
+      registered_by_platform_root_identity_id: result.payload.fetch(:root_identity_id),
+      approved_by_platform_root_identity_id: SecureRandom.uuid,
+      approval_reason: "Disposable E2E fixture",
       revoked_at: nil,
       revocation_reason: nil
     )
@@ -63,6 +67,23 @@ when "fresh-root-totp"
     interval: 30
   ).now
   puts "E2E_TOTP=#{JSON.generate({ code: })}"
+when "device-proof"
+  input = JSON.parse($stdin.read)
+  signing_key = ENV.fetch("PLATFORM_ROOT_INGRESS_SIGNING_KEY")
+  method = input.fetch("method").to_s.upcase
+  path = input.fetch("path").to_s
+  device_identity = input.fetch("device_identity").to_s
+  timestamp = Time.now.to_i
+  nonce = SecureRandom.urlsafe_base64(18)
+  proof = Identity::Infrastructure::Security::PlatformRootManagedDeviceIngress.proof(
+    signing_key:, method:, path:, device_identity:, timestamp:, nonce:
+  )
+  puts "E2E_DEVICE_PROOF=#{JSON.generate({
+    timestamp: timestamp.to_s,
+    nonce:,
+    proof:,
+    plane: "private-root"
+  })}"
 when "seed-branch-readiness"
   input = JSON.parse($stdin.read)
   brand = BrandManagement::Infrastructure::Persistence::BrandRecord.find_by!(

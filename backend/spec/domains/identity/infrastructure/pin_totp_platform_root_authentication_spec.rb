@@ -15,7 +15,10 @@ RSpec.describe Identity::Infrastructure::Adapters::PinTotpPlatformRootAuthentica
       platform: "macos",
       status: "active",
       registered_at: @now - 1.hour,
-      approved_at: @now - 30.minutes
+      approved_at: @now - 30.minutes,
+      registered_by_platform_root_identity_id: SecureRandom.uuid,
+      approved_by_platform_root_identity_id: SecureRandom.uuid,
+      approval_reason: "Disposable test enrollment"
     )
     @adapter = described_class.new(
       audit_log: PlatformAdministrationAuditLog.new,

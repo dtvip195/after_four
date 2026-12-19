@@ -59,7 +59,10 @@ module Identity
           device = @device_record.find_by(
             identity_digest: Digest::SHA256.hexdigest(device_identity), status: "active"
           )
-          return unless device && device.approved_at && device.revoked_at.nil?
+          return unless device && device.approved_at && device.revoked_at.nil? &&
+            device.registered_by_platform_root_identity_id.present? &&
+            device.approved_by_platform_root_identity_id.present? &&
+            device.approval_reason.to_s.strip.present?
 
           fingerprint = Digest::SHA256.hexdigest(
             [ request.request_method.upcase, request.path, device.id, timestamp_text, nonce ].join("\n")

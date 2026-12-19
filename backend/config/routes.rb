@@ -22,6 +22,10 @@ Rails.application.routes.draw do
         end
       end
 
+      if Rails.env.test?
+        post "__test__/platform-root/device-proof", to: "platform_root_e2e#device_proof"
+      end
+
       if %w[runtime combined].include?(process_role)
         namespace :auth do
           resource :session, only: %i[show destroy]
@@ -185,6 +189,12 @@ Rails.application.routes.draw do
           to: "platform_administration#activate_support_access"
         delete "platform/administration/support-access/:id",
           to: "platform_administration#revoke_support_access"
+        post "platform/administration/managed-devices",
+          to: "platform_administration#create_managed_device"
+        post "platform/administration/managed-devices/:id/approval",
+          to: "platform_administration#approve_managed_device"
+        delete "platform/administration/managed-devices/:id",
+          to: "platform_administration#revoke_managed_device"
         post "manager/workforce-invitations", to: "manager_workforce_invitations#create"
         get "platform/administration/settings", to: "platform_administration#settings"
         get "platform/administration/operations", to: "platform_administration#operations"

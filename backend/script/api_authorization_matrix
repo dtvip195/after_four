@@ -52,6 +52,16 @@ raise KeyError, "route evidence version is unsupported" unless route_evidence_do
 route_evidence = route_evidence_document.fetch("route_evidence")
 route_evidence_spec = route_evidence.fetch("spec")
 route_evidence_routes = route_evidence.fetch("routes")
+wrong_capability_contract = route_evidence.fetch("wrong_capability_contract")
+unless wrong_capability_contract.fetch("allowed_statuses").map(&:to_i).sort == [ 403, 404 ] &&
+    wrong_capability_contract.fetch("hidden_status").to_i == 404 &&
+    wrong_capability_contract.fetch("hidden_error_code") == "resource_not_found" &&
+    wrong_capability_contract.fetch("visible_error_code") == "forbidden"
+  raise KeyError, "wrong-capability denial contract must explicitly bind 403/404 Pundit outcomes"
+end
+unless Rails.root.join(route_evidence_spec).read.include?("WRONG_CAPABILITY_CONTRACT")
+  raise KeyError, "wrong-capability request evidence does not consume the canonical denial contract"
+end
 required_categories = route_evidence_document.fetch("required_categories")
 
 evidence.each do |id, definition|
@@ -83,12 +93,18 @@ end
 routes = Rails.application.routes.routes.filter_map do |route|
   controller = route.defaults[:controller].to_s
   next unless controller.start_with?("api/v1/")
+  next if controller == "api/v1/platform_root_e2e"
 
   entry = Api::V1::ApiAuthorizationRegistry.fetch(controller, route.defaults[:action])
   [ route, entry ]
 end
 
 protected_routes = routes.select { |_, entry| entry.protected? }
+begin
+  ApiAuthorizationRouteEvidence.validate_route_aliases!(protected_routes.map(&:first))
+rescue ArgumentError => error
+  raise KeyError, error.message
+end
 protected_route_keys = protected_routes.map do |route, entry|
   [ "#{entry.controller_path}##{entry.action}", route ]
 end

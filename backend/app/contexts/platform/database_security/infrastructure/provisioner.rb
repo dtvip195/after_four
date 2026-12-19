@@ -398,7 +398,7 @@ module Platform
           platform_support_access_grants platform_notifications
           platform_notification_delivery_attempts platform_notification_email_deliveries
           platform_notification_provider_events platform_notification_suppressions
-          workforce_access_invitations
+          workforce_access_invitations platform_root_managed_devices
         ].freeze
         PLATFORM_ROOT_PIN_TOTP_RUNTIME_MUTABLE_TABLES = %w[
           platform_root_recovery_ceremonies platform_root_recovery_credentials
@@ -415,9 +415,6 @@ module Platform
         ].freeze
         PLATFORM_ADMINISTRATION_RUNTIME_APPEND_ONLY_TABLES = %w[
           platform_administration_events
-        ].freeze
-        PLATFORM_ROOT_MANAGED_DEVICE_RUNTIME_READ_ONLY_TABLES = %w[
-          platform_root_managed_devices
         ].freeze
         PLATFORM_ROOT_MANAGED_DEVICE_RUNTIME_APPEND_ONLY_TABLES = %w[
           platform_root_device_proofs
@@ -1487,9 +1484,6 @@ module Platform
           end
           if migration_applied?(BRAND_ROOTED_ARCHITECTURE_MIGRATION_VERSION)
             tables.concat(BRAND_ROOTED_ARCHITECTURE_RUNTIME_READ_ONLY_TABLES)
-          end
-          if migration_applied?(PLATFORM_ROOT_MANAGED_DEVICE_MIGRATION_VERSION)
-            tables.concat(PLATFORM_ROOT_MANAGED_DEVICE_RUNTIME_READ_ONLY_TABLES)
           end
           tables
         end

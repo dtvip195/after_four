@@ -2,6 +2,7 @@
 # frozen_string_literal: true
 
 require "net/http"
+require "securerandom"
 require "socket"
 require "timeout"
 require_relative "../lib/after_four/test_database_safety"
@@ -50,6 +51,7 @@ frontend_root = File.expand_path("../../frontend", __dir__)
 test_beneficiary_key = "YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI="
 platform_root_device_identity = "after-four-platform-e2e-device"
 platform_root_device_signing_key = "after-four-platform-e2e-device-signing-key-20261218"
+platform_root_e2e_proof_token = SecureRandom.hex(32)
 
 backend_port = configured_loopback_port("PLAYWRIGHT_BACKEND_PORT")
 frontend_port = configured_loopback_port("PLAYWRIGHT_FRONTEND_PORT")
@@ -60,10 +62,10 @@ backend_environment = ENV.to_h.merge(
   "BROWSER_ORIGIN" => frontend_origin,
   "AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY" => test_beneficiary_key,
   "AFTER_FOUR_E2E_DEVICE_IDENTITY" => platform_root_device_identity,
-  "AFTER_FOUR_E2E_DEVICE_SIGNING_KEY" => platform_root_device_signing_key,
   "PLATFORM_ROOT_INGRESS_SIGNING_KEY" => platform_root_device_signing_key,
   "PLATFORM_ROOT_MANAGED_DEVICE_ENFORCED" => "true",
-  "PRIVATE_ROOT_PROXY_CIDRS" => "127.0.0.1/32"
+  "PRIVATE_ROOT_PROXY_CIDRS" => "127.0.0.1/32",
+  "AFTER_FOUR_E2E_PROOF_TOKEN" => platform_root_e2e_proof_token
 )
 backend_pid = Process.spawn(
   backend_environment,
@@ -78,7 +80,7 @@ begin
     "CI" => "true",
     "AFTER_FOUR_BANK_BENEFICIARY_ENCRYPTION_KEY" => test_beneficiary_key,
     "AFTER_FOUR_E2E_DEVICE_IDENTITY" => platform_root_device_identity,
-    "AFTER_FOUR_E2E_DEVICE_SIGNING_KEY" => platform_root_device_signing_key,
+    "AFTER_FOUR_E2E_PROOF_TOKEN" => platform_root_e2e_proof_token,
     "PLAYWRIGHT_EXTERNAL_BACKEND_URL" => backend_origin,
     "PLAYWRIGHT_FRONTEND_PORT" => frontend_port.to_s,
     "VITE_BACKEND_ORIGIN" => backend_origin

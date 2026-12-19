@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process"
-import { createHmac, randomBytes } from "node:crypto"
 import path from "node:path"
 import type { Page } from "@playwright/test"
 
@@ -59,31 +58,36 @@ function seedBranchReadiness(brandSlug: string, branchName: string) {
 }
 
 function installManagedDeviceIngress(page: Page, deviceIdentity: string) {
-  const signingKey = process.env.AFTER_FOUR_E2E_DEVICE_SIGNING_KEY
-  if (!signingKey) throw new Error("AFTER_FOUR_E2E_DEVICE_SIGNING_KEY is required")
+  const backendOrigin = process.env.PLAYWRIGHT_EXTERNAL_BACKEND_URL
+  const proofToken = process.env.AFTER_FOUR_E2E_PROOF_TOKEN
+  if (!backendOrigin || !proofToken) throw new Error("Platform E2E proof endpoint is not configured")
 
   return page.route("**/api/v1/platform/**", async (route) => {
     const request = route.request()
     const url = new URL(request.url())
-    const timestamp = Math.floor(Date.now() / 1000).toString()
-    const nonce = randomBytes(18).toString("base64url")
-    const canonical = [
-      "after-four-root-device-v1",
-      request.method().toUpperCase(),
-      url.pathname,
-      deviceIdentity,
-      timestamp,
-      nonce,
-    ].join("\n")
-    const proof = createHmac("sha256", signingKey).update(canonical).digest("hex")
+    const proofResponse = await fetch(`${backendOrigin}/api/v1/__test__/platform-root/device-proof`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-after-four-e2e-token": proofToken,
+      },
+      body: JSON.stringify({ method: request.method(), path: url.pathname, device_identity: deviceIdentity }),
+    })
+    if (!proofResponse.ok) throw new Error(`Platform E2E proof endpoint failed: ${proofResponse.status}`)
+    const proof = (await proofResponse.json()) as {
+      timestamp: string
+      nonce: string
+      proof: string
+      plane: string
+    }
     await route.continue({
       headers: {
         ...request.headers(),
         "x-after-four-device-id": deviceIdentity,
-        "x-after-four-device-timestamp": timestamp,
-        "x-after-four-device-nonce": nonce,
-        "x-after-four-device-proof": proof,
-        "x-after-four-ingress-plane": "private-root",
+        "x-after-four-device-timestamp": proof.timestamp,
+        "x-after-four-device-nonce": proof.nonce,
+        "x-after-four-device-proof": proof.proof,
+        "x-after-four-ingress-plane": proof.plane,
       },
     })
   })

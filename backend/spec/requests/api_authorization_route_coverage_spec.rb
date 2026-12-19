@@ -14,6 +14,10 @@ RSpec.describe "API authorization route coverage", type: :request do
     protected_routes = Rails.application.routes.routes.filter_map do |route|
       controller = route.defaults[:controller].to_s
       next unless controller.start_with?("api/v1/")
+      # This route exists only for the isolated Rails test proof endpoint. It is
+      # deliberately outside the production authorization registry and must not
+      # be treated as a protected business API route.
+      next if controller == "api/v1/platform_root_e2e"
 
       entry = Api::V1::ApiAuthorizationRegistry.fetch(controller, route.defaults[:action])
       next unless entry.protected?
@@ -21,7 +25,7 @@ RSpec.describe "API authorization route coverage", type: :request do
       [ route, entry ]
     end
 
-    expect(protected_routes.length).to eq(216)
+    expect(protected_routes.length).to eq(219)
     aggregate_failures do
       protected_routes.each do |route, entry|
         method = route.verb.split("|").first.downcase

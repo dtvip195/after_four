@@ -11,6 +11,7 @@ RSpec.describe "API authorization inventory" do
     Rails.application.routes.routes.filter_map do |route|
       controller = route.defaults[:controller].to_s
       next unless controller.start_with?("api/v1/")
+      next if controller == "api/v1/platform_root_e2e"
 
       [ controller, route.defaults[:action].to_s ]
     end
@@ -21,7 +22,7 @@ RSpec.describe "API authorization inventory" do
       definition.fetch("actions").keys.map { |action| [ controller, action ] }
     end
 
-    expect(api_routes.length).to eq(241)
+    expect(api_routes.length).to eq(244)
     expect(api_routes.uniq).to eq(api_routes)
     expect(declared).to contain_exactly(*api_routes)
   end
@@ -30,7 +31,7 @@ RSpec.describe "API authorization inventory" do
     actions = inventory.values.flat_map { |definition| definition.fetch("actions").values }
     public_actions, protected_actions = actions.partition { |definition| definition.key?("public_reason") }
 
-    expect(protected_actions.length).to eq(216)
+    expect(protected_actions.length).to eq(219)
     expect(public_actions.length).to eq(25)
     expect(public_actions).to all(include("public_reason"))
   end
@@ -80,6 +81,7 @@ RSpec.describe "API authorization inventory" do
     protected_routes = Rails.application.routes.routes.filter_map do |route|
       controller = route.defaults[:controller].to_s
       next unless controller.start_with?("api/v1/")
+      next if controller == "api/v1/platform_root_e2e"
 
       entry = Api::V1::ApiAuthorizationRegistry.fetch(controller, route.defaults[:action])
       next unless entry.protected?
@@ -138,6 +140,22 @@ RSpec.describe "API authorization inventory" do
         example: "M1 evidence orders.index"
       )
     }.to raise_error(ArgumentError, /stable ID/)
+  end
+
+  it "rejects duplicate live route aliases unless they are explicitly reconciled" do
+    route_class = Struct.new(:defaults, :path)
+    path_class = Struct.new(:spec)
+    first = route_class.new(
+      { controller: "api/v1/orders", action: "index" }, path_class.new("/api/v1/orders")
+    )
+    second = route_class.new(
+      { controller: "api/v1/orders", action: "index" },
+      path_class.new("/api/v1/brands/:brand_id/orders")
+    )
+
+    expect {
+      ApiAuthorizationRouteEvidence.validate_route_aliases!([ first, second ])
+    }.to raise_error(ArgumentError, /duplicate live route aliases/)
   end
 
   it "keeps the expanded route matrix byte-for-byte reproducible" do

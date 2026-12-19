@@ -4,7 +4,7 @@ require Rails.root.join("spec/support/disposable_migration_database")
 RSpec.describe "Platform Root managed-device runtime database privileges", :b2_database do
   self.use_transactional_tests = false
 
-  it "allows only proof append and managed-device reads through the runtime role" do
+  it "allows governed managed-device writes and proof append through the runtime role" do
     DisposableMigrationDatabase.open do |database|
       database.load_structure!
       manifest = provision_database_security!(database)
@@ -13,9 +13,9 @@ RSpec.describe "Platform Root managed-device runtime database privileges", :b2_d
       expect(table_privilege(database, runtime_role, "platform_root_managed_devices", "SELECT"))
         .to eq("t")
       expect(table_privilege(database, runtime_role, "platform_root_managed_devices", "INSERT"))
-        .to eq("f")
+        .to eq("t")
       expect(table_privilege(database, runtime_role, "platform_root_managed_devices", "UPDATE"))
-        .to eq("f")
+        .to eq("t")
       expect(table_privilege(database, runtime_role, "platform_root_managed_devices", "DELETE"))
         .to eq("f")
 

@@ -67,6 +67,8 @@ Perform the following once for each approved device. Use the verified certificat
    PLATFORM_ROOT_DEVICE_IDENTITY='<verified-edge-identity>' \
    PLATFORM_ROOT_DEVICE_LABEL='<operator-visible-label>' \
    PLATFORM_ROOT_DEVICE_PLATFORM='windows_server|macos' \
+   PLATFORM_ROOT_ACTOR_ID='<active-root-identity-uuid>' \
+   PLATFORM_ROOT_REGISTRATION_SESSION_ID='<current-root-session-uuid>' \
    bin/rails platform_root:devices:register
    ```
 
@@ -75,8 +77,19 @@ Perform the following once for each approved device. Use the verified certificat
 
    ```bash
    PLATFORM_ROOT_MANAGED_DEVICE_ID='<uuid>' \
+   PLATFORM_ROOT_APPROVER_ID='<active-root-identity-uuid>' \
+   PLATFORM_ROOT_APPROVAL_SESSION_ID='<different-root-session-uuid>' \
+   PLATFORM_ROOT_DEVICE_APPROVAL_REASON='<independent verification reference>' \
    bin/rails platform_root:devices:approve
    ```
+
+The application workflow records the registering actor, approving actor, session
+references, approval reason, and immutable Platform Administration audit events.
+Approval from the same Root session that registered the device is rejected. The
+HTTP Platform Administration endpoints (`POST /api/v1/platform/administration/managed-devices`,
+`POST .../:id/approval`, and `DELETE .../:id`) use the same workflow and require
+the normal Root session, private ingress, CSRF, and step-up controls; direct SQL
+or direct Infrastructure record updates are not an enrollment path.
 
 5. Send one Root authentication request through the private edge. Verify that exactly one proof-consumption row is recorded and the new Root session is bound to the approved device UUID.
 
@@ -88,6 +101,7 @@ Revoke before removing the certificate from the edge allowlist:
 
 ```bash
 PLATFORM_ROOT_MANAGED_DEVICE_ID='<uuid>' \
+PLATFORM_ROOT_ACTOR_ID='<active-root-identity-uuid>' \
 PLATFORM_ROOT_DEVICE_REVOCATION_REASON='<operator-approved reason>' \
 bin/rails platform_root:devices:revoke
 ```
