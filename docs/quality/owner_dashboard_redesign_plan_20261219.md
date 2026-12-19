@@ -1,5 +1,7 @@
 # UI plan: Owner Platform Dashboard
 
+**Document status:** ACTIVE
+
 ## Mục tiêu
 
 Thiết kế lại `/owner/dashboard` thành một màn hình quản trị thương hiệu có mật độ thông tin cao, hierarchy rõ ràng và responsive từ mobile đến desktop, sử dụng design tokens và Lucide hiện có của AFTER FOUR.

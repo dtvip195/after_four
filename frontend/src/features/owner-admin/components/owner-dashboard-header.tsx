@@ -91,7 +91,7 @@ function OwnerDashboardHeader({
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" className="min-h-target gap-2 px-1.5 sm:px-2" aria-label="Mở menu tài khoản chủ sở hữu">
+            <Button type="button" variant="ghost" className="min-h-target gap-2 px-1.5 sm:px-2" aria-label="Mở danh mục tài khoản chủ sở hữu">
               <span className="grid size-8 place-items-center rounded-lg bg-secondary text-secondary-foreground">
                 <UserRound aria-hidden="true" className="size-4" />
               </span>
