@@ -13,7 +13,14 @@ type BusinessActionIntent = {
   attributes: Record<string, IntentValue>
 }
 
-async function ownerRequest(path: string, options: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; csrf?: boolean; headers?: Record<string, string> } = {}) {
+async function ownerRequest(path: string, options: {
+  method?: "GET" | "POST" | "PATCH" | "DELETE"
+  body?: unknown
+  csrf?: boolean
+  headers?: Record<string, string>
+  signal?: AbortSignal
+  notifySessionExpired?: boolean
+} = {}) {
   const headers = new Headers({ Accept: "application/json", ...options.headers })
   if (options.body !== undefined) headers.set("Content-Type", "application/json")
   if (options.csrf) {
@@ -21,9 +28,9 @@ async function ownerRequest(path: string, options: { method?: "GET" | "POST" | "
     if (!token) throw new PlatformApiError(422, "csrf_unavailable", messages.authentication.errors.csrf_unavailable)
     headers.set("X-Owner-CSRF-Token", token)
   }
-  const response = await fetch(path, { method: options.method ?? "GET", credentials: "include", headers,
+  const response = await fetch(path, { method: options.method ?? "GET", credentials: "include", headers, signal: options.signal,
     body: options.body === undefined ? undefined : JSON.stringify(options.body) })
-  if (response.status === 401) window.dispatchEvent(new Event("after-four:owner-session-expired"))
+  if (response.status === 401 && options.notifySessionExpired !== false) window.dispatchEvent(new Event("after-four:owner-session-expired"))
   if (response.status === 204) return undefined
   const payload: unknown = await response.json().catch(() => ({}))
   if (!response.ok) {
@@ -35,8 +42,11 @@ async function ownerRequest(path: string, options: { method?: "GET" | "POST" | "
   return payload
 }
 
-async function readOwnerSession() {
-  const session = asRecord(asRecord(await ownerRequest("/api/v1/owner/session")).session)
+async function readOwnerSession(options: { signal?: AbortSignal } = {}) {
+  const session = asRecord(asRecord(await ownerRequest("/api/v1/owner/session", {
+    signal: options.signal,
+    notifySessionExpired: false,
+  })).session)
   if (typeof session.owner_identity_id !== "string" || typeof session.brand_id !== "string") throw new PlatformApiError(502, "invalid_response", messages.owner.errors.owner_session_invalid)
   return {
     ownerIdentityId: session.owner_identity_id,

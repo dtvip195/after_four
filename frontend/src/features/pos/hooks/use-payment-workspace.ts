@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { useBrandOperationalAuth } from "@/features/auth/use-brand-operational-auth"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
@@ -19,6 +19,7 @@ import {
 import { readPreparationDispatch } from "@/features/pos/preparation-api"
 import { ApiError } from "@/lib/api-client"
 import { sha256Hex } from "@/features/pos/lib/sha256"
+import { OperationEpoch } from "@/lib/operation-epoch"
 
 import type {
   OrderSummary,
@@ -60,20 +61,25 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
   const [failureReason, setFailureReason] = useState("manual_payout_interrupted")
   const [refundEvidenceReference, setRefundEvidenceReference] = useState("")
   const [refundExternalReference, setRefundExternalReference] = useState("")
+  const reloadEpoch = useRef(new OperationEpoch())
 
   const reload = useCallback(async () => {
+    const requestEpoch = reloadEpoch.current.begin()
     setLoading(true)
     setReadError(null)
     setReviewUnavailable(false)
     setRecoveryUnavailable(false)
     try {
-      setPayment(await readPaymentStatus(branchId, order.id))
+      const nextPayment = await readPaymentStatus(branchId, order.id)
+      if (!reloadEpoch.current.isCurrent(requestEpoch)) return
+      setPayment(nextPayment)
       const [dispatchResult, activityResult, recoveryResult, bankTransferResult] = await Promise.allSettled([
         readPreparationDispatch(branchId, order.id),
         readPaymentActivity(branchId, order.id),
         readPaymentRecovery(branchId, order.id),
         readBankTransferInstructions(branchId, order.id),
       ])
+      if (!reloadEpoch.current.isCurrent(requestEpoch)) return
       if (dispatchResult.status === "fulfilled") setDispatch(dispatchResult.value)
       else {
         setDispatch(null)
@@ -123,11 +129,13 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
         if (!forbidden) setReadError(bankTransferResult.reason)
       }
     } catch (caught: unknown) {
-      setPayment(null)
-      setBankTransferInstructions(null)
-      setReadError(caught)
+      if (reloadEpoch.current.isCurrent(requestEpoch)) {
+        setPayment(null)
+        setBankTransferInstructions(null)
+        setReadError(caught)
+      }
     } finally {
-      setLoading(false)
+      if (reloadEpoch.current.isCurrent(requestEpoch)) setLoading(false)
     }
   }, [branchId, order.id])
 
@@ -135,22 +143,26 @@ function usePaymentWorkspace(branchId: string, order: OrderSummary) {
     if (!activityNextCursor) return
     setActivityLoading(true)
     setReadError(null)
+    const requestEpoch = reloadEpoch.current.begin()
     try {
       const page = await readPaymentActivity(branchId, order.id, activityNextCursor)
+      if (!reloadEpoch.current.isCurrent(requestEpoch)) return
       setActivity((current) => {
         const known = new Set(current.map((item) => `${item.type}:${item.id}`))
         return [...current, ...page.items.filter((item) => !known.has(`${item.type}:${item.id}`))]
       })
       setActivityNextCursor(page.nextCursor)
     } catch (caught: unknown) {
-      setReadError(caught)
+      if (reloadEpoch.current.isCurrent(requestEpoch)) setReadError(caught)
     } finally {
-      setActivityLoading(false)
+      if (reloadEpoch.current.isCurrent(requestEpoch)) setActivityLoading(false)
     }
   }, [activityNextCursor, branchId, order.id])
 
   useEffect(() => {
+    const epoch = reloadEpoch.current
     queueMicrotask(() => { void reload() })
+    return () => epoch.invalidate()
   }, [reload])
 
   const command = useCallback(async <T,>(

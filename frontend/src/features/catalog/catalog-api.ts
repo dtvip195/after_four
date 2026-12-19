@@ -25,7 +25,7 @@ type BranchMenuPage = {
   hasMore: boolean
 }
 
-type BranchMenuPageReader = (branchId: string, after: string | null) => Promise<BranchMenuPage>
+type BranchMenuPageReader = (branchId: string, after: string | null, signal?: AbortSignal) => Promise<BranchMenuPage>
 
 async function readCatalogContexts(): Promise<CatalogContextDirectory> {
   return decodeContextDirectory(await apiRequest("/api/v1/catalog-contexts"))
@@ -82,14 +82,15 @@ async function catalogMutation(
 
 async function collectBranchMenuPages(
   branchId: string,
-  readPage: BranchMenuPageReader
+  readPage: BranchMenuPageReader,
+  signal?: AbortSignal,
 ): Promise<BranchCommercialMenu> {
   const items: CommercialMenuItem[] = []
   const seenCursors = new Set<string>()
   const seenVariantIds = new Set<string>()
   let after: string | null = null
   for (let pageNumber = 0; pageNumber < 100; pageNumber += 1) {
-    const page = await readPage(branchId, after)
+    const page = await readPage(branchId, after, signal)
     if (page.branchId !== branchId) {
       throw new Error("Phạm vi thực đơn chi nhánh đã thay đổi trong khi phân trang")
     }
@@ -118,10 +119,10 @@ async function collectBranchMenuPages(
   throw new Error("Phân trang thực đơn chi nhánh vượt quá giới hạn an toàn")
 }
 
-async function readBranchMenuPage(branchId: string, after: string | null): Promise<BranchMenuPage> {
+async function readBranchMenuPage(branchId: string, after: string | null, signal?: AbortSignal): Promise<BranchMenuPage> {
   const query = new URLSearchParams({ "page[limit]": "50" })
   if (after) query.set("page[after]", after)
-  const response = envelope(await apiRequest(`/api/v1/branches/${branchId}/menu?${query.toString()}`))
+  const response = envelope(await apiRequest(`/api/v1/branches/${branchId}/menu?${query.toString()}`, { signal }))
   const attributes = resource(response.data).attributes
   const page = record(response.meta.page)
   return {
@@ -132,8 +133,8 @@ async function readBranchMenuPage(branchId: string, after: string | null): Promi
   }
 }
 
-async function readBranchMenu(branchId: string): Promise<BranchCommercialMenu> {
-  return collectBranchMenuPages(branchId, readBranchMenuPage)
+async function readBranchMenu(branchId: string, signal?: AbortSignal): Promise<BranchCommercialMenu> {
+  return collectBranchMenuPages(branchId, readBranchMenuPage, signal)
 }
 
 async function quoteVariant(

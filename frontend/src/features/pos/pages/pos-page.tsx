@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Check, Coffee, MapPin, Minus, Plus, RefreshCw, Search, ShoppingBag, Trash2 } from "lucide-react"
 import { useSearchParams } from "react-router"
 import { messages } from "@after-four/contracts"
@@ -13,26 +13,19 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { quoteVariant, readBranchMenu } from "@/features/catalog/catalog-api"
+import { readBranchMenu } from "@/features/catalog/catalog-api"
 import { CustomerOrderPanel } from "@/features/customers/components/customer-order-panel"
 import { useBrandOperationalAuth } from "@/features/auth/use-brand-operational-auth"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
 import { ConfirmCommandButton } from "@/features/pos/components/confirm-command-button"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { OperationalStatusBadge } from "@/features/pos/components/operational-status-badge"
-import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
+import { useOrderMutationQueue } from "@/features/pos/hooks/use-order-mutation-queue"
+import { usePosOrderCommands } from "@/features/pos/hooks/use-pos-order-commands"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 import {
-  addOrderItem,
-  changeTableReference,
-  changeItemQuantity,
-  confirmOrder,
-  createDraft,
   readOrder,
-  removeOrderItem,
-  repriceOrder,
 } from "@/features/pos/order-api"
-import { confirmCash } from "@/features/pos/payment-api"
 import { useFormValidation } from "@/hooks/use-form-validation"
 
 import type { BranchCommercialMenu, CommercialMenuItem } from "@/features/catalog/types/catalog"
@@ -55,8 +48,44 @@ function PosPage() {
   const [selected, setSelected] = useState<CommercialMenuItem | null>(null)
   const [selections, setSelections] = useState<Record<string, string[]>>({})
   const [note, setNote] = useState("")
-  const { busySlot: busy, clearCommandState, commandError, runCommand, unknownOutcome } = useCommandIntent()
+  const commitOrder = useCallback((next: OrderOperation | null) => setOrder(next), [])
+  const {
+    busySlot: busy,
+    clearCommandState,
+    commandError,
+    runCommand,
+    runOrderMutation,
+    setCurrentOrder,
+    unknownOutcome,
+  } = useOrderMutationQueue(commitOrder)
+  const selectOrder = useCallback((next: OrderOperation) => {
+    setCurrentOrder(next)
+    setSearchParams({ order: next.id }, { replace: true })
+  }, [setCurrentOrder, setSearchParams])
   const [settlement, setSettlement] = useState<Settlement | null>(null)
+  const {
+    addItemCommand,
+    changeQuantityCommand,
+    changeTableReferenceCommand,
+    confirmCashCommand,
+    confirmOrderCommand,
+    createDraftCommand,
+    removeItemCommand,
+    repriceCommand,
+  } = usePosOrderCommands({
+    branch,
+    channel,
+    tableReference,
+    order,
+    selected,
+    selections,
+    note,
+    runOrderMutation,
+    runCommand,
+    onDraftCreated: selectOrder,
+    onItemAdded: () => setSelected(null),
+    onSettlement: setSettlement,
+  })
   const branchId = branch?.id
   const orderId = searchParams.get("order")
   const previousBranchId = useRef<string | undefined>(branchId)
@@ -64,35 +93,37 @@ function PosPage() {
   useEffect(() => {
     if (previousBranchId.current && branchId && previousBranchId.current !== branchId) {
       setSearchParams({}, { replace: true })
-      setOrder(null)
-      setSettlement(null)
-    }
-    previousBranchId.current = branchId
-  }, [branchId, setSearchParams])
-
-  useEffect(() => {
-    let active = true
-    queueMicrotask(() => {
-      if (!active) return
+      setCurrentOrder(null)
       setSettlement(null)
       setSelected(null)
       setMenu(null)
-      clearCommandState()
-      if (!branchId) return
-      setMenuLoading(true)
-      setMenuError(null)
-      void readBranchMenu(branchId)
-        .then((next) => { if (active && next.branchId === branchId) setMenu(next) })
-        .catch((caught: unknown) => { if (active) setMenuError(caught) })
-        .finally(() => { if (active) setMenuLoading(false) })
-    })
-    return () => { active = false }
-  }, [branchId, clearCommandState])
+      setQuery("")
+    }
+    previousBranchId.current = branchId
+  }, [branchId, setCurrentOrder, setSearchParams])
 
   useEffect(() => {
     const controller = new AbortController()
     queueMicrotask(() => {
-      setOrder(null)
+      if (controller.signal.aborted) return
+      clearCommandState()
+      if (!branchId) return
+      setMenuLoading(true)
+      setMenuError(null)
+      void readBranchMenu(branchId, controller.signal)
+        .then((next) => { if (!controller.signal.aborted && next.branchId === branchId) setMenu(next) })
+        .catch((caught: unknown) => {
+          if (!controller.signal.aborted) setMenuError(caught)
+        })
+        .finally(() => { if (!controller.signal.aborted) setMenuLoading(false) })
+    })
+    return () => controller.abort()
+  }, [branchId, clearCommandState, setCurrentOrder])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    queueMicrotask(() => {
+      setCurrentOrder(null)
       setSettlement(null)
       setOrderError(null)
       if (!branchId || !orderId) {
@@ -101,19 +132,14 @@ function PosPage() {
       }
       setOrderLoading(true)
       void readOrder(branchId, orderId, controller.signal)
-        .then((next) => { if (!controller.signal.aborted) setOrder(next) })
+        .then((next) => { if (!controller.signal.aborted) setCurrentOrder(next) })
         .catch((caught: unknown) => {
           if (!(caught instanceof DOMException && caught.name === "AbortError")) setOrderError(caught)
         })
         .finally(() => { if (!controller.signal.aborted) setOrderLoading(false) })
     })
     return () => controller.abort()
-  }, [branchId, orderId])
-
-  function selectOrder(next: OrderOperation) {
-    setOrder(next)
-    setSearchParams({ order: next.id }, { replace: true })
-  }
+  }, [branchId, orderId, setCurrentOrder])
 
   const items = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("vi")
@@ -147,12 +173,7 @@ function PosPage() {
           <Button
             className="min-h-target"
             disabled={!commandReady || Boolean(orderId) || busy !== null}
-            onClick={() => void runCommand("create", `${branch.id}:${channel}:${tableReference.trim()}`, (key) => createDraft(branch.id, channel, tableReference.trim() || null, { idempotencyKey: key }), {
-              commandLabel: "Tạo đơn nháp",
-              resourceReference: branch.name,
-              reconciliation: { operation: "order.create", target: { kind: "branch", branch_id: branch.id } },
-            })
-              .then(selectOrder).catch(() => undefined)}
+            onClick={() => { void createDraftCommand().catch(() => undefined) }}
           >
             <ShoppingBag aria-hidden="true" />Tạo đơn nháp
           </Button>
@@ -201,38 +222,23 @@ function PosPage() {
         </section>
 
         <aside className="space-y-4 xl:sticky xl:top-24 xl:self-start" aria-label="Đơn hiện tại">
-          {order && <CustomerOrderPanel branchId={branch.id} order={order} commandReady={commandReady} onOrder={setOrder} />}
+          {order && <CustomerOrderPanel branchId={branch.id} order={order} commandReady={commandReady} onOrder={setCurrentOrder} />}
           {selected && editable && order && (
             <ProductConfiguration item={selected} selections={selections} onSelections={setSelections} note={note} onNote={setNote}
               disabled={busy !== null}
-              onAdd={() => void runCommand(`add:${selected.variant_id}`, JSON.stringify({ order: order.id, variant: selected.variant_id, selections, note }), async (key) => {
-                const quoted = await quoteVariant(branch.id, selected.variant_id, selections)
-                if (!quoted.accepted || !quoted.selections_valid) throw new Error(quoted.selection_reasons.join(" · ") || messages.pos.errors.quote_rejected)
-                return addOrderItem(branch.id, order, { variantId: selected.variant_id, selections, quantity: 1, note: note.trim() || null }, { idempotencyKey: key })
-              }, commandEvidence("Thêm món vào đơn", order.orderNumber, "order.item.add", {
-                kind: "order", order_id: order.id,
-              })).then((next) => { setOrder(next); setSelected(null) }).catch(() => undefined)} />
+              onAdd={() => { void addItemCommand().catch(() => undefined) }} />
           )}
           <OrderPanel key={`${order?.id ?? "none"}:${order?.tableReference ?? "none"}`} order={order} settlement={settlement} busy={busy} commandReady={commandReady}
-            onTableReference={(next, reason) => order && void runCommand("table-reference", `${order.id}:${order.version}:${next}:${reason}`, (key) => changeTableReference(branch.id, order, next, reason, { idempotencyKey: key }), commandEvidence("Cập nhật bàn", order.orderNumber, "order.table_reference.change", { kind: "order", order_id: order.id })).then(setOrder).catch(() => undefined)}
-            onQuantity={(itemId, quantity) => order && void runCommand(`quantity:${itemId}`, `${order.id}:${itemId}:${quantity}`, (key) => changeItemQuantity(branch.id, order, itemId, quantity, { idempotencyKey: key }), commandEvidence("Cập nhật số lượng món", order.orderNumber, "order.item.quantity.change", { kind: "order_item", order_id: order.id, item_id: itemId })).then(setOrder).catch(() => undefined)}
-            onRemove={(itemId) => order && void runCommand(`remove:${itemId}`, `${order.id}:${itemId}`, (key) => removeOrderItem(branch.id, order, itemId, { idempotencyKey: key }), commandEvidence("Xóa món khỏi đơn", order.orderNumber, "order.item.remove", { kind: "order_item", order_id: order.id, item_id: itemId })).then(setOrder).catch(() => undefined)}
-            onReprice={() => order && void runCommand("reprice", `${order.id}:${order.version}`, (key) => repriceOrder(branch.id, order, { idempotencyKey: key }), commandEvidence("Tính lại giá đơn", order.orderNumber, "order.reprice", { kind: "order", order_id: order.id })).then(setOrder).catch(() => undefined)}
-            onConfirm={() => order && void runCommand("confirm", `${order.id}:${order.version}`, (key) => confirmOrder(branch.id, order, { idempotencyKey: key }), commandEvidence("Xác nhận đơn", order.orderNumber, "order.confirm", { kind: "order", order_id: order.id })).then(setOrder).catch(() => undefined)}
-            onCash={() => order && void runCommand("cash", order.id, (key) => confirmCash(branch.id, order.id, { idempotencyKey: key }), commandEvidence("Xác nhận thanh toán tiền mặt", order.orderNumber, "payment.cash.confirm", { kind: "order", order_id: order.id })).then(setSettlement).catch(() => undefined)} />
+            onTableReference={(next, reason) => { void changeTableReferenceCommand(next, reason).catch(() => undefined) }}
+            onQuantity={(itemId, quantity) => { void changeQuantityCommand(itemId, quantity).catch(() => undefined) }}
+            onRemove={(itemId) => { void removeItemCommand(itemId).catch(() => undefined) }}
+            onReprice={() => { void repriceCommand().catch(() => undefined) }}
+            onConfirm={() => { void confirmOrderCommand().catch(() => undefined) }}
+            onCash={() => { void confirmCashCommand().catch(() => undefined) }} />
         </aside>
       </div>
     </div>
   )
-}
-
-function commandEvidence(
-  commandLabel: string,
-  resourceReference: string,
-  operation: string,
-  target: Record<string, string>,
-) {
-  return { commandLabel, resourceReference, reconciliation: { operation, target } }
 }
 
 function ProductConfiguration({ item, selections, onSelections, note, onNote, onAdd, disabled }: {

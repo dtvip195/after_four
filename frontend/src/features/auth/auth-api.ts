@@ -39,8 +39,12 @@ function mapSession(response: SessionResponse): AuthSession {
   }
 }
 
-async function readSession() {
-  return mapSession(decodeSession(await apiRequest("/api/v1/auth/session", { sessionScope: "workforce" })))
+async function readSession(options: { signal?: AbortSignal } = {}) {
+  return mapSession(decodeSession(await apiRequest("/api/v1/auth/session", {
+    sessionScope: "workforce",
+    signal: options.signal,
+    notifySessionExpired: false,
+  })))
 }
 
 async function signIn(input: SignInInput) {

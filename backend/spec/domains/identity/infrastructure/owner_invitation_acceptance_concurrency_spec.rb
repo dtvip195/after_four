@@ -17,7 +17,7 @@ RSpec.describe "Owner invitation acceptance concurrency", :concurrency do
   end
 
   def exercise_concurrent_acceptance
-    now = Time.utc(2026, 12, 16, 12, 0, 0)
+    now = Time.now.utc
     brand = BrandManagement::Infrastructure::Persistence::BrandRecord.create!(
       name: "Concurrent Acceptance Brand",
       slug: "concurrent-acceptance-#{SecureRandom.hex(4)}",
