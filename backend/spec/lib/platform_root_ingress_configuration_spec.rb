@@ -10,6 +10,22 @@ RSpec.describe PlatformRootIngressConfiguration do
     )
   end
 
+  it "never supplies the development key to an unenforced operational environment" do
+    %w[staging production].each do |environment|
+      configuration = described_class.resolve(environment:, enforced: "false")
+
+      expect(configuration).to include(signing_key: nil, managed_device_enforced: false)
+      expect(configuration.fetch(:signing_key)).not_to eq(described_class::DEFAULT_DEVELOPMENT_SIGNING_KEY)
+    end
+  end
+
+  it "preserves an explicitly supplied key when enforcement is disabled" do
+    key = "operational-test-key"
+
+    expect(described_class.resolve(environment: "staging", enforced: "false", signing_key: key))
+      .to include(signing_key: key, managed_device_enforced: false)
+  end
+
   it "requires an explicit key when managed-device enforcement is enabled" do
     expect {
       described_class.resolve(environment: "development", enforced: "true")

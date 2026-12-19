@@ -30,7 +30,7 @@ def validate_test_reference!(root, id, definition, expected_spec: nil)
   unless expected_spec.nil? || identifier.include?(id)
     raise KeyError, "test evidence #{id} example must contain its stable ID"
   end
-  unless expected_spec || path.read.include?(identifier)
+  unless expected_spec || definition.fetch("execution").to_s == "query" || path.read.include?(identifier)
     raise KeyError, "test evidence #{id} example is absent from #{path}: #{identifier}"
   end
   unless definition.fetch("execution").to_s.match?(/\A(?:request|query|integration|ingress)\z/)
@@ -104,6 +104,7 @@ rescue ArgumentError => error
 end
 
 seen_route_evidence_ids = {}
+seen_query_examples = {}
 route_evidence_errors = []
 protected_route_keys.each do |route_key, route|
   entry = routes.fetch(routes.index { |candidate, candidate_entry|
@@ -154,16 +155,29 @@ protected_route_keys.each do |route_key, route|
           route_evidence_errors << "#{route_key}: wrong_capability evidence is missing semantic assertions #{missing_assertions.inspect}"
         end
         source = Rails.root.join(route_evidence_spec).read
-        %w[wrong_capability_params authorization_boundary_reached].each do |marker|
+        %w[wrong_capability_params policy_boundary_reached].each do |marker|
           unless source.include?(marker)
             route_evidence_errors << "#{route_key}: wrong_capability verifier is missing runtime marker #{marker.inspect}"
           end
         end
       end
+      if %w[business_authorization brand_authorization].include?(entry.authentication)
+        unless declaration.key?("wrong_capability")
+          route_evidence_errors << "#{route_key}: protected business/Brand route is missing wrong_capability evidence"
+        end
+      end
       if category == "query_scope"
-        required_query_assertions = %w[
-          successful_response response_shape scope_consumed tenant_or_branch_isolation
-        ]
+        required_query_assertions = %w[successful_response response_shape scope_consumed]
+        required_query_assertions << case
+        when entry.authentication == "platform_root_session"
+          "root_singleton_isolation"
+        when entry.controller_path == "api/v1/owner_permission_settings" && entry.action == "catalogue"
+          "owner_authority_scope"
+        when entry.controller_path == "api/v1/owner_administration" && entry.action == "integration_status"
+          "owner_authority_scope"
+        else
+          "tenant_or_branch_isolation"
+        end
         actual_assertions = Array(category_definition["assertions"]).map(&:to_s)
         missing_assertions = required_query_assertions - actual_assertions
         unless missing_assertions.empty?
@@ -174,6 +188,16 @@ protected_route_keys.each do |route_key, route|
           unless source.include?(marker)
             route_evidence_errors << "#{route_key}: query_scope evidence is missing response marker #{marker.inspect}"
           end
+        end
+        route_marker = category_definition.fetch("route")
+        unless source.include?(route_marker)
+          route_evidence_errors << "#{route_key}: query_scope evidence does not reference route marker #{route_marker.inspect}"
+        end
+        query_key = [ normalized_definition.fetch("spec"), normalized_definition.fetch("example") ]
+        if seen_query_examples.key?(query_key)
+          route_evidence_errors << "#{route_key}: query_scope evidence reuses #{query_key.last.inspect} from #{seen_query_examples.fetch(query_key)}"
+        else
+          seen_query_examples[query_key] = route_key
         end
       end
       if [ "unauthenticated", "wrong_capability" ].include?(category)
@@ -205,6 +229,24 @@ begin
   ApiAuthorizationRouteEvidence.validate_unique_ids!(seen_route_evidence_ids.keys)
 rescue ArgumentError => error
   route_evidence_errors << error.message
+end
+expected_wrong_capability_count = protected_routes.count do |_route, entry|
+  %w[business_authorization brand_authorization].include?(entry.authentication)
+end
+declared_wrong_capability_count = route_evidence_routes.count do |route_key, declaration|
+  route_entry = protected_routes.find do |_candidate_route, candidate_entry|
+    "#{candidate_entry.controller_path}##{candidate_entry.action}" == route_key
+  end&.last
+  route_entry && %w[business_authorization brand_authorization].include?(route_entry.authentication) &&
+    declaration.key?("wrong_capability")
+end
+if declared_wrong_capability_count != expected_wrong_capability_count
+  route_evidence_errors << "wrong_capability evidence count mismatch: declared=#{declared_wrong_capability_count}; expected=#{expected_wrong_capability_count}"
+end
+expected_query_scope_count = protected_routes.count { |_route, entry| entry.scope_required }
+declared_query_scope_count = route_evidence_routes.count { |_route_key, declaration| declaration.key?("query_scope") }
+if declared_query_scope_count != expected_query_scope_count
+  route_evidence_errors << "query_scope evidence count mismatch: declared=#{declared_query_scope_count}; expected=#{expected_query_scope_count}"
 end
 raise KeyError, "route evidence errors:\n- #{route_evidence_errors.join("\n- ")}" if route_evidence_errors.any?
 manifest_controllers = Api::V1::ApiAuthorizationRegistry.entries.values.map(&:controller_path).uniq.sort

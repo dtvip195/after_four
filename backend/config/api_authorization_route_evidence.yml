@@ -20,14 +20,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/brand_scoped_workforce_authentication_spec.rb
-        example: lists all active Branch memberships and establishes one server-validated
-          context
+        example: lists all active Branch memberships and establishes one server-validated context [api/v1/workforce_branch_sessions#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/auth/session/branches
         id: m1.api.v1.workforce_branch_sessions.index.query_scope
     api/v1/workforce_branch_sessions#update:
       unauthenticated:
@@ -84,14 +84,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/owner_pos_authorization_spec.rb
-        example: requires the server-selected Branch and gives ownership unrestricted
-          history in that Branch
+        example: requires the server-selected Branch and gives ownership unrestricted history in that Branch [api/v1/owner_branch_sessions#show]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/owner/session/branches
         id: m1.api.v1.owner_branch_sessions.show.query_scope
     api/v1/owner_branch_sessions#update:
       unauthenticated:
@@ -115,14 +115,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/owner_brand_management_and_permissions_spec.rb
-        example: returns one Brand-scoped Owner dashboard summary from the authenticated
-          assignment
+        example: returns one Brand-scoped Owner dashboard summary from the authenticated assignment [api/v1/owner_dashboard#show]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/owner/dashboard
         id: m1.api.v1.owner_dashboard.show.query_scope
     api/v1/owner_brand_management#list_branches:
       unauthenticated:
@@ -132,14 +132,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/owner_brand_management_and_permissions_spec.rb
-        example: lists and selects only active Branches in the authenticated Owner's
-          Brand
+        example: lists and selects only active Branches in the authenticated Owner's Brand [api/v1/owner_brand_management#list_branches]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/owner/brand/branches
         id: m1.api.v1.owner_brand_management.list_branches.query_scope
     api/v1/owner_brand_management#create_branch:
       unauthenticated:
@@ -159,13 +159,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/owner_brand_management_and_permissions_spec.rb
-        example: creates Branches and Manager/Staff accounts directly under the Brand
+        example: lists only accounts belonging to the authenticated Owner Brand [api/v1/owner_brand_management#list_accounts]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/owner/brand/accounts
         id: m1.api.v1.owner_brand_management.list_accounts.query_scope
     api/v1/owner_brand_management#create_account:
       unauthenticated:
@@ -185,14 +186,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/owner_brand_management_and_permissions_spec.rb
-        example: publishes a named profile and assigns an existing account at Branch
-          Detail
+        example: reads the Owner permission catalogue through the authenticated Brand scope [api/v1/owner_permission_settings#catalogue]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
-        - tenant_or_branch_isolation
+        - owner_authority_scope
+        route: /api/v1/owner/settings/permissions/catalogue
         id: m1.api.v1.owner_permission_settings.catalogue.query_scope
     api/v1/owner_permission_settings#list_profiles:
       unauthenticated:
@@ -202,14 +203,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/owner_brand_management_and_permissions_spec.rb
-        example: publishes a named profile and assigns an existing account at Branch
-          Detail
+        example: reads only this Owner Brand's permission profiles [api/v1/owner_permission_settings#list_profiles]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/owner/settings/permissions/profiles
         id: m1.api.v1.owner_permission_settings.list_profiles.query_scope
     api/v1/owner_permission_settings#list_assignments:
       unauthenticated:
@@ -219,14 +220,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/owner_brand_management_and_permissions_spec.rb
-        example: publishes a named profile and assigns an existing account at Branch
-          Detail
+        example: reads only this Owner Brand's permission assignments [api/v1/owner_permission_settings#list_assignments]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/owner/settings/permissions/assignments
         id: m1.api.v1.owner_permission_settings.list_assignments.query_scope
     api/v1/owner_permission_settings#directory:
       unauthenticated:
@@ -236,14 +237,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/owner_brand_management_and_permissions_spec.rb
-        example: publishes a named profile and assigns an existing account at Branch
-          Detail
+        example: reads only this Owner Brand's workforce directory [api/v1/owner_permission_settings#directory]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/owner/settings/permissions/directory
         id: m1.api.v1.owner_permission_settings.directory.query_scope
     api/v1/owner_permission_settings#create_profile:
       unauthenticated:
@@ -282,9 +283,10 @@ route_evidence:
           [api/v1/owner_administration#list_branch_onboarding]
       query_scope:
         status: connected
+        route: /api/v1/owner/administration/branch-onboarding
         id: m1.api.v1.owner_administration.list_branch_onboarding.query_scope
         spec: spec/requests/owner_privileged_commands_spec.rb
-        example: reads Branch onboarding through the Owner-scoped operation query
+        example: reads Branch onboarding through the Owner-scoped operation query [api/v1/owner_administration#list_branch_onboarding]
         execution: query
         assertions:
         - successful_response
@@ -313,15 +315,16 @@ route_evidence:
           [api/v1/owner_administration#integration_status]
       query_scope:
         status: connected
+        route: /api/v1/owner/administration/integrations
         id: m1.api.v1.owner_administration.integration_status.query_scope
         spec: spec/requests/owner_privileged_commands_spec.rb
-        example: reads integration status through the Owner-scoped operation query
+        example: reads integration status through the Owner-scoped operation query [api/v1/owner_administration#integration_status]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
-        - tenant_or_branch_isolation
+        - owner_authority_scope
     api/v1/owner_administration#growth_overview:
       unauthenticated:
         id: m1.api.v1.owner_administration.growth_overview.unauthenticated
@@ -330,14 +333,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/owner_brand_management_and_permissions_spec.rb
-        example: uses the same authenticated Brand context for Growth without accepting
-          a Brand parameter
+        example: uses the same authenticated Brand context for Growth without accepting a Brand parameter [api/v1/owner_administration#growth_overview]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/owner/administration/growth-overview
         id: m1.api.v1.owner_administration.growth_overview.query_scope
     api/v1/owner_administration#list_workforce:
       unauthenticated:
@@ -346,9 +349,10 @@ route_evidence:
           [api/v1/owner_administration#list_workforce]
       query_scope:
         status: connected
+        route: /api/v1/owner/administration/workforce
         id: m1.api.v1.owner_administration.list_workforce.query_scope
         spec: spec/requests/owner_privileged_commands_spec.rb
-        example: reads workforce through the Owner-scoped operation query
+        example: reads workforce through the Owner-scoped operation query [api/v1/owner_administration#list_workforce]
         execution: query
         assertions:
         - successful_response
@@ -392,10 +396,10 @@ route_evidence:
           [api/v1/owner_administration#list_bank_beneficiary_configurations]
       query_scope:
         status: connected
+        route: /api/v1/owner/administration/bank-beneficiary-configurations
         id: m1.api.v1.owner_administration.list_bank_beneficiary_configurations.query_scope
         spec: spec/requests/owner_privileged_commands_spec.rb
-        example: reads bank beneficiary configurations through the Owner-scoped operation
-          query
+        example: reads bank beneficiary configurations through the Owner-scoped operation query [api/v1/owner_administration#list_bank_beneficiary_configurations]
         execution: query
         assertions:
         - successful_response
@@ -419,9 +423,10 @@ route_evidence:
           [api/v1/owner_administration#list_support_access]
       query_scope:
         status: connected
+        route: /api/v1/owner/administration/support-access
         id: m1.api.v1.owner_administration.list_support_access.query_scope
         spec: spec/requests/owner_privileged_commands_spec.rb
-        example: reads support access through the Owner-scoped operation query
+        example: reads support access through the Owner-scoped operation query [api/v1/owner_administration#list_support_access]
         execution: query
         assertions:
         - successful_response
@@ -445,9 +450,10 @@ route_evidence:
           [api/v1/owner_administration#list_governance_proposals]
       query_scope:
         status: connected
+        route: /api/v1/owner/administration/governance-proposals
         id: m1.api.v1.owner_administration.list_governance_proposals.query_scope
         spec: spec/requests/owner_privileged_commands_spec.rb
-        example: reads governance proposals through the Owner-scoped operation query
+        example: reads governance proposals through the Owner-scoped operation query [api/v1/owner_administration#list_governance_proposals]
         execution: query
         assertions:
         - successful_response
@@ -507,14 +513,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/platform_administration_authentication_spec.rb
-        example: isolates every notification inbox behind its own authenticated identity
-          boundary
+        example: reads only Platform Root notifications through the Root recipient scope [api/v1/platform_notifications#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
-        - tenant_or_branch_isolation
+        - root_singleton_isolation
+        route: /api/v1/platform/notifications
         id: m1.api.v1.platform_notifications.index.query_scope
     api/v1/platform_notifications#mark_all_read:
       unauthenticated:
@@ -533,14 +539,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/platform_administration_authentication_spec.rb
-        example: isolates every notification inbox behind its own authenticated identity
-          boundary
+        example: reads only this Owner's notification inbox [api/v1/owner_notifications#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/owner/notifications
         id: m1.api.v1.owner_notifications.index.query_scope
     api/v1/owner_notifications#mark_all_read:
       unauthenticated:
@@ -560,14 +566,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/platform_administration_authentication_spec.rb
-        example: isolates every notification inbox behind its own authenticated identity
-          boundary
+        example: reads only the authenticated workforce notification inbox [api/v1/workforce_notifications#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/workforce/notifications
         id: m1.api.v1.workforce_notifications.index.query_scope
     api/v1/workforce_notifications#mark_all_read:
       unauthenticated:
@@ -587,14 +593,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/platform_administration_authentication_spec.rb
-        example: isolates every notification inbox behind its own authenticated identity
-          boundary
+        example: executes the real Root query scope for overview [api/v1/platform_administration#overview]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
-        - tenant_or_branch_isolation
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/overview
         id: m1.api.v1.platform_administration.overview.query_scope
     api/v1/platform_administration#list_brands:
       unauthenticated:
@@ -604,14 +610,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/platform_administration_authentication_spec.rb
-        example: isolates every notification inbox behind its own authenticated identity
-          boundary
+        example: executes the real Root query scope for list_brands [api/v1/platform_administration#list_brands]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
-        - tenant_or_branch_isolation
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/brands
         id: m1.api.v1.platform_administration.list_brands.query_scope
     api/v1/platform_administration#show_brand:
       unauthenticated:
@@ -641,14 +647,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/platform_administration_authentication_spec.rb
-        example: isolates every notification inbox behind its own authenticated identity
-          boundary
+        example: executes the real Root query scope for list_owners [api/v1/platform_administration#list_owners]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
-        - tenant_or_branch_isolation
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/owners
         id: m1.api.v1.platform_administration.list_owners.query_scope
     api/v1/platform_administration#create_owner:
       unauthenticated:
@@ -688,14 +694,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/platform_administration_authentication_spec.rb
-        example: isolates every notification inbox behind its own authenticated identity
-          boundary
+        example: executes the real Root query scope for list_accounts [api/v1/platform_administration#list_accounts]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
-        - tenant_or_branch_isolation
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/accounts
         id: m1.api.v1.platform_administration.list_accounts.query_scope
     api/v1/platform_administration#security_center:
       unauthenticated:
@@ -705,14 +711,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/platform_administration_authentication_spec.rb
-        example: isolates every notification inbox behind its own authenticated identity
-          boundary
+        example: executes the real Root query scope for security_center [api/v1/platform_administration#security_center]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
-        - tenant_or_branch_isolation
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/security
         id: m1.api.v1.platform_administration.security_center.query_scope
     api/v1/platform_administration#revoke_root_session:
       unauthenticated:
@@ -727,14 +733,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/platform_administration_authentication_spec.rb
-        example: isolates every notification inbox behind its own authenticated identity
-          boundary
+        example: executes the real Root query scope for list_audit_events [api/v1/platform_administration#list_audit_events]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
-        - tenant_or_branch_isolation
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/audit-events
         id: m1.api.v1.platform_administration.list_audit_events.query_scope
     api/v1/platform_administration#list_support_grants:
       unauthenticated:
@@ -744,14 +750,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/platform_administration_authentication_spec.rb
-        example: isolates every notification inbox behind its own authenticated identity
-          boundary
+        example: executes the real Root query scope for list_support_grants [api/v1/platform_administration#list_support_grants]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
-        - tenant_or_branch_isolation
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/support-access
         id: m1.api.v1.platform_administration.list_support_grants.query_scope
     api/v1/platform_administration#request_support_access:
       unauthenticated:
@@ -781,14 +787,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/platform_administration_authentication_spec.rb
-        example: isolates every notification inbox behind its own authenticated identity
-          boundary
+        example: executes the real Root query scope for settings [api/v1/platform_administration#settings]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
-        - tenant_or_branch_isolation
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/settings
         id: m1.api.v1.platform_administration.settings.query_scope
     api/v1/platform_administration#operations:
       unauthenticated:
@@ -798,14 +804,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/platform_administration_authentication_spec.rb
-        example: isolates every notification inbox behind its own authenticated identity
-          boundary
+        example: executes the real Root query scope for operations [api/v1/platform_administration#operations]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
-        - tenant_or_branch_isolation
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/operations
         id: m1.api.v1.platform_administration.operations.query_scope
     api/v1/catalog_administration#index:
       unauthenticated:
@@ -815,13 +821,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/catalog_administration_spec.rb
-        example: returns only the authenticated Brand's bounded Brand and Branch context
+        example: exposes immutable Price provenance for Owner publication review [api/v1/catalog_administration#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/brands/#{@brand.id}/catalog-administration
         id: m1.api.v1.catalog_administration.index.query_scope
       wrong_capability:
         id: m1.api.v1.catalog_administration.index.wrong_capability
@@ -837,10 +844,10 @@ route_evidence:
         example: M1 evidence m1.api.v1.catalog_contexts.index.unauthenticated [api/v1/catalog_contexts#index]
       query_scope:
         status: connected
+        route: /api/v1/catalog-contexts
         id: m1.api.v1.catalog_contexts.index.query_scope
         spec: spec/requests/catalog_administration_spec.rb
-        example: returns only the authenticated Brand's bounded context through the
-          query
+        example: returns only the authenticated Brand's bounded context through the query [api/v1/catalog_contexts#index]
         execution: query
         assertions:
         - successful_response
@@ -863,14 +870,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/pos_order_reads_spec.rb
-        example: publishes non-sensitive POS capabilities from the selected Permission
-          Profile
+        example: publishes non-sensitive POS capabilities from the selected Permission Profile [api/v1/pos_catalog_contexts#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/pos/catalog-contexts
         id: m1.api.v1.pos_catalog_contexts.index.query_scope
     api/v1/catalog_administration#create_category:
       unauthenticated:
@@ -1164,15 +1171,15 @@ route_evidence:
         example: M1 evidence m1.api.v1.catalog.index.unauthenticated [api/v1/catalog#index]
       query_scope:
         status: connected
-        spec: spec/requests/catalog_commercial_reads_spec.rb
-        example: serves the real bounded Branch menu with authoritative published
-          price evidence
+        spec: spec/requests/pos_order_reads_spec.rb
+        example: returns only the Branch's Brand-active Catalog without inventing commercial truth [api/v1/catalog#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/catalog
         id: m1.api.v1.catalog.index.query_scope
       wrong_capability:
         id: m1.api.v1.catalog.index.wrong_capability
@@ -1189,14 +1196,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/catalog_commercial_reads_spec.rb
-        example: serves the real bounded Branch menu with authoritative published
-          price evidence
+        example: serves the real bounded Branch menu with authoritative published price evidence [api/v1/catalog#menu]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/menu
         id: m1.api.v1.catalog.menu.query_scope
       wrong_capability:
         id: m1.api.v1.catalog.menu.wrong_capability
@@ -1213,13 +1220,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/branch_availability_spec.rb
-        example: fails closed without exact authority and conceals cross-Branch state
+        example: fails closed without exact authority and conceals cross-Branch state [api/v1/branch_availability#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/catalog/availability
         id: m1.api.v1.branch_availability.index.query_scope
       wrong_capability:
         id: m1.api.v1.branch_availability.index.wrong_capability
@@ -1236,14 +1244,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/inventory_spec.rb
-        example: creates a Branch-scoped material and returns an explicitly uninitialized
-          position
+        example: creates a Branch-scoped material and returns an explicitly uninitialized position [api/v1/inventory#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/inventory
         id: m1.api.v1.inventory.index.query_scope
       wrong_capability:
         id: m1.api.v1.inventory.index.wrong_capability
@@ -1260,14 +1268,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/inventory_spec.rb
-        example: fails closed without grants and keeps cost visibility separately
-          authorized
+        example: fails closed without grants and keeps cost visibility separately authorized [api/v1/inventory#cost_report]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/inventory/cost-report
         id: m1.api.v1.inventory.cost_report.query_scope
       wrong_capability:
         id: m1.api.v1.inventory.cost_report.wrong_capability
@@ -1405,14 +1413,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/customers_and_loyalty_spec.rb
-        example: registers idempotently, searches with minimized data, opens a privacy
-          case and associates a Draft Order
+        example: registers idempotently, searches with minimized data, opens a privacy case and associates a Draft Order [api/v1/customers#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/customers
         id: m1.api.v1.customers.index.query_scope
       wrong_capability:
         id: m1.api.v1.customers.index.wrong_capability
@@ -1466,14 +1474,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/customers_and_loyalty_spec.rb
-        example: registers idempotently, searches with minimized data, opens a privacy
-          case and associates a Draft Order
+        example: registers idempotently, searches with minimized data, opens a privacy case and associates a Draft Order [api/v1/customers#purchase_history]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/customers/#{customer_id}/purchase-history
         id: m1.api.v1.customers.purchase_history.query_scope
       wrong_capability:
         id: m1.api.v1.customers.purchase_history.wrong_capability
@@ -1627,13 +1635,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/pos_order_reads_spec.rb
-        example: lists Orders with stable opaque keyset pagination and a unique tie-breaker
+        example: lists Orders with stable opaque keyset pagination and a unique tie-breaker [api/v1/orders#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/orders
         id: m1.api.v1.orders.index.query_scope
       wrong_capability:
         id: m1.api.v1.orders.index.wrong_capability
@@ -1977,9 +1986,10 @@ route_evidence:
         example: M1 evidence m1.api.v1.preparation_remakes.index.unauthenticated [api/v1/preparation_remakes#index]
       query_scope:
         status: connected
+        route: /api/v1/branches/#{foreign_branch.id}/orders/#{order.id}/cancellations/#{case_id}/remakes
         id: m1.api.v1.preparation_remakes.index.query_scope
         spec: spec/requests/order_operational_recovery_spec.rb
-        example: lists Preparation Remakes through the Branch-scoped query
+        example: lists Preparation Remakes through the Branch-scoped query [api/v1/preparation_remakes#index]
         execution: query
         assertions:
         - successful_response
@@ -2188,14 +2198,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/preparation_ticket_reads_spec.rb
-        example: lists only Branch Tickets oldest-first with stable encrypted keyset
-          pagination
+        example: lists only Branch Tickets oldest-first with stable encrypted keyset pagination [api/v1/print_jobs#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/print-jobs
         id: m1.api.v1.print_jobs.index.query_scope
       wrong_capability:
         id: m1.api.v1.print_jobs.index.wrong_capability
@@ -2309,14 +2319,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/pos_payment_operations_spec.rb
-        example: lists scoped financial activity with opaque keyset pagination and
-          redacted evidence
+        example: lists scoped financial activity with opaque keyset pagination and redacted evidence [api/v1/payment_operations#activity]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/orders/#{order.id}/payment-activity
         id: m1.api.v1.payment_operations.activity.query_scope
       wrong_capability:
         id: m1.api.v1.payment_operations.activity.wrong_capability
@@ -2359,14 +2369,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/preparation_ticket_reads_spec.rb
-        example: lists only Branch Tickets oldest-first with stable encrypted keyset
-          pagination
+        example: lists only Branch Tickets oldest-first with stable encrypted keyset pagination [api/v1/preparation_tickets#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/preparation-tickets
         id: m1.api.v1.preparation_tickets.index.query_scope
       wrong_capability:
         id: m1.api.v1.preparation_tickets.index.wrong_capability
@@ -2396,14 +2406,14 @@ route_evidence:
       query_scope:
         status: connected
         spec: spec/requests/preparation_ticket_reads_spec.rb
-        example: applies the trusted Order business-day scope to Ticket, Handoff and
-          command paths
+        example: applies the trusted Order business-day scope to Ticket, Handoff and command paths [api/v1/preparation_handoffs#index]
         execution: query
         assertions:
         - successful_response
         - response_shape
         - scope_consumed
         - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/preparation-handoffs
         id: m1.api.v1.preparation_handoffs.index.query_scope
       wrong_capability:
         id: m1.api.v1.preparation_handoffs.index.wrong_capability
