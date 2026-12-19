@@ -17,6 +17,7 @@ type OwnerPlatformContextValue = {
   brandStatus: string
   branches: OwnerDashboardBranchOption[]
   selectedBranchId: string | null
+  selectedBranchName: string | null
   branchLoading: boolean
   contextLoading: boolean
   registerRefresh: (handler: (() => void) | null) => () => void
@@ -147,6 +148,7 @@ function OwnerPlatformShell({
     brandStatus,
     branches,
     selectedBranchId,
+    selectedBranchName: branches.find((branch) => branch.id === selectedBranchId)?.name ?? null,
     branchLoading,
     contextLoading,
     registerRefresh,

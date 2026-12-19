@@ -137,15 +137,12 @@ function CatalogCommercialPanel({
                   <details className="w-full rounded-md border border-border px-3 py-2 text-xs">
                     <summary className="cursor-pointer font-medium">Nguồn gốc và bằng chứng công bố</summary>
                     <dl className="mt-2 grid gap-1.5 text-muted-foreground sm:grid-cols-[10rem_minmax(0,1fr)]">
-                      <dt>Phiên bản giá</dt><dd className="break-all font-mono">{price.id}</dd>
-                      <dt>Yêu cầu tạo</dt><dd className="break-all font-mono">{price.creation_request_id}</dd>
-                      <dt>Tác nhân tạo</dt>
-                      <dd className="break-all font-mono">{price.created_by_actor_id ?? "Chưa xác minh người tạo lịch sử"}</dd>
+                      <dt>Người tạo</dt>
+                      <dd>{price.creation_provenance_status === "future_actor_bound" ? "Đã xác minh Owner đang đăng nhập" : price.creation_provenance_status === "historical_actor_verified" ? "Đã xác minh từ lịch sử" : "Chưa xác minh từ lịch sử"}</dd>
                       <dt>Đã gửi duyệt</dt><dd>{formatEvidenceTime(price.submitted_at)}</dd>
                       <dt>Đã công bố</dt><dd>{formatEvidenceTime(price.published_at)}</dd>
                       <dt>Đã hủy</dt><dd>{formatEvidenceTime(price.cancelled_at)}</dd>
-                      <dt>Quyết định công bố</dt>
-                      <dd className="break-all font-mono">{price.publication_decision_reference ?? "Chưa ghi nhận"}</dd>
+                      <dt>Quyết định công bố</dt><dd>{price.publication_decision_reference ? "Đã ghi nhận" : "Chưa ghi nhận"}</dd>
                     </dl>
                   </details>
                 </CardContent>

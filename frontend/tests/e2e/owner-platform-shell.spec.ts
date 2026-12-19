@@ -5,6 +5,7 @@ const brandId = "00000000-0000-4000-8000-00000000000a"
 
 const ownerRoutes = [
   { path: "/owner/dashboard", heading: "Tổng quan After four" },
+  { path: "/owner/menu", heading: "Thực đơn" },
   { path: "/owner/administration", heading: "Quản trị thương hiệu" },
   { path: "/owner/settings/permissions", heading: "Cài đặt quyền" },
   { path: "/owner/growth", heading: "Tăng trưởng và mức độ hoàn thiện nền tảng" },
@@ -117,6 +118,7 @@ async function mockOwnerPlatform(page: Page) {
     if (path === "/api/v1/owner/administration/integrations") return json(route, { data: { integrations: [] } })
     if (path === "/api/v1/owner/administration/growth-overview") return json(route, { data: { branches: [], totals: {} } })
     if (path === "/api/v1/owner/notifications") return json(route, { data: { notifications: [], unread_count: 0 }, meta: { page: 1, per_page: 20, total_count: 0, total_pages: 0 } })
+    if (path.includes("/catalog-administration")) return json(route, catalogPayload())
     if (path === "/api/v1/auth/session" || path === "/api/v1/platform/root/session") return json(route, { error: { code: "authentication_required" } }, 401)
     return json(route, { error: { code: "not_found" } }, 404)
   })
@@ -133,6 +135,23 @@ function dashboardPayload() {
 
 function branchContextPayload() {
   return { data: { type: "owner_branch_context", id: "owner-branch-context", attributes: { selected_branch_id: null, version: 1, role_key: "owner", capability_codes: [], branches: [{ id: "branch-one", name: "Hai Bà Trưng", timezone_name: "Asia/Ho_Chi_Minh" }] } } }
+}
+
+function catalogPayload() {
+  return { data: { type: "catalog_administration", id: brandId, attributes: {
+    brand_id: brandId,
+    branch_id: "branch-one",
+    categories: [],
+    products: [],
+    variants: [],
+    modifier_groups: [],
+    modifier_applications: [],
+    price_versions: [],
+    branch_assortment: [],
+    branch_menu: null,
+    collection_bounds: { limits: {}, truncated: [] },
+    policy_gates: { price_publication: "owner_decision_required", price_publication_decision: "CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY" },
+  } } }
 }
 
 async function json(route: Route, body: unknown, status = 200) {
