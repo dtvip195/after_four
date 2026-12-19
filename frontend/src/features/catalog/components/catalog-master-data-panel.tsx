@@ -68,7 +68,7 @@ function CatalogMasterDataPanel({
               )}
             />
             <p className="text-xs text-muted-foreground">
-              Vòng đời bị khóa bởi ODB-CAT-39; không có nút giả lập.
+              Vòng đời sản phẩm đang chờ chính sách của Chủ sở hữu; hệ thống không hiển thị thao tác giả.
             </p>
           </EntityCard>
         ))}

@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react"
 
-import { catalogMutation } from "@/features/catalog/catalog-api"
+import { catalogMutation, type CatalogRequest } from "@/features/catalog/catalog-api"
 import { catalogLifecycleActionLabel } from "@/features/catalog/catalog-labels"
 
 type RunMutation = (action: () => Promise<unknown>, message: string) => Promise<void>
@@ -18,10 +18,12 @@ function useCatalogAdministrationMutations({
   brandId,
   branchId,
   runMutation,
+  request,
 }: {
   brandId: string
   branchId: string
   runMutation: RunMutation
+  request?: CatalogRequest
 }) {
   const mutate = useCallback(
     (
@@ -30,8 +32,8 @@ function useCatalogAdministrationMutations({
       body: Record<string, unknown> | undefined,
       options: VersionOptions,
       message: string
-    ) => runMutation(() => catalogMutation(path, method, body, options), message),
-    [runMutation]
+    ) => runMutation(() => catalogMutation(path, method, body, options, request), message),
+    [request, runMutation]
   )
 
   return useMemo(() => ({

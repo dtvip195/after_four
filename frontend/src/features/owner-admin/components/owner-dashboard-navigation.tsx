@@ -1,4 +1,4 @@
-import { Bell, ChartNoAxesCombined, LayoutDashboard, Menu, Settings2, Store, UsersRound } from "lucide-react"
+import { Bell, ChartNoAxesCombined, ClipboardList, LayoutDashboard, Menu, Settings2, Store, UsersRound } from "lucide-react"
 import { useState } from "react"
 import { Link, useLocation } from "react-router"
 
@@ -14,6 +14,7 @@ import {
 
 const navigationItems = [
   { label: "Tổng quan", href: "/owner/dashboard", icon: LayoutDashboard },
+  { label: "Thực đơn", href: "/owner/menu", icon: ClipboardList },
   { label: "Quản trị thương hiệu", href: "/owner/administration", icon: Store },
   { label: "Chi nhánh", href: "/owner/administration#owner-branches", icon: Store },
   { label: "Quản lý và nhân viên", href: "/owner/administration#owner-workforce", icon: UsersRound },

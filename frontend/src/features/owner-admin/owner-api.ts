@@ -14,7 +14,7 @@ type BusinessActionIntent = {
 }
 
 async function ownerRequest(path: string, options: {
-  method?: "GET" | "POST" | "PATCH" | "DELETE"
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   body?: unknown
   csrf?: boolean
   headers?: Record<string, string>

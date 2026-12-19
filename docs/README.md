@@ -38,6 +38,7 @@ The registers route readers to detail instead of restating it. If a register con
 - API surface: [API Contract](architecture/after_four_api_contract.md) and [API Error Catalog](architecture/after_four_api_error_catalog.md).
 - Data model: [Data Dictionary](architecture/after_four_data_dictionary.md), [Data Integrity Rules](architecture/after_four_data_integrity_rules.md), and [ERD](architecture/after_four_erd.md).
 - Frontend design history: [`design/`](design/).
+- Owner Catalog/Menu UI scope and policy boundary: [Owner Catalog/Menu UI](development/after_four_owner_catalog_menu.md).
 - Testing standards: [Testing Standards](development/after_four_testing_standards.md).
 - Recurring manual Development and Production updates: [Manual deployment runbook](../DEPLOY.md).
 - Local macOS container setup: [Local Docker first build](development/after_four_local_docker_first_build.md).
