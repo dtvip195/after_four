@@ -28,6 +28,18 @@ Primary-source research and release evidence are recorded in [Core platform depe
 
 These are technical capability dependencies. They do not own authorization, Organization/Branch scope, business state, money, audit evidence or other Domain rules.
 
+## Transitive lockfile security updates
+
+The lockfile records `crass 1.0.10` (up from `1.0.8`) as the resolver-selected
+transitive dependency of `loofah 2.25.3`, which is used by Rails' HTML
+sanitizer. This is a lockfile-only maintenance update: `crass` is not a direct
+application dependency and no source code or runtime capability depends on its
+API. The update keeps the resolved sanitizer dependency on the maintained
+release selected by Bundler while preserving the existing direct Gemfile
+constraints. Reviewers should verify the committed `backend/Gemfile.lock`
+against the repository's Bundler version; no production deployment or service
+activation is implied by this lockfile change.
+
 ## Pagination convention
 
 `Platform::Pagination::Application::PageRequest` is the framework-independent input contract:

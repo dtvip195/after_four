@@ -1,8 +1,11 @@
 import { execFileSync } from "node:child_process"
+import { createHmac, randomBytes } from "node:crypto"
 import path from "node:path"
+import type { Page } from "@playwright/test"
 
 type PlatformFixture = {
   bootstrap_token: string
+  device_identity: string
 }
 
 const backendDirectory = path.resolve(import.meta.dirname, "../../../backend")
@@ -55,5 +58,36 @@ function seedBranchReadiness(brandSlug: string, branchName: string) {
   )
 }
 
-export { freshRootTotp, seedBranchReadiness, seedPlatformFixture, totpCode }
+function installManagedDeviceIngress(page: Page, deviceIdentity: string) {
+  const signingKey = process.env.AFTER_FOUR_E2E_DEVICE_SIGNING_KEY
+  if (!signingKey) throw new Error("AFTER_FOUR_E2E_DEVICE_SIGNING_KEY is required")
+
+  return page.route("**/api/v1/platform/**", async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const timestamp = Math.floor(Date.now() / 1000).toString()
+    const nonce = randomBytes(18).toString("base64url")
+    const canonical = [
+      "after-four-root-device-v1",
+      request.method().toUpperCase(),
+      url.pathname,
+      deviceIdentity,
+      timestamp,
+      nonce,
+    ].join("\n")
+    const proof = createHmac("sha256", signingKey).update(canonical).digest("hex")
+    await route.continue({
+      headers: {
+        ...request.headers(),
+        "x-after-four-device-id": deviceIdentity,
+        "x-after-four-device-timestamp": timestamp,
+        "x-after-four-device-nonce": nonce,
+        "x-after-four-device-proof": proof,
+        "x-after-four-ingress-plane": "private-root",
+      },
+    })
+  })
+}
+
+export { freshRootTotp, installManagedDeviceIngress, seedBranchReadiness, seedPlatformFixture, totpCode }
 export type { PlatformFixture }

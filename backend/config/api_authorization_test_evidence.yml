@@ -1,8 +1,9 @@
 version: 1
 
-# Evidence IDs are stable matrix references. The verifier requires both the
-# file and the literal RSpec identifier to exist; a file path alone is not
-# accepted as proof.
+# These IDs cover shared policy, freshness and ingress controls. Protected
+# route/action evidence is declared separately in
+# `api_authorization_route_evidence.yml`; a controller-wide suite is never
+# accepted as route-level proof.
 evidence:
   policy_action_matrix:
     spec: spec/policies/api/v1/authorization_policies_spec.rb
@@ -31,6 +32,21 @@ evidence:
   resend_stale_timestamp:
     spec: spec/domains/platform/notifications/resend_webhook_verifier_spec.rb
     identifier: rejects a correctly signed event whose SDK timestamp tolerance has expired
+  password_authentication:
+    spec: spec/requests/identity_sessions_spec.rb
+    identifier: logs in with a generic safe response and an opaque protected cookie
+  mobile_authentication:
+    spec: spec/requests/mobile_identity_sessions_spec.rb
+    identifier: issues a no-store opaque bearer credential without changing the web cookie contract
+  invitation_ingress:
+    spec: spec/requests/workforce_public_credentials_spec.rb
+    identifier: rejects both token-bearing flows before dispatch when the browser origin is not trusted
+  recovery_ingress:
+    spec: spec/requests/workforce_public_credentials_spec.rb
+    identifier: rejects both token-bearing flows before dispatch when the browser origin is not trusted
+  catch_all_404:
+    spec: spec/requests/api_error_response_spec.rb
+    identifier: returns the canonical error envelope and correlation ID for an unknown v1 route
 
 controller_suites:
   api/v1/auth/sessions: { spec: spec/requests/identity_sessions_spec.rb, identifier: Identity sessions }
@@ -79,19 +95,19 @@ controller_suites:
 public_security_models:
   public_credentials:
     controls: password verification, exact tenant identifier, failure throttling, no-store response
-    evidence: []
+    evidence: [password_authentication, mobile_authentication]
   platform_root_ceremony:
     controls: private proxy plane, approved managed-device proof, one-time nonce, ceremony credential, throttling
     evidence: [root_device_and_session]
   invitation_token:
-    controls: high-entropy expiring single-use token, tenant-bound persistence, same-origin request, no-store response
-    evidence: []
+    controls: same-origin request, generic failure response, no-store response, credential non-disclosure
+    evidence: [invitation_ingress]
   recovery_token:
-    controls: high-entropy expiring single-use token, account binding, same-origin request, throttling, no-store response
-    evidence: []
+    controls: same-origin request, generic failure response, no-store response, credential non-disclosure
+    evidence: [recovery_ingress]
   signed_webhook:
     controls: pinned Resend SDK signature and timestamp verification, provider event replay key, request throttling
     evidence: [resend_current_and_tamper, resend_stale_timestamp]
   catch_all:
     controls: deterministic resource-independent 404 with no lookup
-    evidence: []
+    evidence: [catch_all_404]

@@ -3,6 +3,9 @@ require "rails_helper"
 RSpec.describe "Inventory API", type: :request do
   let(:brand) { create(:brand_record) }
   let(:branch) { create(:branch_record, brand: brand) }
+  let(:other_brand) { create(:brand_record) }
+  let(:other_branch) { create(:branch_record, brand: other_brand) }
+  let(:peer_branch) { create(:branch_record, brand: brand) }
   let(:approver) { create(:identity_user_record, brand_id: brand.id) }
   let(:password) { "correct horse battery staple" }
   let(:owner) do
@@ -97,6 +100,22 @@ RSpec.describe "Inventory API", type: :request do
       "valuation_method" => "moving_weighted_average",
       "inventory_value_assurance" => "verified_internal_source"
     )
+  end
+
+  it "does not expand inventory reads to an unselected Branch or foreign Brand" do
+    cookie, = sign_in_owner
+    grant_workforce_capability("pos.inventory.read")
+
+    get "/api/v1/branches/#{branch.id}/inventory", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "attributes")).to include("positions")
+
+    [ peer_branch, other_branch ].each do |unselected_branch|
+      get "/api/v1/branches/#{unselected_branch.id}/inventory",
+        headers: { "Cookie" => cookie }
+      expect(response).to have_http_status(:not_found), response.body
+      expect(response.parsed_body.dig("error", "code")).to eq("resource_not_found")
+    end
   end
 
   it "uses the Permission Profile capability without a separate workforce MFA step" do

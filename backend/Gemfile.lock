@@ -105,7 +105,7 @@ GEM
     cose (1.4.0)
       cbor (~> 0.6.2.2)
       openssl-signature_algorithm (~> 1.0)
-    crass (1.0.8)
+    crass (1.0.10)
     csv (3.3.7)
     date (3.6.0)
     debug (1.11.1)

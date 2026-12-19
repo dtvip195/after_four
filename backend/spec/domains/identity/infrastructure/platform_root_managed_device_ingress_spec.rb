@@ -45,6 +45,18 @@ RSpec.describe Identity::Infrastructure::Security::PlatformRootManagedDeviceIngr
     expect(verifier.verify(signed_request(identity: "sha256:unregistered-device-certificate"))).to be_nil
   end
 
+  it "bypasses proof processing safely when Root ingress is disabled without a signing key" do
+    disabled_verifier = described_class.new(
+      signing_key: nil,
+      private_proxy_networks: [ IPAddr.new("172.28.3.0/24") ],
+      enforced: false,
+      clock: -> { now }
+    )
+
+    expect(disabled_verifier.verify(signed_request)).to be_nil
+    expect(Identity::Infrastructure::Persistence::PlatformRootDeviceProofRecord.count).to eq(0)
+  end
+
   it "rejects a correctly signed proof as soon as the approved device is revoked" do
     device.update!(status: "revoked", revoked_at: now, revocation_reason: "Thiết bị thất lạc")
 

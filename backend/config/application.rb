@@ -3,6 +3,7 @@ require_relative "../lib/platform/background_job_configuration"
 require_relative "../lib/platform/cache_configuration"
 require_relative "../lib/platform/structured_log_formatter"
 require_relative "../lib/platform/payment_window_configuration"
+require_relative "../lib/platform_root_ingress_configuration"
 
 require "rails"
 # Pick the frameworks you want:
@@ -111,10 +112,21 @@ module Backend
         config.x.platform_auth.managed_device_enforced = false
       end
     else
-      config.x.platform_auth.private_proxy_networks = [].freeze
-      config.x.platform_auth.device_ingress_signing_key =
-        ENV.fetch("PLATFORM_ROOT_INGRESS_SIGNING_KEY", "development-only-root-ingress-key")
-      config.x.platform_auth.managed_device_enforced = false
+      private_root_proxy_cidrs = ENV.fetch("PRIVATE_ROOT_PROXY_CIDRS", "").split(",").map(&:strip)
+        .reject(&:empty?)
+      config.x.platform_auth.private_proxy_networks = private_root_proxy_cidrs.map do |cidr|
+        IPAddr.new(cidr)
+      end.freeze
+      managed_device_enforced = ENV.fetch("PLATFORM_ROOT_MANAGED_DEVICE_ENFORCED", "false")
+      ingress_configuration = PlatformRootIngressConfiguration.resolve(
+        environment: Rails.env,
+        enforced: managed_device_enforced,
+        signing_key: ENV["PLATFORM_ROOT_INGRESS_SIGNING_KEY"]
+      )
+      config.x.platform_auth.device_ingress_signing_key = ingress_configuration.fetch(:signing_key)
+      config.x.platform_auth.managed_device_enforced = ingress_configuration.fetch(
+        :managed_device_enforced
+      )
     end
 
     config.x.identity.browser_origin = if Rails.env.production?

@@ -42,6 +42,45 @@ RSpec.describe "Identity sessions", type: :request do
     expect(response.headers["Cache-Control"]).to include("no-store")
   end
 
+  it "reads only the authenticated workforce notification inbox" do
+    notification_record = Platform::Notifications::Infrastructure::Persistence::NotificationRecord
+    notification_record.create!(
+      recipient_kind: "workforce",
+      recipient_reference: user.id,
+      source_event_key: "m1-workforce-notification",
+      event_type: "workforce.shift.audit",
+      category: "operations",
+      severity: "info",
+      title: "Thông báo ca làm",
+      body: "Bằng chứng hộp thư nhân sự",
+      occurred_at: Time.current
+    )
+    notification_record.create!(
+      recipient_kind: "workforce",
+      recipient_reference: SecureRandom.uuid,
+      source_event_key: "m1-workforce-foreign-notification",
+      event_type: "workforce.foreign.audit",
+      category: "operations",
+      severity: "info",
+      title: "Thông báo khác",
+      body: "Bằng chứng hộp thư khác",
+      occurred_at: Time.current
+    )
+
+    post "/api/v1/auth/session",
+      params: { brand_id: brand.id, username: user.username, password: password },
+      headers: origin_headers,
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+
+    get "/api/v1/workforce/notifications", headers: origin_headers, as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    notifications = response.parsed_body.dig("data", "notifications")
+    expect(notifications.map { |item| item.fetch("event_type") }).to include("workforce.shift.audit")
+    expect(notifications.map { |item| item.fetch("event_type") }).not_to include("workforce.foreign.audit")
+  end
+
   it "returns the same failure contract for an unknown account and an invalid password" do
     responses = [
       { brand_id: brand.id, username: "unknown", password: password },

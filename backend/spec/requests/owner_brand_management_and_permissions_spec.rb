@@ -141,6 +141,131 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
       .to eq(0)
   end
 
+  it "lists only accounts belonging to the authenticated Owner Brand" do
+    own_account = create(:identity_user_record, brand_id: brand.id, username: "owner-query-account")
+    foreign_brand = create(:brand_record)
+    foreign_account = create(
+      :identity_user_record, brand_id: foreign_brand.id, username: "foreign-query-account"
+    )
+
+    get "/api/v1/owner/brand/accounts", headers: owner_headers, as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    accounts = response.parsed_body.fetch("accounts")
+    expect(accounts.map { |account| account.fetch("id") }).to include(own_account.id)
+    expect(accounts.map { |account| account.fetch("id") }).not_to include(foreign_account.id)
+  end
+
+  it "reads the Owner permission catalogue through the authenticated Brand scope" do
+    get "/api/v1/owner/settings/permissions/catalogue", as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body).to include("capabilities")
+    expect(response.parsed_body.fetch("capabilities")).to be_a(Hash)
+    expect(response.parsed_body.fetch("capabilities").values.flatten).not_to be_empty
+  end
+
+  it "reads only this Owner Brand's permission profiles" do
+    own_profile = AccessControl::Infrastructure::Persistence::PermissionProfileRecord.create!(
+      brand_id: brand.id,
+      name: "Own query profile",
+      description: "Own Brand query evidence",
+      status: "active"
+    )
+    foreign_brand = create(:brand_record)
+    foreign_profile = AccessControl::Infrastructure::Persistence::PermissionProfileRecord.create!(
+      brand_id: foreign_brand.id,
+      name: "Foreign query profile",
+      description: "Foreign Brand query evidence",
+      status: "active"
+    )
+
+    get "/api/v1/owner/settings/permissions/profiles", as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body).to have_key("profiles")
+    profiles = response.parsed_body.fetch("profiles")
+    expect(profiles.map { |profile| profile.fetch("id") }).to include(own_profile.id)
+    expect(profiles.map { |profile| profile.fetch("id") }).not_to include(foreign_profile.id)
+  end
+
+  it "reads only this Owner Brand's permission assignments" do
+    own_branch = create(:branch_record, brand:, platform_status: "active")
+    own_user = create(:identity_user_record, brand_id: brand.id, username: "own-assignment-query")
+    own_membership = create_permission_profile_membership(user: own_user, branch: own_branch)
+    foreign_brand = create(:brand_record)
+    foreign_branch = create(:branch_record, brand: foreign_brand, platform_status: "active")
+    foreign_user = create(
+      :identity_user_record, brand_id: foreign_brand.id, username: "foreign-assignment-query"
+    )
+    foreign_membership = create_permission_profile_membership(user: foreign_user, branch: foreign_branch)
+
+    get "/api/v1/owner/settings/permissions/assignments", as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body).to have_key("assignments")
+    assignments = response.parsed_body.fetch("assignments")
+    expect(assignments.map { |assignment| assignment.fetch("id") }).to include(own_membership.id)
+    expect(assignments.map { |assignment| assignment.fetch("id") }).not_to include(foreign_membership.id)
+  end
+
+  it "reads only this Owner Brand's workforce directory" do
+    own_branch = create(:branch_record, brand:, platform_status: "active")
+    own_account = create(:identity_user_record, brand_id: brand.id, username: "own-directory-query")
+    foreign_brand = create(:brand_record)
+    foreign_branch = create(:branch_record, brand: foreign_brand, platform_status: "active")
+    foreign_account = create(
+      :identity_user_record, brand_id: foreign_brand.id, username: "foreign-directory-query"
+    )
+
+    get "/api/v1/owner/settings/permissions/directory", as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body).to include("accounts", "branches", "published_revisions")
+    expect(response.parsed_body.fetch("accounts").map { |account| account.fetch("id") })
+      .to include(own_account.id)
+    expect(response.parsed_body.fetch("accounts").map { |account| account.fetch("id") })
+      .not_to include(foreign_account.id)
+    expect(response.parsed_body.fetch("branches").map { |branch| branch.fetch("id") })
+      .to include(own_branch.id)
+    expect(response.parsed_body.fetch("branches").map { |branch| branch.fetch("id") })
+      .not_to include(foreign_branch.id)
+    expect(response.parsed_body.fetch("published_revisions")).to be_an(Array)
+  end
+
+  it "reads only this Owner's notification inbox" do
+    notification_record = Platform::Notifications::Infrastructure::Persistence::NotificationRecord
+    notification_record.create!(
+      recipient_kind: "owner",
+      recipient_reference: owner.id,
+      source_event_key: "m1-owner-notification",
+      event_type: "owner.brand.audit",
+      category: "security",
+      severity: "important",
+      title: "Thông báo chủ sở hữu",
+      body: "Bằng chứng hộp thư của chủ sở hữu",
+      occurred_at: Time.current
+    )
+    notification_record.create!(
+      recipient_kind: "owner",
+      recipient_reference: SecureRandom.uuid,
+      source_event_key: "m1-owner-foreign-notification",
+      event_type: "owner.foreign.audit",
+      category: "security",
+      severity: "important",
+      title: "Thông báo khác",
+      body: "Bằng chứng hộp thư khác",
+      occurred_at: Time.current
+    )
+
+    get "/api/v1/owner/notifications", headers: owner_headers, as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    notifications = response.parsed_body.dig("data", "notifications")
+    expect(notifications.map { |item| item.fetch("event_type") }).to include("owner.brand.audit")
+    expect(notifications.map { |item| item.fetch("event_type") }).not_to include("owner.foreign.audit")
+  end
+
   it "publishes a named profile and assigns an existing account at Branch Detail" do
     post "/api/v1/owner/brand/branches",
       params: { name: "Đà Nẵng", timezone_name: "Asia/Ho_Chi_Minh" },

@@ -1,0 +1,2520 @@
+---
+version: 1
+route_evidence:
+  spec: spec/requests/api_authorization_route_evidence_spec.rb
+  execution: request
+  routes:
+    api/v1/auth/sessions#show:
+      unauthenticated:
+        id: m1.api.v1.auth.sessions.show.unauthenticated
+        example: M1 evidence m1.api.v1.auth.sessions.show.unauthenticated [api/v1/auth/sessions#show]
+    api/v1/auth/sessions#destroy:
+      unauthenticated:
+        id: m1.api.v1.auth.sessions.destroy.unauthenticated
+        example: M1 evidence m1.api.v1.auth.sessions.destroy.unauthenticated [api/v1/auth/sessions#destroy]
+    api/v1/workforce_branch_sessions#index:
+      unauthenticated:
+        id: m1.api.v1.workforce_branch_sessions.index.unauthenticated
+        example: M1 evidence m1.api.v1.workforce_branch_sessions.index.unauthenticated
+          [api/v1/workforce_branch_sessions#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/brand_scoped_workforce_authentication_spec.rb
+        example: lists all active Branch memberships and establishes one server-validated context [api/v1/workforce_branch_sessions#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/auth/session/branches
+        id: m1.api.v1.workforce_branch_sessions.index.query_scope
+    api/v1/workforce_branch_sessions#update:
+      unauthenticated:
+        id: m1.api.v1.workforce_branch_sessions.update.unauthenticated
+        example: M1 evidence m1.api.v1.workforce_branch_sessions.update.unauthenticated
+          [api/v1/workforce_branch_sessions#update]
+    api/v1/mobile/sessions#show:
+      unauthenticated:
+        id: m1.api.v1.mobile.sessions.show.unauthenticated
+        example: M1 evidence m1.api.v1.mobile.sessions.show.unauthenticated [api/v1/mobile/sessions#show]
+    api/v1/mobile/sessions#destroy:
+      unauthenticated:
+        id: m1.api.v1.mobile.sessions.destroy.unauthenticated
+        example: M1 evidence m1.api.v1.mobile.sessions.destroy.unauthenticated [api/v1/mobile/sessions#destroy]
+    api/v1/platform_root_authentication#show:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.show.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.show.unauthenticated
+          [api/v1/platform_root_authentication#show]
+    api/v1/platform_root_authentication#destroy:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.destroy.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.destroy.unauthenticated
+          [api/v1/platform_root_authentication#destroy]
+    api/v1/platform_root_authentication#migration_initialize:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.migration_initialize.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.migration_initialize.unauthenticated
+          [api/v1/platform_root_authentication#migration_initialize]
+    api/v1/platform_root_authentication#migration_restart:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.migration_restart.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.migration_restart.unauthenticated
+          [api/v1/platform_root_authentication#migration_restart]
+    api/v1/platform_root_authentication#migration_confirm:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.migration_confirm.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.migration_confirm.unauthenticated
+          [api/v1/platform_root_authentication#migration_confirm]
+    api/v1/owner_authentication#show:
+      unauthenticated:
+        id: m1.api.v1.owner_authentication.show.unauthenticated
+        example: M1 evidence m1.api.v1.owner_authentication.show.unauthenticated [api/v1/owner_authentication#show]
+    api/v1/owner_authentication#destroy:
+      unauthenticated:
+        id: m1.api.v1.owner_authentication.destroy.unauthenticated
+        example: M1 evidence m1.api.v1.owner_authentication.destroy.unauthenticated
+          [api/v1/owner_authentication#destroy]
+    api/v1/owner_branch_sessions#show:
+      unauthenticated:
+        id: m1.api.v1.owner_branch_sessions.show.unauthenticated
+        example: M1 evidence m1.api.v1.owner_branch_sessions.show.unauthenticated
+          [api/v1/owner_branch_sessions#show]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_pos_authorization_spec.rb
+        example: requires the server-selected Branch and gives ownership unrestricted history in that Branch [api/v1/owner_branch_sessions#show]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/owner/session/branches
+        id: m1.api.v1.owner_branch_sessions.show.query_scope
+    api/v1/owner_branch_sessions#update:
+      unauthenticated:
+        id: m1.api.v1.owner_branch_sessions.update.unauthenticated
+        example: M1 evidence m1.api.v1.owner_branch_sessions.update.unauthenticated
+          [api/v1/owner_branch_sessions#update]
+    api/v1/owner_authentication#step_up_options:
+      unauthenticated:
+        id: m1.api.v1.owner_authentication.step_up_options.unauthenticated
+        example: M1 evidence m1.api.v1.owner_authentication.step_up_options.unauthenticated
+          [api/v1/owner_authentication#step_up_options]
+    api/v1/owner_authentication#step_up_verify:
+      unauthenticated:
+        id: m1.api.v1.owner_authentication.step_up_verify.unauthenticated
+        example: M1 evidence m1.api.v1.owner_authentication.step_up_verify.unauthenticated
+          [api/v1/owner_authentication#step_up_verify]
+    api/v1/owner_dashboard#show:
+      unauthenticated:
+        id: m1.api.v1.owner_dashboard.show.unauthenticated
+        example: M1 evidence m1.api.v1.owner_dashboard.show.unauthenticated [api/v1/owner_dashboard#show]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: returns one Brand-scoped Owner dashboard summary from the authenticated assignment [api/v1/owner_dashboard#show]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/owner/dashboard
+        id: m1.api.v1.owner_dashboard.show.query_scope
+    api/v1/owner_brand_management#list_branches:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.list_branches.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.list_branches.unauthenticated
+          [api/v1/owner_brand_management#list_branches]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: lists and selects only active Branches in the authenticated Owner's Brand [api/v1/owner_brand_management#list_branches]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/owner/brand/branches
+        id: m1.api.v1.owner_brand_management.list_branches.query_scope
+    api/v1/owner_brand_management#create_branch:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.create_branch.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.create_branch.unauthenticated
+          [api/v1/owner_brand_management#create_branch]
+    api/v1/owner_brand_management#transition_branch:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.transition_branch.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.transition_branch.unauthenticated
+          [api/v1/owner_brand_management#transition_branch]
+    api/v1/owner_brand_management#list_accounts:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.list_accounts.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.list_accounts.unauthenticated
+          [api/v1/owner_brand_management#list_accounts]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: lists only accounts belonging to the authenticated Owner Brand [api/v1/owner_brand_management#list_accounts]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/owner/brand/accounts
+        id: m1.api.v1.owner_brand_management.list_accounts.query_scope
+    api/v1/owner_brand_management#create_account:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.create_account.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.create_account.unauthenticated
+          [api/v1/owner_brand_management#create_account]
+    api/v1/owner_brand_management#transition_account:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.transition_account.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.transition_account.unauthenticated
+          [api/v1/owner_brand_management#transition_account]
+    api/v1/owner_permission_settings#catalogue:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.catalogue.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.catalogue.unauthenticated
+          [api/v1/owner_permission_settings#catalogue]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: reads the Owner permission catalogue through the authenticated Brand scope [api/v1/owner_permission_settings#catalogue]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - owner_authority_scope
+        route: /api/v1/owner/settings/permissions/catalogue
+        id: m1.api.v1.owner_permission_settings.catalogue.query_scope
+    api/v1/owner_permission_settings#list_profiles:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.list_profiles.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.list_profiles.unauthenticated
+          [api/v1/owner_permission_settings#list_profiles]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: reads only this Owner Brand's permission profiles [api/v1/owner_permission_settings#list_profiles]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/owner/settings/permissions/profiles
+        id: m1.api.v1.owner_permission_settings.list_profiles.query_scope
+    api/v1/owner_permission_settings#list_assignments:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.list_assignments.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.list_assignments.unauthenticated
+          [api/v1/owner_permission_settings#list_assignments]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: reads only this Owner Brand's permission assignments [api/v1/owner_permission_settings#list_assignments]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/owner/settings/permissions/assignments
+        id: m1.api.v1.owner_permission_settings.list_assignments.query_scope
+    api/v1/owner_permission_settings#directory:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.directory.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.directory.unauthenticated
+          [api/v1/owner_permission_settings#directory]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: reads only this Owner Brand's workforce directory [api/v1/owner_permission_settings#directory]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/owner/settings/permissions/directory
+        id: m1.api.v1.owner_permission_settings.directory.query_scope
+    api/v1/owner_permission_settings#create_profile:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.create_profile.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.create_profile.unauthenticated
+          [api/v1/owner_permission_settings#create_profile]
+    api/v1/owner_permission_settings#create_revision:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.create_revision.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.create_revision.unauthenticated
+          [api/v1/owner_permission_settings#create_revision]
+    api/v1/owner_permission_settings#publish_revision:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.publish_revision.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.publish_revision.unauthenticated
+          [api/v1/owner_permission_settings#publish_revision]
+    api/v1/owner_permission_settings#archive_profile:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.archive_profile.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.archive_profile.unauthenticated
+          [api/v1/owner_permission_settings#archive_profile]
+    api/v1/owner_permission_settings#assign_account:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.assign_account.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.assign_account.unauthenticated
+          [api/v1/owner_permission_settings#assign_account]
+    api/v1/owner_permission_settings#end_assignment:
+      unauthenticated:
+        id: m1.api.v1.owner_permission_settings.end_assignment.unauthenticated
+        example: M1 evidence m1.api.v1.owner_permission_settings.end_assignment.unauthenticated
+          [api/v1/owner_permission_settings#end_assignment]
+    api/v1/owner_administration#list_branch_onboarding:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.list_branch_onboarding.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.list_branch_onboarding.unauthenticated
+          [api/v1/owner_administration#list_branch_onboarding]
+      query_scope:
+        status: connected
+        route: /api/v1/owner/administration/branch-onboarding
+        id: m1.api.v1.owner_administration.list_branch_onboarding.query_scope
+        spec: spec/requests/owner_privileged_commands_spec.rb
+        example: reads Branch onboarding through the Owner-scoped operation query [api/v1/owner_administration#list_branch_onboarding]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+    api/v1/owner_administration#configure_branch:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.configure_branch.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.configure_branch.unauthenticated
+          [api/v1/owner_administration#configure_branch]
+    api/v1/owner_administration#activate_branch:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.activate_branch.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.activate_branch.unauthenticated
+          [api/v1/owner_administration#activate_branch]
+    api/v1/owner_administration#suspend_branch:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.suspend_branch.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.suspend_branch.unauthenticated
+          [api/v1/owner_administration#suspend_branch]
+    api/v1/owner_administration#integration_status:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.integration_status.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.integration_status.unauthenticated
+          [api/v1/owner_administration#integration_status]
+      query_scope:
+        status: connected
+        route: /api/v1/owner/administration/integrations
+        id: m1.api.v1.owner_administration.integration_status.query_scope
+        spec: spec/requests/owner_privileged_commands_spec.rb
+        example: reads integration status through the Owner-scoped operation query [api/v1/owner_administration#integration_status]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - owner_authority_scope
+    api/v1/owner_administration#growth_overview:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.growth_overview.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.growth_overview.unauthenticated
+          [api/v1/owner_administration#growth_overview]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_brand_management_and_permissions_spec.rb
+        example: uses the same authenticated Brand context for Growth without accepting a Brand parameter [api/v1/owner_administration#growth_overview]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/owner/administration/growth-overview
+        id: m1.api.v1.owner_administration.growth_overview.query_scope
+    api/v1/owner_administration#list_workforce:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.list_workforce.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.list_workforce.unauthenticated
+          [api/v1/owner_administration#list_workforce]
+      query_scope:
+        status: connected
+        route: /api/v1/owner/administration/workforce
+        id: m1.api.v1.owner_administration.list_workforce.query_scope
+        spec: spec/requests/owner_privileged_commands_spec.rb
+        example: reads workforce through the Owner-scoped operation query [api/v1/owner_administration#list_workforce]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+    api/v1/owner_administration#invite_workforce:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.invite_workforce.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.invite_workforce.unauthenticated
+          [api/v1/owner_administration#invite_workforce]
+    api/v1/owner_administration#cancel_workforce_invitation:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.cancel_workforce_invitation.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.cancel_workforce_invitation.unauthenticated
+          [api/v1/owner_administration#cancel_workforce_invitation]
+    api/v1/owner_administration#transition_workforce:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.transition_workforce.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.transition_workforce.unauthenticated
+          [api/v1/owner_administration#transition_workforce]
+    api/v1/owner_administration#issue_workforce_recovery:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.issue_workforce_recovery.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.issue_workforce_recovery.unauthenticated
+          [api/v1/owner_administration#issue_workforce_recovery]
+    api/v1/owner_administration#create_workforce_delegation:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.create_workforce_delegation.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.create_workforce_delegation.unauthenticated
+          [api/v1/owner_administration#create_workforce_delegation]
+    api/v1/owner_administration#revoke_workforce_delegation:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.revoke_workforce_delegation.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.revoke_workforce_delegation.unauthenticated
+          [api/v1/owner_administration#revoke_workforce_delegation]
+    api/v1/owner_administration#list_bank_beneficiary_configurations:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.list_bank_beneficiary_configurations.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.list_bank_beneficiary_configurations.unauthenticated
+          [api/v1/owner_administration#list_bank_beneficiary_configurations]
+      query_scope:
+        status: connected
+        route: /api/v1/owner/administration/bank-beneficiary-configurations
+        id: m1.api.v1.owner_administration.list_bank_beneficiary_configurations.query_scope
+        spec: spec/requests/owner_privileged_commands_spec.rb
+        example: reads bank beneficiary configurations through the Owner-scoped operation query [api/v1/owner_administration#list_bank_beneficiary_configurations]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+    api/v1/owner_administration#configure_bank_beneficiary:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.configure_bank_beneficiary.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.configure_bank_beneficiary.unauthenticated
+          [api/v1/owner_administration#configure_bank_beneficiary]
+    api/v1/owner_administration#revoke_bank_beneficiary_configuration:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.revoke_bank_beneficiary_configuration.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.revoke_bank_beneficiary_configuration.unauthenticated
+          [api/v1/owner_administration#revoke_bank_beneficiary_configuration]
+    api/v1/owner_administration#list_support_access:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.list_support_access.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.list_support_access.unauthenticated
+          [api/v1/owner_administration#list_support_access]
+      query_scope:
+        status: connected
+        route: /api/v1/owner/administration/support-access
+        id: m1.api.v1.owner_administration.list_support_access.query_scope
+        spec: spec/requests/owner_privileged_commands_spec.rb
+        example: reads support access through the Owner-scoped operation query [api/v1/owner_administration#list_support_access]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+    api/v1/owner_administration#approve_support_access:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.approve_support_access.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.approve_support_access.unauthenticated
+          [api/v1/owner_administration#approve_support_access]
+    api/v1/owner_administration#revoke_support_access:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.revoke_support_access.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.revoke_support_access.unauthenticated
+          [api/v1/owner_administration#revoke_support_access]
+    api/v1/owner_administration#list_governance_proposals:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.list_governance_proposals.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.list_governance_proposals.unauthenticated
+          [api/v1/owner_administration#list_governance_proposals]
+      query_scope:
+        status: connected
+        route: /api/v1/owner/administration/governance-proposals
+        id: m1.api.v1.owner_administration.list_governance_proposals.query_scope
+        spec: spec/requests/owner_privileged_commands_spec.rb
+        example: reads governance proposals through the Owner-scoped operation query [api/v1/owner_administration#list_governance_proposals]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+    api/v1/owner_administration#create_governance_proposal:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.create_governance_proposal.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.create_governance_proposal.unauthenticated
+          [api/v1/owner_administration#create_governance_proposal]
+    api/v1/owner_administration#decide_governance_proposal:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.decide_governance_proposal.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.decide_governance_proposal.unauthenticated
+          [api/v1/owner_administration#decide_governance_proposal]
+    api/v1/owner_administration#cancel_governance_departure:
+      unauthenticated:
+        id: m1.api.v1.owner_administration.cancel_governance_departure.unauthenticated
+        example: M1 evidence m1.api.v1.owner_administration.cancel_governance_departure.unauthenticated
+          [api/v1/owner_administration#cancel_governance_departure]
+    api/v1/platform_root_authentication#step_up_options:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.step_up_options.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.step_up_options.unauthenticated
+          [api/v1/platform_root_authentication#step_up_options]
+    api/v1/platform_root_authentication#step_up_verify:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.step_up_verify.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.step_up_verify.unauthenticated
+          [api/v1/platform_root_authentication#step_up_verify]
+    api/v1/platform_root_authentication#factor_options:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.factor_options.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.factor_options.unauthenticated
+          [api/v1/platform_root_authentication#factor_options]
+    api/v1/platform_root_authentication#factor_verify:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.factor_verify.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.factor_verify.unauthenticated
+          [api/v1/platform_root_authentication#factor_verify]
+    api/v1/platform_root_authentication#factor_revoke:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.factor_revoke.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.factor_revoke.unauthenticated
+          [api/v1/platform_root_authentication#factor_revoke]
+    api/v1/platform_root_authentication#rotate_recovery_materials:
+      unauthenticated:
+        id: m1.api.v1.platform_root_authentication.rotate_recovery_materials.unauthenticated
+        example: M1 evidence m1.api.v1.platform_root_authentication.rotate_recovery_materials.unauthenticated
+          [api/v1/platform_root_authentication#rotate_recovery_materials]
+    api/v1/platform_notifications#index:
+      unauthenticated:
+        id: m1.api.v1.platform_notifications.index.unauthenticated
+        example: M1 evidence m1.api.v1.platform_notifications.index.unauthenticated
+          [api/v1/platform_notifications#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: reads only Platform Root notifications through the Root recipient scope [api/v1/platform_notifications#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - root_singleton_isolation
+        route: /api/v1/platform/notifications
+        id: m1.api.v1.platform_notifications.index.query_scope
+    api/v1/platform_notifications#mark_all_read:
+      unauthenticated:
+        id: m1.api.v1.platform_notifications.mark_all_read.unauthenticated
+        example: M1 evidence m1.api.v1.platform_notifications.mark_all_read.unauthenticated
+          [api/v1/platform_notifications#mark_all_read]
+    api/v1/platform_notifications#mark_read:
+      unauthenticated:
+        id: m1.api.v1.platform_notifications.mark_read.unauthenticated
+        example: M1 evidence m1.api.v1.platform_notifications.mark_read.unauthenticated
+          [api/v1/platform_notifications#mark_read]
+    api/v1/owner_notifications#index:
+      unauthenticated:
+        id: m1.api.v1.owner_notifications.index.unauthenticated
+        example: M1 evidence m1.api.v1.owner_notifications.index.unauthenticated [api/v1/owner_notifications#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: reads only this Owner's notification inbox [api/v1/owner_notifications#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/owner/notifications
+        id: m1.api.v1.owner_notifications.index.query_scope
+    api/v1/owner_notifications#mark_all_read:
+      unauthenticated:
+        id: m1.api.v1.owner_notifications.mark_all_read.unauthenticated
+        example: M1 evidence m1.api.v1.owner_notifications.mark_all_read.unauthenticated
+          [api/v1/owner_notifications#mark_all_read]
+    api/v1/owner_notifications#mark_read:
+      unauthenticated:
+        id: m1.api.v1.owner_notifications.mark_read.unauthenticated
+        example: M1 evidence m1.api.v1.owner_notifications.mark_read.unauthenticated
+          [api/v1/owner_notifications#mark_read]
+    api/v1/workforce_notifications#index:
+      unauthenticated:
+        id: m1.api.v1.workforce_notifications.index.unauthenticated
+        example: M1 evidence m1.api.v1.workforce_notifications.index.unauthenticated
+          [api/v1/workforce_notifications#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: reads only the authenticated workforce notification inbox [api/v1/workforce_notifications#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/workforce/notifications
+        id: m1.api.v1.workforce_notifications.index.query_scope
+    api/v1/workforce_notifications#mark_all_read:
+      unauthenticated:
+        id: m1.api.v1.workforce_notifications.mark_all_read.unauthenticated
+        example: M1 evidence m1.api.v1.workforce_notifications.mark_all_read.unauthenticated
+          [api/v1/workforce_notifications#mark_all_read]
+    api/v1/workforce_notifications#mark_read:
+      unauthenticated:
+        id: m1.api.v1.workforce_notifications.mark_read.unauthenticated
+        example: M1 evidence m1.api.v1.workforce_notifications.mark_read.unauthenticated
+          [api/v1/workforce_notifications#mark_read]
+    api/v1/platform_administration#overview:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.overview.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.overview.unauthenticated
+          [api/v1/platform_administration#overview]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: executes the real Root query scope for overview [api/v1/platform_administration#overview]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/overview
+        id: m1.api.v1.platform_administration.overview.query_scope
+    api/v1/platform_administration#list_brands:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.list_brands.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.list_brands.unauthenticated
+          [api/v1/platform_administration#list_brands]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: executes the real Root query scope for list_brands [api/v1/platform_administration#list_brands]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/brands
+        id: m1.api.v1.platform_administration.list_brands.query_scope
+    api/v1/platform_administration#show_brand:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.show_brand.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.show_brand.unauthenticated
+          [api/v1/platform_administration#show_brand]
+    api/v1/platform_administration#create_brand:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.create_brand.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.create_brand.unauthenticated
+          [api/v1/platform_administration#create_brand]
+    api/v1/platform_administration#update_brand:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.update_brand.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.update_brand.unauthenticated
+          [api/v1/platform_administration#update_brand]
+    api/v1/platform_administration#transition_brand:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.transition_brand.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.transition_brand.unauthenticated
+          [api/v1/platform_administration#transition_brand]
+    api/v1/platform_administration#list_owners:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.list_owners.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.list_owners.unauthenticated
+          [api/v1/platform_administration#list_owners]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: executes the real Root query scope for list_owners [api/v1/platform_administration#list_owners]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/owners
+        id: m1.api.v1.platform_administration.list_owners.query_scope
+    api/v1/platform_administration#create_owner:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.create_owner.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.create_owner.unauthenticated
+          [api/v1/platform_administration#create_owner]
+    api/v1/platform_administration#assign_owner_to_brand:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.assign_owner_to_brand.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.assign_owner_to_brand.unauthenticated
+          [api/v1/platform_administration#assign_owner_to_brand]
+    api/v1/platform_administration#revoke_owner_invitation:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.revoke_owner_invitation.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.revoke_owner_invitation.unauthenticated
+          [api/v1/platform_administration#revoke_owner_invitation]
+    api/v1/platform_administration#emergency_suspend_owner:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.emergency_suspend_owner.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.emergency_suspend_owner.unauthenticated
+          [api/v1/platform_administration#emergency_suspend_owner]
+    api/v1/platform_administration#decide_owner_governance:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.decide_owner_governance.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.decide_owner_governance.unauthenticated
+          [api/v1/platform_administration#decide_owner_governance]
+    api/v1/platform_administration#update_owner_identity:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.update_owner_identity.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.update_owner_identity.unauthenticated
+          [api/v1/platform_administration#update_owner_identity]
+    api/v1/platform_administration#list_accounts:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.list_accounts.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.list_accounts.unauthenticated
+          [api/v1/platform_administration#list_accounts]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: executes the real Root query scope for list_accounts [api/v1/platform_administration#list_accounts]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/accounts
+        id: m1.api.v1.platform_administration.list_accounts.query_scope
+    api/v1/platform_administration#security_center:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.security_center.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.security_center.unauthenticated
+          [api/v1/platform_administration#security_center]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: executes the real Root query scope for security_center [api/v1/platform_administration#security_center]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/security
+        id: m1.api.v1.platform_administration.security_center.query_scope
+    api/v1/platform_administration#revoke_root_session:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.revoke_root_session.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.revoke_root_session.unauthenticated
+          [api/v1/platform_administration#revoke_root_session]
+    api/v1/platform_administration#list_audit_events:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.list_audit_events.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.list_audit_events.unauthenticated
+          [api/v1/platform_administration#list_audit_events]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: executes the real Root query scope for list_audit_events [api/v1/platform_administration#list_audit_events]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/audit-events
+        id: m1.api.v1.platform_administration.list_audit_events.query_scope
+    api/v1/platform_administration#list_support_grants:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.list_support_grants.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.list_support_grants.unauthenticated
+          [api/v1/platform_administration#list_support_grants]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: executes the real Root query scope for list_support_grants [api/v1/platform_administration#list_support_grants]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/support-access
+        id: m1.api.v1.platform_administration.list_support_grants.query_scope
+    api/v1/platform_administration#request_support_access:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.request_support_access.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.request_support_access.unauthenticated
+          [api/v1/platform_administration#request_support_access]
+    api/v1/platform_administration#activate_support_access:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.activate_support_access.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.activate_support_access.unauthenticated
+          [api/v1/platform_administration#activate_support_access]
+    api/v1/platform_administration#revoke_support_access:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.revoke_support_access.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.revoke_support_access.unauthenticated
+          [api/v1/platform_administration#revoke_support_access]
+    api/v1/manager_workforce_invitations#create:
+      unauthenticated:
+        id: m1.api.v1.manager_workforce_invitations.create.unauthenticated
+        example: M1 evidence m1.api.v1.manager_workforce_invitations.create.unauthenticated
+          [api/v1/manager_workforce_invitations#create]
+    api/v1/platform_administration#settings:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.settings.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.settings.unauthenticated
+          [api/v1/platform_administration#settings]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: executes the real Root query scope for settings [api/v1/platform_administration#settings]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/settings
+        id: m1.api.v1.platform_administration.settings.query_scope
+    api/v1/platform_administration#operations:
+      unauthenticated:
+        id: m1.api.v1.platform_administration.operations.unauthenticated
+        example: M1 evidence m1.api.v1.platform_administration.operations.unauthenticated
+          [api/v1/platform_administration#operations]
+      query_scope:
+        status: connected
+        spec: spec/requests/platform_administration_authentication_spec.rb
+        example: executes the real Root query scope for operations [api/v1/platform_administration#operations]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - root_singleton_isolation
+        route: /api/v1/platform/administration/operations
+        id: m1.api.v1.platform_administration.operations.query_scope
+    api/v1/catalog_administration#index:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.index.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.index.unauthenticated
+          [api/v1/catalog_administration#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/catalog_administration_spec.rb
+        example: exposes immutable Price provenance for Owner publication review [api/v1/catalog_administration#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/brands/#{@brand.id}/catalog-administration
+        id: m1.api.v1.catalog_administration.index.query_scope
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.index.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.index.wrong_capability [api/v1/catalog_administration#index]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_contexts#index:
+      unauthenticated:
+        id: m1.api.v1.catalog_contexts.index.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_contexts.index.unauthenticated [api/v1/catalog_contexts#index]
+      query_scope:
+        status: connected
+        route: /api/v1/catalog-contexts
+        id: m1.api.v1.catalog_contexts.index.query_scope
+        spec: spec/requests/catalog_administration_spec.rb
+        example: returns only the authenticated Brand's bounded context through the query [api/v1/catalog_contexts#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+      wrong_capability:
+        id: m1.api.v1.catalog_contexts.index.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_contexts.index.wrong_capability [api/v1/catalog_contexts#index]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/pos_catalog_contexts#index:
+      unauthenticated:
+        id: m1.api.v1.pos_catalog_contexts.index.unauthenticated
+        example: M1 evidence m1.api.v1.pos_catalog_contexts.index.unauthenticated
+          [api/v1/pos_catalog_contexts#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/pos_order_reads_spec.rb
+        example: publishes non-sensitive POS capabilities from the selected Permission Profile [api/v1/pos_catalog_contexts#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/pos/catalog-contexts
+        id: m1.api.v1.pos_catalog_contexts.index.query_scope
+    api/v1/catalog_administration#create_category:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.create_category.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.create_category.unauthenticated
+          [api/v1/catalog_administration#create_category]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.create_category.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.create_category.wrong_capability [api/v1/catalog_administration#create_category]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#update_category:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.update_category.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.update_category.unauthenticated
+          [api/v1/catalog_administration#update_category]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.update_category.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.update_category.wrong_capability [api/v1/catalog_administration#update_category]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#transition_category:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.transition_category.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.transition_category.unauthenticated
+          [api/v1/catalog_administration#transition_category]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.transition_category.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.transition_category.wrong_capability [api/v1/catalog_administration#transition_category]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#create_product:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.create_product.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.create_product.unauthenticated
+          [api/v1/catalog_administration#create_product]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.create_product.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.create_product.wrong_capability [api/v1/catalog_administration#create_product]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#update_product:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.update_product.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.update_product.unauthenticated
+          [api/v1/catalog_administration#update_product]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.update_product.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.update_product.wrong_capability [api/v1/catalog_administration#update_product]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#create_variant:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.create_variant.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.create_variant.unauthenticated
+          [api/v1/catalog_administration#create_variant]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.create_variant.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.create_variant.wrong_capability [api/v1/catalog_administration#create_variant]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#update_variant:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.update_variant.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.update_variant.unauthenticated
+          [api/v1/catalog_administration#update_variant]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.update_variant.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.update_variant.wrong_capability [api/v1/catalog_administration#update_variant]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#transition_variant:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.transition_variant.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.transition_variant.unauthenticated
+          [api/v1/catalog_administration#transition_variant]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.transition_variant.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.transition_variant.wrong_capability [api/v1/catalog_administration#transition_variant]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#create_modifier_group:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.create_modifier_group.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.create_modifier_group.unauthenticated
+          [api/v1/catalog_administration#create_modifier_group]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.create_modifier_group.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.create_modifier_group.wrong_capability [api/v1/catalog_administration#create_modifier_group]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#update_modifier_group:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.update_modifier_group.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.update_modifier_group.unauthenticated
+          [api/v1/catalog_administration#update_modifier_group]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.update_modifier_group.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.update_modifier_group.wrong_capability [api/v1/catalog_administration#update_modifier_group]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#transition_modifier_group:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.transition_modifier_group.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.transition_modifier_group.unauthenticated
+          [api/v1/catalog_administration#transition_modifier_group]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.transition_modifier_group.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.transition_modifier_group.wrong_capability [api/v1/catalog_administration#transition_modifier_group]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#create_modifier_option:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.create_modifier_option.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.create_modifier_option.unauthenticated
+          [api/v1/catalog_administration#create_modifier_option]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.create_modifier_option.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.create_modifier_option.wrong_capability [api/v1/catalog_administration#create_modifier_option]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#update_modifier_option:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.update_modifier_option.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.update_modifier_option.unauthenticated
+          [api/v1/catalog_administration#update_modifier_option]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.update_modifier_option.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.update_modifier_option.wrong_capability [api/v1/catalog_administration#update_modifier_option]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#transition_modifier_option:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.transition_modifier_option.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.transition_modifier_option.unauthenticated
+          [api/v1/catalog_administration#transition_modifier_option]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.transition_modifier_option.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.transition_modifier_option.wrong_capability [api/v1/catalog_administration#transition_modifier_option]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#upsert_modifier_application:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.upsert_modifier_application.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.upsert_modifier_application.unauthenticated
+          [api/v1/catalog_administration#upsert_modifier_application]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.upsert_modifier_application.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.upsert_modifier_application.wrong_capability [api/v1/catalog_administration#upsert_modifier_application]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#create_price:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.create_price.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.create_price.unauthenticated
+          [api/v1/catalog_administration#create_price]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.create_price.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.create_price.wrong_capability [api/v1/catalog_administration#create_price]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#update_price:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.update_price.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.update_price.unauthenticated
+          [api/v1/catalog_administration#update_price]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.update_price.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.update_price.wrong_capability [api/v1/catalog_administration#update_price]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#submit_price:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.submit_price.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.submit_price.unauthenticated
+          [api/v1/catalog_administration#submit_price]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.submit_price.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.submit_price.wrong_capability [api/v1/catalog_administration#submit_price]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#publish_price:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.publish_price.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.publish_price.unauthenticated
+          [api/v1/catalog_administration#publish_price]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.publish_price.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.publish_price.wrong_capability [api/v1/catalog_administration#publish_price]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#cancel_price:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.cancel_price.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.cancel_price.unauthenticated
+          [api/v1/catalog_administration#cancel_price]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.cancel_price.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.cancel_price.wrong_capability [api/v1/catalog_administration#cancel_price]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#upsert_assortment:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.upsert_assortment.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.upsert_assortment.unauthenticated
+          [api/v1/catalog_administration#upsert_assortment]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.upsert_assortment.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.upsert_assortment.wrong_capability [api/v1/catalog_administration#upsert_assortment]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog_administration#publish_menu:
+      unauthenticated:
+        id: m1.api.v1.catalog_administration.publish_menu.unauthenticated
+        example: M1 evidence m1.api.v1.catalog_administration.publish_menu.unauthenticated
+          [api/v1/catalog_administration#publish_menu]
+      wrong_capability:
+        id: m1.api.v1.catalog_administration.publish_menu.wrong_capability
+        example: M1 evidence m1.api.v1.catalog_administration.publish_menu.wrong_capability [api/v1/catalog_administration#publish_menu]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog#index:
+      unauthenticated:
+        id: m1.api.v1.catalog.index.unauthenticated
+        example: M1 evidence m1.api.v1.catalog.index.unauthenticated [api/v1/catalog#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/pos_order_reads_spec.rb
+        example: returns only the Branch's Brand-active Catalog without inventing commercial truth [api/v1/catalog#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/catalog
+        id: m1.api.v1.catalog.index.query_scope
+      wrong_capability:
+        id: m1.api.v1.catalog.index.wrong_capability
+        example: M1 evidence m1.api.v1.catalog.index.wrong_capability [api/v1/catalog#index]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog#menu:
+      unauthenticated:
+        id: m1.api.v1.catalog.menu.unauthenticated
+        example: M1 evidence m1.api.v1.catalog.menu.unauthenticated [api/v1/catalog#menu]
+      query_scope:
+        status: connected
+        spec: spec/requests/catalog_commercial_reads_spec.rb
+        example: serves the real bounded Branch menu with authoritative published price evidence [api/v1/catalog#menu]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/menu
+        id: m1.api.v1.catalog.menu.query_scope
+      wrong_capability:
+        id: m1.api.v1.catalog.menu.wrong_capability
+        example: M1 evidence m1.api.v1.catalog.menu.wrong_capability [api/v1/catalog#menu]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/branch_availability#index:
+      unauthenticated:
+        id: m1.api.v1.branch_availability.index.unauthenticated
+        example: M1 evidence m1.api.v1.branch_availability.index.unauthenticated [api/v1/branch_availability#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/branch_availability_spec.rb
+        example: fails closed without exact authority and conceals cross-Branch state [api/v1/branch_availability#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/catalog/availability
+        id: m1.api.v1.branch_availability.index.query_scope
+      wrong_capability:
+        id: m1.api.v1.branch_availability.index.wrong_capability
+        example: M1 evidence m1.api.v1.branch_availability.index.wrong_capability [api/v1/branch_availability#index]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/inventory#index:
+      unauthenticated:
+        id: m1.api.v1.inventory.index.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.index.unauthenticated [api/v1/inventory#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/inventory_spec.rb
+        example: creates a Branch-scoped material and returns an explicitly uninitialized position [api/v1/inventory#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/inventory
+        id: m1.api.v1.inventory.index.query_scope
+      wrong_capability:
+        id: m1.api.v1.inventory.index.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.index.wrong_capability [api/v1/inventory#index]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/inventory#cost_report:
+      unauthenticated:
+        id: m1.api.v1.inventory.cost_report.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.cost_report.unauthenticated [api/v1/inventory#cost_report]
+      query_scope:
+        status: connected
+        spec: spec/requests/inventory_spec.rb
+        example: fails closed without grants and keeps cost visibility separately authorized [api/v1/inventory#cost_report]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/inventory/cost-report
+        id: m1.api.v1.inventory.cost_report.query_scope
+      wrong_capability:
+        id: m1.api.v1.inventory.cost_report.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.cost_report.wrong_capability [api/v1/inventory#cost_report]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/inventory#create_material:
+      unauthenticated:
+        id: m1.api.v1.inventory.create_material.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.create_material.unauthenticated [api/v1/inventory#create_material]
+      wrong_capability:
+        id: m1.api.v1.inventory.create_material.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.create_material.wrong_capability [api/v1/inventory#create_material]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/inventory#create_supplier:
+      unauthenticated:
+        id: m1.api.v1.inventory.create_supplier.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.create_supplier.unauthenticated [api/v1/inventory#create_supplier]
+      wrong_capability:
+        id: m1.api.v1.inventory.create_supplier.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.create_supplier.wrong_capability [api/v1/inventory#create_supplier]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/inventory#create_recipe:
+      unauthenticated:
+        id: m1.api.v1.inventory.create_recipe.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.create_recipe.unauthenticated [api/v1/inventory#create_recipe]
+      wrong_capability:
+        id: m1.api.v1.inventory.create_recipe.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.create_recipe.wrong_capability [api/v1/inventory#create_recipe]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/inventory#submit_recipe:
+      unauthenticated:
+        id: m1.api.v1.inventory.submit_recipe.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.submit_recipe.unauthenticated [api/v1/inventory#submit_recipe]
+      wrong_capability:
+        id: m1.api.v1.inventory.submit_recipe.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.submit_recipe.wrong_capability [api/v1/inventory#submit_recipe]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/inventory#approve_recipe:
+      unauthenticated:
+        id: m1.api.v1.inventory.approve_recipe.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.approve_recipe.unauthenticated [api/v1/inventory#approve_recipe]
+      wrong_capability:
+        id: m1.api.v1.inventory.approve_recipe.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.approve_recipe.wrong_capability [api/v1/inventory#approve_recipe]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/inventory#activate_recipe:
+      unauthenticated:
+        id: m1.api.v1.inventory.activate_recipe.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.activate_recipe.unauthenticated [api/v1/inventory#activate_recipe]
+      wrong_capability:
+        id: m1.api.v1.inventory.activate_recipe.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.activate_recipe.wrong_capability [api/v1/inventory#activate_recipe]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/inventory#receive_goods:
+      unauthenticated:
+        id: m1.api.v1.inventory.receive_goods.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.receive_goods.unauthenticated [api/v1/inventory#receive_goods]
+      wrong_capability:
+        id: m1.api.v1.inventory.receive_goods.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.receive_goods.wrong_capability [api/v1/inventory#receive_goods]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/inventory#create_stocktake:
+      unauthenticated:
+        id: m1.api.v1.inventory.create_stocktake.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.create_stocktake.unauthenticated
+          [api/v1/inventory#create_stocktake]
+      wrong_capability:
+        id: m1.api.v1.inventory.create_stocktake.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.create_stocktake.wrong_capability [api/v1/inventory#create_stocktake]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/inventory#post_stocktake:
+      unauthenticated:
+        id: m1.api.v1.inventory.post_stocktake.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.post_stocktake.unauthenticated [api/v1/inventory#post_stocktake]
+      wrong_capability:
+        id: m1.api.v1.inventory.post_stocktake.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.post_stocktake.wrong_capability [api/v1/inventory#post_stocktake]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/inventory#record_waste:
+      unauthenticated:
+        id: m1.api.v1.inventory.record_waste.unauthenticated
+        example: M1 evidence m1.api.v1.inventory.record_waste.unauthenticated [api/v1/inventory#record_waste]
+      wrong_capability:
+        id: m1.api.v1.inventory.record_waste.wrong_capability
+        example: M1 evidence m1.api.v1.inventory.record_waste.wrong_capability [api/v1/inventory#record_waste]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/customers#index:
+      unauthenticated:
+        id: m1.api.v1.customers.index.unauthenticated
+        example: M1 evidence m1.api.v1.customers.index.unauthenticated [api/v1/customers#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/customers_and_loyalty_spec.rb
+        example: registers idempotently, searches with minimized data, opens a privacy case and associates a Draft Order [api/v1/customers#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/customers
+        id: m1.api.v1.customers.index.query_scope
+      wrong_capability:
+        id: m1.api.v1.customers.index.wrong_capability
+        example: M1 evidence m1.api.v1.customers.index.wrong_capability [api/v1/customers#index]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/customers#create:
+      unauthenticated:
+        id: m1.api.v1.customers.create.unauthenticated
+        example: M1 evidence m1.api.v1.customers.create.unauthenticated [api/v1/customers#create]
+      wrong_capability:
+        id: m1.api.v1.customers.create.wrong_capability
+        example: M1 evidence m1.api.v1.customers.create.wrong_capability [api/v1/customers#create]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/customers#show:
+      unauthenticated:
+        id: m1.api.v1.customers.show.unauthenticated
+        example: M1 evidence m1.api.v1.customers.show.unauthenticated [api/v1/customers#show]
+      wrong_capability:
+        id: m1.api.v1.customers.show.wrong_capability
+        example: M1 evidence m1.api.v1.customers.show.wrong_capability [api/v1/customers#show]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/customers#update:
+      unauthenticated:
+        id: m1.api.v1.customers.update.unauthenticated
+        example: M1 evidence m1.api.v1.customers.update.unauthenticated [api/v1/customers#update]
+      wrong_capability:
+        id: m1.api.v1.customers.update.wrong_capability
+        example: M1 evidence m1.api.v1.customers.update.wrong_capability [api/v1/customers#update]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/customers#purchase_history:
+      unauthenticated:
+        id: m1.api.v1.customers.purchase_history.unauthenticated
+        example: M1 evidence m1.api.v1.customers.purchase_history.unauthenticated
+          [api/v1/customers#purchase_history]
+      query_scope:
+        status: connected
+        spec: spec/requests/customers_and_loyalty_spec.rb
+        example: registers idempotently, searches with minimized data, opens a privacy case and associates a Draft Order [api/v1/customers#purchase_history]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/customers/#{customer_id}/purchase-history
+        id: m1.api.v1.customers.purchase_history.query_scope
+      wrong_capability:
+        id: m1.api.v1.customers.purchase_history.wrong_capability
+        example: M1 evidence m1.api.v1.customers.purchase_history.wrong_capability [api/v1/customers#purchase_history]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/customers#record_consent:
+      unauthenticated:
+        id: m1.api.v1.customers.record_consent.unauthenticated
+        example: M1 evidence m1.api.v1.customers.record_consent.unauthenticated [api/v1/customers#record_consent]
+      wrong_capability:
+        id: m1.api.v1.customers.record_consent.wrong_capability
+        example: M1 evidence m1.api.v1.customers.record_consent.wrong_capability [api/v1/customers#record_consent]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/customers#add_note:
+      unauthenticated:
+        id: m1.api.v1.customers.add_note.unauthenticated
+        example: M1 evidence m1.api.v1.customers.add_note.unauthenticated [api/v1/customers#add_note]
+      wrong_capability:
+        id: m1.api.v1.customers.add_note.wrong_capability
+        example: M1 evidence m1.api.v1.customers.add_note.wrong_capability [api/v1/customers#add_note]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/customers#open_privacy_case:
+      unauthenticated:
+        id: m1.api.v1.customers.open_privacy_case.unauthenticated
+        example: M1 evidence m1.api.v1.customers.open_privacy_case.unauthenticated
+          [api/v1/customers#open_privacy_case]
+      wrong_capability:
+        id: m1.api.v1.customers.open_privacy_case.wrong_capability
+        example: M1 evidence m1.api.v1.customers.open_privacy_case.wrong_capability [api/v1/customers#open_privacy_case]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/customers#decide_privacy_case:
+      unauthenticated:
+        id: m1.api.v1.customers.decide_privacy_case.unauthenticated
+        example: M1 evidence m1.api.v1.customers.decide_privacy_case.unauthenticated
+          [api/v1/customers#decide_privacy_case]
+      wrong_capability:
+        id: m1.api.v1.customers.decide_privacy_case.wrong_capability
+        example: M1 evidence m1.api.v1.customers.decide_privacy_case.wrong_capability [api/v1/customers#decide_privacy_case]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/customers#anonymize:
+      unauthenticated:
+        id: m1.api.v1.customers.anonymize.unauthenticated
+        example: M1 evidence m1.api.v1.customers.anonymize.unauthenticated [api/v1/customers#anonymize]
+      wrong_capability:
+        id: m1.api.v1.customers.anonymize.wrong_capability
+        example: M1 evidence m1.api.v1.customers.anonymize.wrong_capability [api/v1/customers#anonymize]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/loyalty#show:
+      unauthenticated:
+        id: m1.api.v1.loyalty.show.unauthenticated
+        example: M1 evidence m1.api.v1.loyalty.show.unauthenticated [api/v1/loyalty#show]
+      wrong_capability:
+        id: m1.api.v1.loyalty.show.wrong_capability
+        example: M1 evidence m1.api.v1.loyalty.show.wrong_capability [api/v1/loyalty#show]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/loyalty#request_adjustment:
+      unauthenticated:
+        id: m1.api.v1.loyalty.request_adjustment.unauthenticated
+        example: M1 evidence m1.api.v1.loyalty.request_adjustment.unauthenticated
+          [api/v1/loyalty#request_adjustment]
+      wrong_capability:
+        id: m1.api.v1.loyalty.request_adjustment.wrong_capability
+        example: M1 evidence m1.api.v1.loyalty.request_adjustment.wrong_capability [api/v1/loyalty#request_adjustment]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/loyalty#decide_adjustment:
+      unauthenticated:
+        id: m1.api.v1.loyalty.decide_adjustment.unauthenticated
+        example: M1 evidence m1.api.v1.loyalty.decide_adjustment.unauthenticated [api/v1/loyalty#decide_adjustment]
+      wrong_capability:
+        id: m1.api.v1.loyalty.decide_adjustment.wrong_capability
+        example: M1 evidence m1.api.v1.loyalty.decide_adjustment.wrong_capability [api/v1/loyalty#decide_adjustment]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/branch_availability#change:
+      unauthenticated:
+        id: m1.api.v1.branch_availability.change.unauthenticated
+        example: M1 evidence m1.api.v1.branch_availability.change.unauthenticated
+          [api/v1/branch_availability#change]
+      wrong_capability:
+        id: m1.api.v1.branch_availability.change.wrong_capability
+        example: M1 evidence m1.api.v1.branch_availability.change.wrong_capability [api/v1/branch_availability#change]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/catalog#quote:
+      unauthenticated:
+        id: m1.api.v1.catalog.quote.unauthenticated
+        example: M1 evidence m1.api.v1.catalog.quote.unauthenticated [api/v1/catalog#quote]
+      wrong_capability:
+        id: m1.api.v1.catalog.quote.wrong_capability
+        example: M1 evidence m1.api.v1.catalog.quote.wrong_capability [api/v1/catalog#quote]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/mobile_command_reconciliations#create:
+      unauthenticated:
+        id: m1.api.v1.mobile_command_reconciliations.create.unauthenticated
+        example: M1 evidence m1.api.v1.mobile_command_reconciliations.create.unauthenticated
+          [api/v1/mobile_command_reconciliations#create]
+      wrong_capability:
+        id: m1.api.v1.mobile_command_reconciliations.create.wrong_capability
+        example: M1 evidence m1.api.v1.mobile_command_reconciliations.create.wrong_capability [api/v1/mobile_command_reconciliations#create]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/orders#index:
+      unauthenticated:
+        id: m1.api.v1.orders.index.unauthenticated
+        example: M1 evidence m1.api.v1.orders.index.unauthenticated [api/v1/orders#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/pos_order_reads_spec.rb
+        example: lists Orders with stable opaque keyset pagination and a unique tie-breaker [api/v1/orders#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/orders
+        id: m1.api.v1.orders.index.query_scope
+      wrong_capability:
+        id: m1.api.v1.orders.index.wrong_capability
+        example: M1 evidence m1.api.v1.orders.index.wrong_capability [api/v1/orders#index]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/orders#show:
+      unauthenticated:
+        id: m1.api.v1.orders.show.unauthenticated
+        example: M1 evidence m1.api.v1.orders.show.unauthenticated [api/v1/orders#show]
+      wrong_capability:
+        id: m1.api.v1.orders.show.wrong_capability
+        example: M1 evidence m1.api.v1.orders.show.wrong_capability [api/v1/orders#show]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/order_operations#create:
+      unauthenticated:
+        id: m1.api.v1.order_operations.create.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.create.unauthenticated [api/v1/order_operations#create]
+      wrong_capability:
+        id: m1.api.v1.order_operations.create.wrong_capability
+        example: M1 evidence m1.api.v1.order_operations.create.wrong_capability [api/v1/order_operations#create]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/order_operations#add_item:
+      unauthenticated:
+        id: m1.api.v1.order_operations.add_item.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.add_item.unauthenticated [api/v1/order_operations#add_item]
+      wrong_capability:
+        id: m1.api.v1.order_operations.add_item.wrong_capability
+        example: M1 evidence m1.api.v1.order_operations.add_item.wrong_capability [api/v1/order_operations#add_item]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/order_operations#change_item_quantity:
+      unauthenticated:
+        id: m1.api.v1.order_operations.change_item_quantity.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.change_item_quantity.unauthenticated
+          [api/v1/order_operations#change_item_quantity]
+      wrong_capability:
+        id: m1.api.v1.order_operations.change_item_quantity.wrong_capability
+        example: M1 evidence m1.api.v1.order_operations.change_item_quantity.wrong_capability [api/v1/order_operations#change_item_quantity]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/order_operations#remove_item:
+      unauthenticated:
+        id: m1.api.v1.order_operations.remove_item.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.remove_item.unauthenticated
+          [api/v1/order_operations#remove_item]
+      wrong_capability:
+        id: m1.api.v1.order_operations.remove_item.wrong_capability
+        example: M1 evidence m1.api.v1.order_operations.remove_item.wrong_capability [api/v1/order_operations#remove_item]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/order_operations#reprice:
+      unauthenticated:
+        id: m1.api.v1.order_operations.reprice.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.reprice.unauthenticated [api/v1/order_operations#reprice]
+      wrong_capability:
+        id: m1.api.v1.order_operations.reprice.wrong_capability
+        example: M1 evidence m1.api.v1.order_operations.reprice.wrong_capability [api/v1/order_operations#reprice]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/order_operations#change_table_reference:
+      unauthenticated:
+        id: m1.api.v1.order_operations.change_table_reference.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.change_table_reference.unauthenticated
+          [api/v1/order_operations#change_table_reference]
+      wrong_capability:
+        id: m1.api.v1.order_operations.change_table_reference.wrong_capability
+        example: M1 evidence m1.api.v1.order_operations.change_table_reference.wrong_capability [api/v1/order_operations#change_table_reference]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/order_operations#confirm:
+      unauthenticated:
+        id: m1.api.v1.order_operations.confirm.unauthenticated
+        example: M1 evidence m1.api.v1.order_operations.confirm.unauthenticated [api/v1/order_operations#confirm]
+      wrong_capability:
+        id: m1.api.v1.order_operations.confirm.wrong_capability
+        example: M1 evidence m1.api.v1.order_operations.confirm.wrong_capability [api/v1/order_operations#confirm]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/customers#associate_order:
+      unauthenticated:
+        id: m1.api.v1.customers.associate_order.unauthenticated
+        example: M1 evidence m1.api.v1.customers.associate_order.unauthenticated [api/v1/customers#associate_order]
+      wrong_capability:
+        id: m1.api.v1.customers.associate_order.wrong_capability
+        example: M1 evidence m1.api.v1.customers.associate_order.wrong_capability [api/v1/customers#associate_order]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/loyalty#redeem:
+      unauthenticated:
+        id: m1.api.v1.loyalty.redeem.unauthenticated
+        example: M1 evidence m1.api.v1.loyalty.redeem.unauthenticated [api/v1/loyalty#redeem]
+      wrong_capability:
+        id: m1.api.v1.loyalty.redeem.wrong_capability
+        example: M1 evidence m1.api.v1.loyalty.redeem.wrong_capability [api/v1/loyalty#redeem]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payments#show:
+      unauthenticated:
+        id: m1.api.v1.payments.show.unauthenticated
+        example: M1 evidence m1.api.v1.payments.show.unauthenticated [api/v1/payments#show]
+      wrong_capability:
+        id: m1.api.v1.payments.show.wrong_capability
+        example: M1 evidence m1.api.v1.payments.show.wrong_capability [api/v1/payments#show]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payments#bank_transfer_instructions:
+      unauthenticated:
+        id: m1.api.v1.payments.bank_transfer_instructions.unauthenticated
+        example: M1 evidence m1.api.v1.payments.bank_transfer_instructions.unauthenticated
+          [api/v1/payments#bank_transfer_instructions]
+      wrong_capability:
+        id: m1.api.v1.payments.bank_transfer_instructions.wrong_capability
+        example: M1 evidence m1.api.v1.payments.bank_transfer_instructions.wrong_capability [api/v1/payments#bank_transfer_instructions]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payment_operations#confirm_cash:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.confirm_cash.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.confirm_cash.unauthenticated
+          [api/v1/payment_operations#confirm_cash]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.confirm_cash.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.confirm_cash.wrong_capability [api/v1/payment_operations#confirm_cash]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payment_operations#record_customer_claim:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.record_customer_claim.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.record_customer_claim.unauthenticated
+          [api/v1/payment_operations#record_customer_claim]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.record_customer_claim.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.record_customer_claim.wrong_capability [api/v1/payment_operations#record_customer_claim]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payment_operations#record_bank_observation:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.record_bank_observation.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.record_bank_observation.unauthenticated
+          [api/v1/payment_operations#record_bank_observation]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.record_bank_observation.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.record_bank_observation.wrong_capability [api/v1/payment_operations#record_bank_observation]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payment_operations#approve_reconciliation:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.approve_reconciliation.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.approve_reconciliation.unauthenticated
+          [api/v1/payment_operations#approve_reconciliation]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.approve_reconciliation.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.approve_reconciliation.wrong_capability [api/v1/payment_operations#approve_reconciliation]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payment_operations#reject_reconciliation:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.reject_reconciliation.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.reject_reconciliation.unauthenticated
+          [api/v1/payment_operations#reject_reconciliation]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.reject_reconciliation.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.reject_reconciliation.wrong_capability [api/v1/payment_operations#reject_reconciliation]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payment_operations#reopen_reconciliation:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.reopen_reconciliation.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.reopen_reconciliation.unauthenticated
+          [api/v1/payment_operations#reopen_reconciliation]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.reopen_reconciliation.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.reopen_reconciliation.wrong_capability [api/v1/payment_operations#reopen_reconciliation]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payment_operations#request_refund:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.request_refund.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.request_refund.unauthenticated
+          [api/v1/payment_operations#request_refund]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.request_refund.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.request_refund.wrong_capability [api/v1/payment_operations#request_refund]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payment_operations#approve_refund:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.approve_refund.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.approve_refund.unauthenticated
+          [api/v1/payment_operations#approve_refund]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.approve_refund.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.approve_refund.wrong_capability [api/v1/payment_operations#approve_refund]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payment_operations#execute_refund:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.execute_refund.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.execute_refund.unauthenticated
+          [api/v1/payment_operations#execute_refund]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.execute_refund.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.execute_refund.wrong_capability [api/v1/payment_operations#execute_refund]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payment_operations#fail_refund_execution:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.fail_refund_execution.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.fail_refund_execution.unauthenticated
+          [api/v1/payment_operations#fail_refund_execution]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.fail_refund_execution.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.fail_refund_execution.wrong_capability [api/v1/payment_operations#fail_refund_execution]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/order_cancellations#show:
+      unauthenticated:
+        id: m1.api.v1.order_cancellations.show.unauthenticated
+        example: M1 evidence m1.api.v1.order_cancellations.show.unauthenticated [api/v1/order_cancellations#show]
+      wrong_capability:
+        id: m1.api.v1.order_cancellations.show.wrong_capability
+        example: M1 evidence m1.api.v1.order_cancellations.show.wrong_capability [api/v1/order_cancellations#show]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/order_cancellations#create:
+      unauthenticated:
+        id: m1.api.v1.order_cancellations.create.unauthenticated
+        example: M1 evidence m1.api.v1.order_cancellations.create.unauthenticated
+          [api/v1/order_cancellations#create]
+      wrong_capability:
+        id: m1.api.v1.order_cancellations.create.wrong_capability
+        example: M1 evidence m1.api.v1.order_cancellations.create.wrong_capability [api/v1/order_cancellations#create]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/order_cancellations#approve:
+      unauthenticated:
+        id: m1.api.v1.order_cancellations.approve.unauthenticated
+        example: M1 evidence m1.api.v1.order_cancellations.approve.unauthenticated
+          [api/v1/order_cancellations#approve]
+      wrong_capability:
+        id: m1.api.v1.order_cancellations.approve.wrong_capability
+        example: M1 evidence m1.api.v1.order_cancellations.approve.wrong_capability [api/v1/order_cancellations#approve]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/order_cancellations#close:
+      unauthenticated:
+        id: m1.api.v1.order_cancellations.close.unauthenticated
+        example: M1 evidence m1.api.v1.order_cancellations.close.unauthenticated [api/v1/order_cancellations#close]
+      wrong_capability:
+        id: m1.api.v1.order_cancellations.close.wrong_capability
+        example: M1 evidence m1.api.v1.order_cancellations.close.wrong_capability [api/v1/order_cancellations#close]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_remakes#index:
+      unauthenticated:
+        id: m1.api.v1.preparation_remakes.index.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_remakes.index.unauthenticated [api/v1/preparation_remakes#index]
+      query_scope:
+        status: connected
+        route: /api/v1/branches/#{foreign_branch.id}/orders/#{order.id}/cancellations/#{case_id}/remakes
+        id: m1.api.v1.preparation_remakes.index.query_scope
+        spec: spec/requests/order_operational_recovery_spec.rb
+        example: lists Preparation Remakes through the Branch-scoped query [api/v1/preparation_remakes#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+      wrong_capability:
+        id: m1.api.v1.preparation_remakes.index.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_remakes.index.wrong_capability [api/v1/preparation_remakes#index]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_remakes#create:
+      unauthenticated:
+        id: m1.api.v1.preparation_remakes.create.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_remakes.create.unauthenticated
+          [api/v1/preparation_remakes#create]
+      wrong_capability:
+        id: m1.api.v1.preparation_remakes.create.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_remakes.create.wrong_capability [api/v1/preparation_remakes#create]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_remakes#approve:
+      unauthenticated:
+        id: m1.api.v1.preparation_remakes.approve.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_remakes.approve.unauthenticated
+          [api/v1/preparation_remakes#approve]
+      wrong_capability:
+        id: m1.api.v1.preparation_remakes.approve.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_remakes.approve.wrong_capability [api/v1/preparation_remakes#approve]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_remakes#queue:
+      unauthenticated:
+        id: m1.api.v1.preparation_remakes.queue.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_remakes.queue.unauthenticated [api/v1/preparation_remakes#queue]
+      wrong_capability:
+        id: m1.api.v1.preparation_remakes.queue.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_remakes.queue.wrong_capability [api/v1/preparation_remakes#queue]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_remakes#complete:
+      unauthenticated:
+        id: m1.api.v1.preparation_remakes.complete.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_remakes.complete.unauthenticated
+          [api/v1/preparation_remakes#complete]
+      wrong_capability:
+        id: m1.api.v1.preparation_remakes.complete.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_remakes.complete.wrong_capability [api/v1/preparation_remakes#complete]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/cash_sessions#show:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.show.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.show.unauthenticated [api/v1/cash_sessions#show]
+      wrong_capability:
+        id: m1.api.v1.cash_sessions.show.wrong_capability
+        example: M1 evidence m1.api.v1.cash_sessions.show.wrong_capability [api/v1/cash_sessions#show]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/cash_sessions#create:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.create.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.create.unauthenticated [api/v1/cash_sessions#create]
+      wrong_capability:
+        id: m1.api.v1.cash_sessions.create.wrong_capability
+        example: M1 evidence m1.api.v1.cash_sessions.create.wrong_capability [api/v1/cash_sessions#create]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/cash_sessions#count:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.count.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.count.unauthenticated [api/v1/cash_sessions#count]
+      wrong_capability:
+        id: m1.api.v1.cash_sessions.count.wrong_capability
+        example: M1 evidence m1.api.v1.cash_sessions.count.wrong_capability [api/v1/cash_sessions#count]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/cash_sessions#close:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.close.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.close.unauthenticated [api/v1/cash_sessions#close]
+      wrong_capability:
+        id: m1.api.v1.cash_sessions.close.wrong_capability
+        example: M1 evidence m1.api.v1.cash_sessions.close.wrong_capability [api/v1/cash_sessions#close]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/cash_sessions#force_close:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.force_close.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.force_close.unauthenticated [api/v1/cash_sessions#force_close]
+      wrong_capability:
+        id: m1.api.v1.cash_sessions.force_close.wrong_capability
+        example: M1 evidence m1.api.v1.cash_sessions.force_close.wrong_capability [api/v1/cash_sessions#force_close]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/cash_sessions#dispose:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.dispose.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.dispose.unauthenticated [api/v1/cash_sessions#dispose]
+      wrong_capability:
+        id: m1.api.v1.cash_sessions.dispose.wrong_capability
+        example: M1 evidence m1.api.v1.cash_sessions.dispose.wrong_capability [api/v1/cash_sessions#dispose]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/cash_sessions#request_handover:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.request_handover.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.request_handover.unauthenticated
+          [api/v1/cash_sessions#request_handover]
+      wrong_capability:
+        id: m1.api.v1.cash_sessions.request_handover.wrong_capability
+        example: M1 evidence m1.api.v1.cash_sessions.request_handover.wrong_capability [api/v1/cash_sessions#request_handover]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/cash_sessions#accept_handover:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.accept_handover.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.accept_handover.unauthenticated
+          [api/v1/cash_sessions#accept_handover]
+      wrong_capability:
+        id: m1.api.v1.cash_sessions.accept_handover.wrong_capability
+        example: M1 evidence m1.api.v1.cash_sessions.accept_handover.wrong_capability [api/v1/cash_sessions#accept_handover]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/cash_sessions#authorize_movement:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.authorize_movement.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.authorize_movement.unauthenticated
+          [api/v1/cash_sessions#authorize_movement]
+      wrong_capability:
+        id: m1.api.v1.cash_sessions.authorize_movement.wrong_capability
+        example: M1 evidence m1.api.v1.cash_sessions.authorize_movement.wrong_capability [api/v1/cash_sessions#authorize_movement]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/cash_sessions#execute_movement:
+      unauthenticated:
+        id: m1.api.v1.cash_sessions.execute_movement.unauthenticated
+        example: M1 evidence m1.api.v1.cash_sessions.execute_movement.unauthenticated
+          [api/v1/cash_sessions#execute_movement]
+      wrong_capability:
+        id: m1.api.v1.cash_sessions.execute_movement.wrong_capability
+        example: M1 evidence m1.api.v1.cash_sessions.execute_movement.wrong_capability [api/v1/cash_sessions#execute_movement]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/daily_closings#show:
+      unauthenticated:
+        id: m1.api.v1.daily_closings.show.unauthenticated
+        example: M1 evidence m1.api.v1.daily_closings.show.unauthenticated [api/v1/daily_closings#show]
+      wrong_capability:
+        id: m1.api.v1.daily_closings.show.wrong_capability
+        example: M1 evidence m1.api.v1.daily_closings.show.wrong_capability [api/v1/daily_closings#show]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/print_jobs#index:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.index.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.index.unauthenticated [api/v1/print_jobs#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/preparation_ticket_reads_spec.rb
+        example: lists only Branch Tickets oldest-first with stable encrypted keyset pagination [api/v1/print_jobs#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/print-jobs
+        id: m1.api.v1.print_jobs.index.query_scope
+      wrong_capability:
+        id: m1.api.v1.print_jobs.index.wrong_capability
+        example: M1 evidence m1.api.v1.print_jobs.index.wrong_capability [api/v1/print_jobs#index]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/print_jobs#create:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.create.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.create.unauthenticated [api/v1/print_jobs#create]
+      wrong_capability:
+        id: m1.api.v1.print_jobs.create.wrong_capability
+        example: M1 evidence m1.api.v1.print_jobs.create.wrong_capability [api/v1/print_jobs#create]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/print_jobs#submit:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.submit.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.submit.unauthenticated [api/v1/print_jobs#submit]
+      wrong_capability:
+        id: m1.api.v1.print_jobs.submit.wrong_capability
+        example: M1 evidence m1.api.v1.print_jobs.submit.wrong_capability [api/v1/print_jobs#submit]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/print_jobs#confirm:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.confirm.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.confirm.unauthenticated [api/v1/print_jobs#confirm]
+      wrong_capability:
+        id: m1.api.v1.print_jobs.confirm.wrong_capability
+        example: M1 evidence m1.api.v1.print_jobs.confirm.wrong_capability [api/v1/print_jobs#confirm]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/print_jobs#fail:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.fail.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.fail.unauthenticated [api/v1/print_jobs#fail]
+      wrong_capability:
+        id: m1.api.v1.print_jobs.fail.wrong_capability
+        example: M1 evidence m1.api.v1.print_jobs.fail.wrong_capability [api/v1/print_jobs#fail]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/print_jobs#unknown:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.unknown.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.unknown.unauthenticated [api/v1/print_jobs#unknown]
+      wrong_capability:
+        id: m1.api.v1.print_jobs.unknown.wrong_capability
+        example: M1 evidence m1.api.v1.print_jobs.unknown.wrong_capability [api/v1/print_jobs#unknown]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/print_jobs#fallback:
+      unauthenticated:
+        id: m1.api.v1.print_jobs.fallback.unauthenticated
+        example: M1 evidence m1.api.v1.print_jobs.fallback.unauthenticated [api/v1/print_jobs#fallback]
+      wrong_capability:
+        id: m1.api.v1.print_jobs.fallback.wrong_capability
+        example: M1 evidence m1.api.v1.print_jobs.fallback.wrong_capability [api/v1/print_jobs#fallback]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/daily_closings#prepare:
+      unauthenticated:
+        id: m1.api.v1.daily_closings.prepare.unauthenticated
+        example: M1 evidence m1.api.v1.daily_closings.prepare.unauthenticated [api/v1/daily_closings#prepare]
+      wrong_capability:
+        id: m1.api.v1.daily_closings.prepare.wrong_capability
+        example: M1 evidence m1.api.v1.daily_closings.prepare.wrong_capability [api/v1/daily_closings#prepare]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/daily_closings#finalize:
+      unauthenticated:
+        id: m1.api.v1.daily_closings.finalize.unauthenticated
+        example: M1 evidence m1.api.v1.daily_closings.finalize.unauthenticated [api/v1/daily_closings#finalize]
+      wrong_capability:
+        id: m1.api.v1.daily_closings.finalize.wrong_capability
+        example: M1 evidence m1.api.v1.daily_closings.finalize.wrong_capability [api/v1/daily_closings#finalize]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payment_operations#activity:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.activity.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.activity.unauthenticated
+          [api/v1/payment_operations#activity]
+      query_scope:
+        status: connected
+        spec: spec/requests/pos_payment_operations_spec.rb
+        example: lists scoped financial activity with opaque keyset pagination and redacted evidence [api/v1/payment_operations#activity]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/orders/#{order.id}/payment-activity
+        id: m1.api.v1.payment_operations.activity.query_scope
+      wrong_capability:
+        id: m1.api.v1.payment_operations.activity.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.activity.wrong_capability [api/v1/payment_operations#activity]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/payment_operations#recovery:
+      unauthenticated:
+        id: m1.api.v1.payment_operations.recovery.unauthenticated
+        example: M1 evidence m1.api.v1.payment_operations.recovery.unauthenticated
+          [api/v1/payment_operations#recovery]
+      wrong_capability:
+        id: m1.api.v1.payment_operations.recovery.wrong_capability
+        example: M1 evidence m1.api.v1.payment_operations.recovery.wrong_capability [api/v1/payment_operations#recovery]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_dispatches#show:
+      unauthenticated:
+        id: m1.api.v1.preparation_dispatches.show.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_dispatches.show.unauthenticated
+          [api/v1/preparation_dispatches#show]
+      wrong_capability:
+        id: m1.api.v1.preparation_dispatches.show.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_dispatches.show.wrong_capability [api/v1/preparation_dispatches#show]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_tickets#index:
+      unauthenticated:
+        id: m1.api.v1.preparation_tickets.index.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_tickets.index.unauthenticated [api/v1/preparation_tickets#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/preparation_ticket_reads_spec.rb
+        example: lists only Branch Tickets oldest-first with stable encrypted keyset pagination [api/v1/preparation_tickets#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/preparation-tickets
+        id: m1.api.v1.preparation_tickets.index.query_scope
+      wrong_capability:
+        id: m1.api.v1.preparation_tickets.index.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_tickets.index.wrong_capability [api/v1/preparation_tickets#index]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_tickets#show:
+      unauthenticated:
+        id: m1.api.v1.preparation_tickets.show.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_tickets.show.unauthenticated [api/v1/preparation_tickets#show]
+      wrong_capability:
+        id: m1.api.v1.preparation_tickets.show.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_tickets.show.wrong_capability [api/v1/preparation_tickets#show]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_handoffs#index:
+      unauthenticated:
+        id: m1.api.v1.preparation_handoffs.index.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_handoffs.index.unauthenticated
+          [api/v1/preparation_handoffs#index]
+      query_scope:
+        status: connected
+        spec: spec/requests/preparation_ticket_reads_spec.rb
+        example: applies the trusted Order business-day scope to Ticket, Handoff and command paths [api/v1/preparation_handoffs#index]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/preparation-handoffs
+        id: m1.api.v1.preparation_handoffs.index.query_scope
+      wrong_capability:
+        id: m1.api.v1.preparation_handoffs.index.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_handoffs.index.wrong_capability [api/v1/preparation_handoffs#index]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_handoffs#mark_ready:
+      unauthenticated:
+        id: m1.api.v1.preparation_handoffs.mark_ready.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_handoffs.mark_ready.unauthenticated
+          [api/v1/preparation_handoffs#mark_ready]
+      wrong_capability:
+        id: m1.api.v1.preparation_handoffs.mark_ready.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_handoffs.mark_ready.wrong_capability [api/v1/preparation_handoffs#mark_ready]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_handoffs#hand_over:
+      unauthenticated:
+        id: m1.api.v1.preparation_handoffs.hand_over.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_handoffs.hand_over.unauthenticated
+          [api/v1/preparation_handoffs#hand_over]
+      wrong_capability:
+        id: m1.api.v1.preparation_handoffs.hand_over.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_handoffs.hand_over.wrong_capability [api/v1/preparation_handoffs#hand_over]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_handoffs#report_issue:
+      unauthenticated:
+        id: m1.api.v1.preparation_handoffs.report_issue.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_handoffs.report_issue.unauthenticated
+          [api/v1/preparation_handoffs#report_issue]
+      wrong_capability:
+        id: m1.api.v1.preparation_handoffs.report_issue.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_handoffs.report_issue.wrong_capability [api/v1/preparation_handoffs#report_issue]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_execution#start_item:
+      unauthenticated:
+        id: m1.api.v1.preparation_execution.start_item.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_execution.start_item.unauthenticated
+          [api/v1/preparation_execution#start_item]
+      wrong_capability:
+        id: m1.api.v1.preparation_execution.start_item.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_execution.start_item.wrong_capability [api/v1/preparation_execution#start_item]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_execution#complete_item:
+      unauthenticated:
+        id: m1.api.v1.preparation_execution.complete_item.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_execution.complete_item.unauthenticated
+          [api/v1/preparation_execution#complete_item]
+      wrong_capability:
+        id: m1.api.v1.preparation_execution.complete_item.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_execution.complete_item.wrong_capability [api/v1/preparation_execution#complete_item]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/preparation_execution#complete_ticket:
+      unauthenticated:
+        id: m1.api.v1.preparation_execution.complete_ticket.unauthenticated
+        example: M1 evidence m1.api.v1.preparation_execution.complete_ticket.unauthenticated
+          [api/v1/preparation_execution#complete_ticket]
+      wrong_capability:
+        id: m1.api.v1.preparation_execution.complete_ticket.wrong_capability
+        example: M1 evidence m1.api.v1.preparation_execution.complete_ticket.wrong_capability [api/v1/preparation_execution#complete_ticket]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+required_categories:
+  default:
+  - unauthenticated
+  business_authorization_mutation:
+  - unauthenticated
+  - wrong_capability
+  brand_authorization_mutation:
+  - unauthenticated
+  - wrong_capability
+  collections:
+  - query_scope
+  business_authorization_get:
+  - unauthenticated
+  - wrong_capability
+  brand_authorization_get:
+  - unauthenticated
+  - wrong_capability
