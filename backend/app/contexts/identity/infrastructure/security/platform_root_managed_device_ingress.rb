@@ -20,7 +20,7 @@ module Identity
         def initialize(
           signing_key: Rails.configuration.x.platform_auth.device_ingress_signing_key,
           private_proxy_networks: Rails.configuration.x.platform_auth.private_proxy_networks,
-          enforced: Rails.env.production? || Rails.configuration.x.platform_auth.managed_device_enforced,
+          enforced: Rails.configuration.x.platform_auth.managed_device_enforced,
           clock: -> { Time.current },
           device_record: Persistence::PlatformRootManagedDeviceRecord,
           proof_record: Persistence::PlatformRootDeviceProofRecord

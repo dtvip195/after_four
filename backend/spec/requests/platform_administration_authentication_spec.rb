@@ -1,6 +1,18 @@
 require "rails_helper"
 
 RSpec.describe "Platform Administration authentication boundaries", type: :request do
+  PLATFORM_COLLECTION_QUERY_ENDPOINTS = {
+    overview: "/api/v1/platform/administration/overview",
+    list_brands: "/api/v1/platform/administration/brands",
+    list_owners: "/api/v1/platform/administration/owners",
+    list_accounts: "/api/v1/platform/administration/accounts",
+    security_center: "/api/v1/platform/administration/security",
+    list_audit_events: "/api/v1/platform/administration/audit-events",
+    list_support_grants: "/api/v1/platform/administration/support-access",
+    settings: "/api/v1/platform/administration/settings",
+    operations: "/api/v1/platform/administration/operations"
+  }.freeze
+
   before do
     device = Identity::Infrastructure::Persistence::PlatformRootManagedDeviceRecord.create!(
       identity_digest: Digest::SHA256.hexdigest("administration-request-spec-managed-device"),
@@ -126,7 +138,11 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
   it "fails closed for Platform Root APIs outside the private ingress plane in production" do
     allow(Rails).to receive(:env).and_return(ActiveSupport::EnvironmentInquirer.new("production"))
     original_networks = Rails.configuration.x.platform_auth.private_proxy_networks
+    original_enforced = Rails.configuration.x.platform_auth.managed_device_enforced
+    original_signing_key = Rails.configuration.x.platform_auth.device_ingress_signing_key
     Rails.configuration.x.platform_auth.private_proxy_networks = [ IPAddr.new("172.28.3.0/24") ]
+    Rails.configuration.x.platform_auth.managed_device_enforced = true
+    Rails.configuration.x.platform_auth.device_ingress_signing_key = "p" * 32
 
     get "/api/v1/platform/root/session", as: :json
     expect(response).to have_http_status(:not_found)
@@ -162,6 +178,8 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
     expect(response).to have_http_status(:ok)
   ensure
     Rails.configuration.x.platform_auth.private_proxy_networks = original_networks
+    Rails.configuration.x.platform_auth.managed_device_enforced = original_enforced
+    Rails.configuration.x.platform_auth.device_ingress_signing_key = original_signing_key
   end
 
   it "rejects unauthenticated Root commands before accepting target input" do
@@ -344,6 +362,58 @@ RSpec.describe "Platform Administration authentication boundaries", type: :reque
       as: :json
     expect(response).to have_http_status(:unauthorized)
     expect(response.parsed_body.dig("error", "code")).to eq("authentication_required")
+  end
+
+  PLATFORM_COLLECTION_QUERY_ENDPOINTS.each do |operation, path|
+    it "executes the real Root query scope for #{operation}" do
+      create(:brand_record, name: "Root query Brand A", slug: "root-query-a")
+      create(:brand_record, name: "Root query Brand B", slug: "root-query-b")
+      root, credential = create_active_root_authentication_fixture
+      session = create_root_session_evidence(root:, credential:)
+
+      get path, headers: root_step_up_headers(session, ip: "198.51.100.72"), as: :json
+
+      expect(response).to have_http_status(:ok), response.body
+      expect(response.parsed_body).to have_key("data")
+      expect(response.headers.fetch("Cache-Control")).to include("no-store")
+    end
+  end
+
+  it "reads only Platform Root notifications through the Root recipient scope" do
+    notification_record = Platform::Notifications::Infrastructure::Persistence::NotificationRecord
+    notification_record.create!(
+      recipient_kind: "platform_root",
+      recipient_reference: "platform-root",
+      source_event_key: "m1-platform-root-notification",
+      event_type: "platform.root.audit",
+      category: "security",
+      severity: "important",
+      title: "Root notification",
+      body: "Root-only notification evidence",
+      occurred_at: Time.current
+    )
+    notification_record.create!(
+      recipient_kind: "owner",
+      recipient_reference: SecureRandom.uuid,
+      source_event_key: "m1-platform-foreign-notification",
+      event_type: "owner.audit",
+      category: "security",
+      severity: "important",
+      title: "Foreign notification",
+      body: "Foreign notification evidence",
+      occurred_at: Time.current
+    )
+    root, credential = create_active_root_authentication_fixture
+    session = create_root_session_evidence(root:, credential:)
+
+    get "/api/v1/platform/notifications",
+      headers: root_step_up_headers(session, ip: "198.51.100.73"),
+      as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    notifications = response.parsed_body.dig("data", "notifications")
+    expect(notifications.map { |item| item.fetch("event_type") }).to include("platform.root.audit")
+    expect(notifications.map { |item| item.fetch("event_type") }).not_to include("owner.audit")
   end
 
   it "limits Root step-up options per authenticated session" do

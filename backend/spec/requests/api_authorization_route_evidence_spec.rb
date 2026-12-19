@@ -1,4 +1,5 @@
 require "rails_helper"
+require "set"
 require Rails.root.join("lib/api_authorization_route_evidence")
 
 # This file is deliberately route-driven.  The examples are generated from the
@@ -6,12 +7,26 @@ require Rails.root.join("lib/api_authorization_route_evidence")
 # newly-added route cannot silently inherit a controller-wide evidence claim.
 RSpec.describe "API authorization route evidence", type: :request do
   M1_UUID = "00000000-0000-4000-8000-000000000001"
+  AUTHENTICATION_WRITE_TABLES = %w[
+    authentication_sessions owner_authentication_sessions platform_root_authentication_sessions
+    platform_root_device_proofs audit_events platform_administration_events
+  ].freeze
+  ROUTE_EVIDENCE_EXECUTED = Set.new
 
-  def concrete_path(route)
+  around do |example|
+    example.run
+  ensure
+    evidence_id = example.metadata[:route_evidence_id]
+    ROUTE_EVIDENCE_EXECUTED << evidence_id if evidence_id
+  end
+
+  def concrete_path(route, brand_id: M1_UUID, branch_id: M1_UUID)
     route.path.spec.to_s
       .sub("(.:format)", "")
       .gsub(":operating_day", "2026-12-19")
       .gsub(%r{\*[^/()]+}, "unmatched")
+      .gsub(":brand_id", brand_id)
+      .gsub(":branch_id", branch_id)
       .gsub(%r{:[^/()]+}, M1_UUID)
   end
 
@@ -138,71 +153,89 @@ RSpec.describe "API authorization route evidence", type: :request do
     data.nil? ? {} : { data: data }
   end
 
-  def api_routes
-    Rails.application.routes.routes.filter_map do |route|
-      controller = route.defaults[:controller].to_s
-      next unless controller.start_with?("api/v1/")
-
-      entry = Api::V1::ApiAuthorizationRegistry.fetch(controller, route.defaults[:action])
-      [ route, entry ] if entry.protected?
-    end
-  end
-
-  def trusted_workforce_context
-    Identity::Application::Contracts::TrustedAuthorizationContext.__send__(
-      :issue_from_verified_actor,
-      Identity::Application::Contracts::BrandAuthenticatedActor.new(
-        user_id: "00000000-0000-4000-8000-000000000010",
-        brand_id: "00000000-0000-4000-8000-000000000011",
-        branch_id: "00000000-0000-4000-8000-000000000012",
-        workforce_branch_membership_id: "00000000-0000-4000-8000-000000000013",
-        session_id: "00000000-0000-4000-8000-000000000014",
-        security_version: 1
-      )
-    )
-  end
-
   def wrong_capability_for(entry)
+    expected_capability = entry.expected_capability.to_s
     if entry.authentication == "brand_authorization"
-      entry.expected_capability == "catalog.read" ? "catalog.product.manage" : "catalog.read"
+      expected_capability == "catalog.read" ? "catalog.product.manage" : "catalog.read"
     else
-      entry.expected_capability == "pos.orders.read" ? "pos.payments.read" : "pos.orders.read"
+      expected_capability == "pos.orders.read" ? "pos.payments.read" : "pos.orders.read"
     end
   end
 
-  def wrong_business_authorization(capability)
-    authorization = Identity::Application::Contracts::BusinessAuthorization.__send__(
-      :issue,
-      user_id: "00000000-0000-4000-8000-000000000010",
-      session_id: "00000000-0000-4000-8000-000000000014",
-      brand_id: "00000000-0000-4000-8000-000000000011",
-      branch_id: "00000000-0000-4000-8000-000000000012",
-      capability: Identity::Domain::ValueObjects::PosCapability.resolve(capability),
-      authority_kind: :permission_profile,
-      membership_id: "00000000-0000-4000-8000-000000000013",
-      granted_capabilities: [ capability ],
-      employee_id: nil,
-      evaluated_at: Time.current,
-      assurance_reference: "m1-evidence",
-      correlation_reference: "00000000-0000-4000-8000-000000000015",
-      role_key: "staff"
+  def real_wrong_capability_fixture(entry)
+    brand = create(:brand_record, platform_status: "active")
+    branch = create(:branch_record, brand:, platform_status: "active")
+    password = "M1 real authorization password"
+    user = create(
+      :identity_user_record,
+      brand_id: brand.id,
+      username: "m1-route-evidence-#{SecureRandom.hex(6)}",
+      password:,
+      password_confirmation: password
     )
-    Identity::Application::Contracts::BusinessAuthorizationResult.allowed(authorization)
+    membership = create_permission_profile_membership(user:, branch:)
+    grant_permission_profile_capability(
+      membership:,
+      capability: wrong_capability_for(entry)
+    )
+
+    post "/api/v1/auth/session",
+      params: { brand_id: brand.id, username: user.username, password: },
+      headers: { "Origin" => "http://localhost:5173" },
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+
+    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    csrf = response.parsed_body.dig("session", "csrf_token")
+    select_permission_profile_branch(membership:, csrf_token: csrf, cookie:)
+
+    { brand_id: brand.id, branch_id: branch.id, cookie:, csrf: }
   end
 
-  def wrong_brand_authorization(capability)
-    authorization = Identity::Application::Contracts::BrandAuthorization.__send__(
-      :issue,
-      user_id: "00000000-0000-4000-8000-000000000010",
-      session_id: "00000000-0000-4000-8000-000000000014",
-      brand_id: "00000000-0000-4000-8000-000000000011",
-      capability: Identity::Domain::ValueObjects::BrandCapability.resolve(capability),
-      membership_id: "00000000-0000-4000-8000-000000000013",
-      evaluated_at: Time.current,
-      assurance_reference: "m1-evidence",
-      correlation_reference: "00000000-0000-4000-8000-000000000015"
-    )
-    Identity::Application::Contracts::BrandAuthorizationResult.allowed(authorization)
+  def replace_branch_parameters(value, branch_id)
+    case value
+    when Hash
+      value.transform_keys(&:to_s).transform_values do |nested_value|
+        replace_branch_parameters(nested_value, branch_id)
+      end.tap do |hash|
+        hash["branch_id"] = branch_id if hash.key?("branch_id")
+      end
+    when Array
+      value.map { |nested_value| replace_branch_parameters(nested_value, branch_id) }
+    else
+      value
+    end
+  end
+
+  def perform_without_domain_mutation(method, path, **options)
+    writes = []
+    subscriber = lambda do |_name, _started, _finished, _unique_id, payload|
+      sql = payload[:sql].to_s
+      sql.scan(/\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:"?public"?\.)?"?([a-z0-9_]+)"?/i) do |match|
+        writes << match.first unless AUTHENTICATION_WRITE_TABLES.include?(match.first.downcase)
+      end
+    end
+    ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
+      public_send(method, path, **options)
+    end
+    expect(writes).to be_empty,
+      "wrong-capability request mutated domain tables: #{writes.uniq.sort.inspect}"
+  end
+
+  def assert_wrong_capability_evidence!(policy_boundary_reached:, status:, error_code:)
+    expect(policy_boundary_reached).to be(true)
+    expect(status).to be_in([ 403, 404 ])
+    expect(error_code).to be_in(%w[forbidden resource_not_found])
+  end
+
+  it "does not accept evidence that bypasses the Pundit policy boundary" do
+    expect {
+      assert_wrong_capability_evidence!(
+        policy_boundary_reached: false,
+        status: 403,
+        error_code: "forbidden"
+      )
+    }.to raise_error(RSpec::Expectations::ExpectationNotMetError)
   end
 
   route_evidence_inventory = Rails.application.routes.routes.filter_map do |route|
@@ -214,12 +247,9 @@ RSpec.describe "API authorization route evidence", type: :request do
   end
 
   route_evidence_inventory.each do |route, entry|
-    route_key = "#{entry.controller_path}##{entry.action}"
-    evidence_id = ApiAuthorizationRouteEvidence.identifier(
-      controller_path: entry.controller_path, action: entry.action, category: "unauthenticated"
-    )
-
     it ApiAuthorizationRouteEvidence.description(
+      controller_path: entry.controller_path, action: entry.action, category: "unauthenticated"
+    ), route_evidence_id: ApiAuthorizationRouteEvidence.identifier(
       controller_path: entry.controller_path, action: entry.action, category: "unauthenticated"
     ) do
       method = route.verb.split("|").first.downcase
@@ -232,77 +262,60 @@ RSpec.describe "API authorization route evidence", type: :request do
     end
 
     next unless %w[business_authorization brand_authorization].include?(entry.authentication)
-    next if route.verb.split("|").first.casecmp?("GET")
-    wrong_capability_id = ApiAuthorizationRouteEvidence.identifier(
-      controller_path: entry.controller_path, action: entry.action, category: "wrong_capability"
-    )
     it ApiAuthorizationRouteEvidence.description(
       controller_path: entry.controller_path, action: entry.action, category: "wrong_capability"
+    ), route_evidence_id: ApiAuthorizationRouteEvidence.identifier(
+      controller_path: entry.controller_path, action: entry.action, category: "wrong_capability"
     ) do
-      context = trusted_workforce_context
-      controller_class = "#{entry.controller_path.camelize}Controller".constantize
-      authorization_boundary_reached = false
-      allow_any_instance_of(controller_class).to receive(:authorize_current_api_request!).and_wrap_original do |original, *args, **kwargs|
-        authorization_boundary_reached = true
-        kwargs.empty? ? original.call(*args) : original.call(*args, **kwargs)
-      end
-      if controller_class.private_method_defined?(:establish_order_read_scope!)
-        allow_any_instance_of(controller_class).to receive(:establish_order_read_scope!).and_return(true)
-      end
-      authentication_use_case = instance_double(
-        "Identity::Application::UseCases::AuthenticateSession",
-        call: context
-      )
-      allow(IdentityComposition).to receive(:authenticate_session_use_case)
-        .and_return(authentication_use_case)
-      allow(IdentityComposition).to receive(:validate_session_use_case)
-        .and_return(authentication_use_case)
-      allow_any_instance_of(Identity::Infrastructure::Adapters::BrandSessionStore)
-        .to receive(:verify_csrf).and_return(true)
-      if entry.authentication == "brand_authorization"
-        allow(IdentityComposition).to receive(:brand_authorization_use_case)
-          .and_return(
-            instance_double(
-              "Identity::Application::UseCases::AuthorizeBrandOperation",
-              call: wrong_brand_authorization(wrong_capability_for(entry))
-            )
-          )
-      else
-        allow(IdentityComposition).to receive(:business_authorization_use_case)
-          .and_return(
-            instance_double(
-              "AccessControl::Application::UseCases::AuthorizeBranchOperation",
-              call: wrong_business_authorization(wrong_capability_for(entry))
-            )
-          )
+      fixture = real_wrong_capability_fixture(entry)
+      policy_boundary_reached = false
+      allow_any_instance_of(entry.policy_class).to receive("#{entry.action}?").and_wrap_original do |original, *args|
+        policy_boundary_reached = true
+        original.call(*args)
       end
 
       method = route.verb.split("|").first.downcase
-      public_send(
-        method,
-        concrete_path(route),
-        params: wrong_capability_params(entry).merge(
+      request_params = replace_branch_parameters(
+        wrong_capability_params(entry), fixture.fetch(:branch_id)
+      ).merge(
           entry.action.to_s == "finalize" && entry.controller_path == "api/v1/daily_closings" ?
             { operating_day: "2026-12-19" } : {}
-        ),
-        headers: {
-          "Cookie" => "#{Rails.configuration.x.identity.session_cookie_name}=m1-evidence",
-          "Origin" => Rails.configuration.x.identity.browser_origin,
-          "If-Match" => %Q("v1"),
-          "Idempotency-Key" => "m1-route-evidence-#{entry.action.ljust(16, "0")}"[0, 32]
-        },
-        as: :json
+        )
+      request_headers = {
+        "Cookie" => fixture.fetch(:cookie),
+        "Origin" => Rails.configuration.x.identity.browser_origin,
+        "X-CSRF-Token" => fixture.fetch(:csrf),
+        "If-Match" => %Q("v1"),
+        "Idempotency-Key" => "m1-route-evidence-#{entry.action.ljust(16, "0")}"[0, 32]
+      }
+      request_options = {
+        params: request_params,
+        headers: request_headers
+      }
+      request_options[:as] = :json unless method == "get"
+      perform_without_domain_mutation(
+        method,
+        concrete_path(route, **fixture.slice(:brand_id, :branch_id)),
+        **request_options
       )
 
-      expect(authorization_boundary_reached).to be(true), response.body
-      # Some protected commands deliberately conceal a resource or fail closed
-      # when an audited dependency is unavailable.  The assertion is made only
-      # after proving the request reached the real Pundit boundary, so malformed
-      # requests cannot satisfy route-level wrong-capability evidence.
-      expect(response.status).to be_in([ 403, 404, 503 ]), response.body
-      expect(response.parsed_body.dig("error", "code")).to be_in(
-        %w[forbidden resource_not_found service_unavailable]
-      ), response.body
+      assert_wrong_capability_evidence!(
+        policy_boundary_reached:,
+        status: response.status,
+        error_code: response.parsed_body.dig("error", "code")
+      )
     end
+  end
+
+  after(:context) do
+    manifest = YAML.safe_load_file(
+      Rails.root.join("config/api_authorization_route_evidence.yml")
+    ).fetch("route_evidence").fetch("routes")
+    expected = manifest.values.flat_map do |declaration|
+      declaration.values_at("unauthenticated", "wrong_capability").filter_map do |category|
+        category && category.fetch("id")
+      end
+    end
+    expect(ROUTE_EVIDENCE_EXECUTED).to match_array(expected)
   end
 end
