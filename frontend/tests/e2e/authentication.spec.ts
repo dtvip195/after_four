@@ -81,3 +81,39 @@ test("a real authenticated session is rejected on its next protected request aft
   await expect(page.getByRole("heading", { name: "Đăng nhập vận hành" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toHaveCount(0)
 })
+
+test("a session bootstrap response that started before sign-in cannot clear the new session", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  let holdBootstrap = true
+  let releaseBootstrap: (() => void) | undefined
+  let capturedBootstrap: (() => void) | undefined
+  const bootstrapResponseReady = new Promise<void>((resolve) => { capturedBootstrap = resolve })
+  const bootstrapRelease = new Promise<void>((resolve) => { releaseBootstrap = resolve })
+
+  await page.route("**/api/v1/auth/session", async (route) => {
+    if (route.request().method() !== "GET" || !holdBootstrap || capturedBootstrap === undefined) {
+      await route.continue()
+      return
+    }
+
+    holdBootstrap = false
+    const response = await route.fetch()
+    capturedBootstrap()
+    capturedBootstrap = undefined
+    await bootstrapRelease
+    await route.fulfill({ response })
+  })
+
+  await page.goto("/sign-in")
+  await bootstrapResponseReady
+  await page.getByLabel("Mã thương hiệu").fill(fixture.brand_id)
+  await page.getByLabel("Tên đăng nhập").fill(fixture.username)
+  await page.getByLabel("Mật khẩu").fill(fixture.password)
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
+  await expect(page).toHaveURL(/\/(menu|pos|notifications)$/)
+
+  releaseBootstrap?.()
+  await page.waitForTimeout(100)
+  await expect(page).toHaveURL(/\/(menu|pos|notifications)$/)
+  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toBeVisible()
+})

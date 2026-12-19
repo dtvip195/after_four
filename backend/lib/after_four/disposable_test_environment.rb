@@ -172,6 +172,46 @@ module AfterFour
         verify_ownership!
       end
 
+      def verify_prepared_governance_policy_history!
+        verify_ownership!
+        connection = prepared_database_connection
+        rows = connection.exec(<<~SQL).map { |row| [ row.fetch("version"), row.fetch("status") ] }
+          SELECT version, status
+          FROM public.owner_governance_policies
+          ORDER BY effective_from, version
+        SQL
+        expected = [ [ "provisional-v1", "retired" ], [ "qualified-majority-v2", "approved" ] ]
+        integrity = connection.exec(<<~SQL).first
+          SELECT
+            COUNT(*)::integer AS total_rows,
+            COUNT(DISTINCT version)::integer AS distinct_versions,
+            BOOL_AND(jsonb_typeof(rules) = 'object' AND rules <> '{}'::jsonb) AS rules_are_objects,
+            BOOL_AND(effective_from IS NOT NULL AND created_at IS NOT NULL AND updated_at IS NOT NULL) AS timestamps_present,
+            (SELECT effective_from < retired_at
+             FROM public.owner_governance_policies
+             WHERE version = 'provisional-v1') AS provisional_timeline_valid,
+            (SELECT retired_at = (SELECT effective_from
+                                  FROM public.owner_governance_policies
+                                  WHERE version = 'qualified-majority-v2')
+             FROM public.owner_governance_policies
+             WHERE version = 'provisional-v1') AS policy_transition_is_contiguous
+          FROM public.owner_governance_policies
+        SQL
+        canonical = rows == expected &&
+          integrity.fetch("total_rows").to_i == 2 &&
+          integrity.fetch("distinct_versions").to_i == 2 &&
+          integrity.fetch("rules_are_objects") == "t" &&
+          integrity.fetch("timestamps_present") == "t" &&
+          integrity.fetch("provisional_timeline_valid") == "t" &&
+          integrity.fetch("policy_transition_is_contiguous") == "t"
+        return true if canonical
+
+        raise Error,
+          "disposable database governance policy history is not canonical: expected #{expected.inspect}, got #{rows.inspect}, integrity=#{integrity.inspect}"
+      ensure
+        connection&.close
+      end
+
       def cleanup!
         verify_ownership!
         connection = connect
@@ -226,6 +266,11 @@ module AfterFour
       def connect
         PG.connect(host: "127.0.0.1", port: @port, user: @username, password: @password,
           dbname: "postgres", connect_timeout: 3)
+      end
+
+      def prepared_database_connection
+        PG.connect(host: "127.0.0.1", port: @port, user: @username, password: @password,
+          dbname: @database, connect_timeout: 3)
       end
 
       def database_identity(connection)
@@ -379,6 +424,7 @@ module AfterFour
         prepare = supervisor.run(environment.preparation_environment, [ "bundle", "exec", "bin/rails", "db:test:prepare" ], chdir: backend_root)
         raise Error, "isolated database preparation failed" unless prepare.success?
         environment.refresh_database_ownership!
+        environment.verify_prepared_governance_policy_history!
         status = supervisor.run(environment.child_environment, command || [ "bundle", "exec", "rspec", *test_arguments ], chdir: backend_root)
         raise Error, "test child was interrupted by #{supervisor.received_signal}" if supervisor.received_signal
         status.exitstatus || 1

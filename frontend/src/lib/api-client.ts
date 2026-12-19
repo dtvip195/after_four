@@ -109,6 +109,7 @@ type ApiRequestOptions = {
   csrf?: boolean
   signal?: AbortSignal
   sessionScope?: "workforce" | "operational"
+  notifySessionExpired?: boolean
 }
 
 type ApiResponse = {
@@ -155,7 +156,7 @@ async function apiRequestWithResponse(
     throw new ApiTransportError()
   }
 
-  if (response.status === 401) {
+  if (response.status === 401 && options.notifySessionExpired !== false) {
     const ownerOperationalSession = options.sessionScope !== "workforce" &&
       !sessionStorage.getItem(csrfStorageKey) &&
       Boolean(sessionStorage.getItem(ownerCsrfStorageKey))
