@@ -155,21 +155,21 @@ function OwnerPlatformShell({
   return (
     <OwnerPlatformContext.Provider value={contextValue}>
       <div className="min-h-svh bg-background text-foreground">
-        <div className="flex min-h-svh min-w-0">
-          <OwnerDashboardSidebar onSignOut={() => { void handleSignOut() }} />
-          <div className="min-w-0 flex-1">
-            <OwnerDashboardHeader
-              brandName={brandName}
-              brandStatus={brandStatus}
-              branches={branches}
-              selectedBranchId={selectedBranchId}
-              branchLoading={branchLoading || contextLoading}
-              dashboardLoading={contextLoading}
-              onBranchChange={(branchId) => { void handleBranchChange(branchId) }}
-              onRefresh={handleRefresh}
-              onSignOut={() => { void handleSignOut() }}
-            />
-            <main id="owner-platform-main" className="mx-auto w-full max-w-[100rem] px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
+        <OwnerDashboardHeader
+          brandName={brandName}
+          brandStatus={brandStatus}
+          branches={branches}
+          selectedBranchId={selectedBranchId}
+          branchLoading={branchLoading || contextLoading}
+          dashboardLoading={contextLoading}
+          onBranchChange={(branchId) => { void handleBranchChange(branchId) }}
+          onRefresh={handleRefresh}
+          onSignOut={() => { void handleSignOut() }}
+        />
+        <div className="flex min-w-0 items-stretch">
+          <OwnerDashboardSidebar />
+          <main id="owner-platform-main" className="min-h-[calc(100svh-4rem)] min-w-0 flex-1">
+            <div className="mx-auto w-full max-w-[100rem] px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
               {contextError && (
                 <Alert variant="destructive" className="mb-6 flex items-start gap-3" role="alert">
                   <CircleAlert aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -190,8 +190,8 @@ function OwnerPlatformShell({
                 />
               )}
               {children}
-            </main>
-          </div>
+            </div>
+          </main>
         </div>
       </div>
     </OwnerPlatformContext.Provider>

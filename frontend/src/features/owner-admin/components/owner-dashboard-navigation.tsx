@@ -1,4 +1,4 @@
-import { Bell, ChartNoAxesCombined, LayoutDashboard, LogOut, Menu, Settings2, Store, UsersRound } from "lucide-react"
+import { Bell, ChartNoAxesCombined, LayoutDashboard, Menu, Settings2, Store, UsersRound } from "lucide-react"
 import { useState } from "react"
 import { Link, useLocation } from "react-router"
 
@@ -11,10 +11,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
-
-type OwnerDashboardNavigationProps = {
-  onSignOut: () => void
-}
 
 const navigationItems = [
   { label: "Tổng quan", href: "/owner/dashboard", icon: LayoutDashboard },
@@ -61,87 +57,40 @@ function OwnerNavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-function OwnerDashboardSidebar({ onSignOut }: OwnerDashboardNavigationProps) {
+function OwnerDashboardSidebar() {
   return (
     <aside
       aria-label="Thanh điều hướng chủ sở hữu"
-      className="sticky top-0 hidden h-svh w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex"
+      className="sticky top-16 hidden h-[calc(100svh-4rem)] w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex"
     >
-      <div className="border-b border-sidebar-border px-5 py-5">
-        <Link
-          to="/owner/dashboard"
-          aria-label="AFTER FOUR · Tổng quan chủ sở hữu"
-          className="flex items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-        >
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
-            <Store aria-hidden="true" className="size-5" />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-sm font-bold tracking-[0.16em] text-brand-clay">AFTER FOUR</span>
-            <span className="mt-1 block truncate text-xs text-muted-foreground">Không gian chủ sở hữu</span>
-          </span>
-        </Link>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-5">
         <p className="mb-3 px-3 text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-          Quản trị thương hiệu
+          Điều hướng
         </p>
         <OwnerNavigationLinks />
-      </div>
-
-      <div className="border-t border-sidebar-border p-3">
-        <Button
-          type="button"
-          variant="ghost"
-          className="min-h-target w-full justify-start gap-3 px-3 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-          onClick={onSignOut}
-        >
-          <LogOut aria-hidden="true" className="size-4" />
-          Đăng xuất
-        </Button>
       </div>
     </aside>
   )
 }
 
-function OwnerDashboardMobileNavigation({ onSignOut }: OwnerDashboardNavigationProps) {
+function OwnerDashboardMobileNavigation() {
   const [open, setOpen] = useState(false)
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button type="button" variant="outline" size="icon" className="min-h-target min-w-target md:hidden" aria-label="Mở điều hướng chủ sở hữu">
+        <Button type="button" variant="outline" size="icon" className="min-h-target min-w-target lg:hidden" aria-label="Mở điều hướng chủ sở hữu">
           <Menu aria-hidden="true" />
         </Button>
       </SheetTrigger>
       <SheetContent side="left" className="w-[min(20rem,calc(100vw-2rem))] gap-0 bg-sidebar p-0 text-sidebar-foreground sm:max-w-xs">
         <SheetHeader className="border-b border-sidebar-border px-5 py-5 text-left">
-          <SheetTitle className="flex items-center gap-3 pr-10 text-sidebar-foreground">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
-              <Store aria-hidden="true" className="size-5" />
-            </span>
-            AFTER FOUR
-          </SheetTitle>
-          <SheetDescription className="text-sidebar-foreground/60">Không gian quản trị thương hiệu</SheetDescription>
+          <SheetTitle className="pr-10 text-sidebar-foreground">Điều hướng chủ sở hữu</SheetTitle>
+          <SheetDescription className="text-sidebar-foreground/60">Các khu vực quản trị thương hiệu</SheetDescription>
         </SheetHeader>
         <div className="flex-1 px-3 py-6">
-          <p className="mb-3 px-3 text-[0.6875rem] font-semibold tracking-[0.14em] text-sidebar-foreground/60 uppercase">Quản trị thương hiệu</p>
+          <p className="mb-3 px-3 text-[0.6875rem] font-semibold tracking-[0.14em] text-sidebar-foreground/60 uppercase">Điều hướng</p>
           <OwnerNavigationLinks onNavigate={() => setOpen(false)} />
-        </div>
-        <div className="border-t border-sidebar-border p-3">
-          <Button
-            type="button"
-            variant="ghost"
-            className="min-h-target w-full justify-start gap-3 px-3 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-            onClick={() => {
-              setOpen(false)
-              onSignOut()
-            }}
-          >
-            <LogOut aria-hidden="true" className="size-4" />
-            Đăng xuất
-          </Button>
         </div>
       </SheetContent>
     </Sheet>

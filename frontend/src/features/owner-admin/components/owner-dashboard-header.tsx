@@ -39,12 +39,12 @@ function OwnerDashboardHeader({
   const statusIsActive = brandStatus === "active"
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border/80 bg-background/90 backdrop-blur-md">
+    <header className="sticky top-0 z-40 w-full border-b border-border/80 bg-background/95 backdrop-blur-md">
       <div className="flex min-h-16 items-center gap-3 px-4 sm:px-6 xl:px-8">
-        <OwnerDashboardMobileNavigation onSignOut={onSignOut} />
+        <OwnerDashboardMobileNavigation />
 
         <div className="min-w-0 flex-1">
-          <p className="hidden text-[0.6875rem] font-bold tracking-[0.16em] text-brand-clay uppercase sm:block">AFTER FOUR</p>
+          <p className="truncate text-[0.6875rem] font-bold tracking-[0.16em] text-brand-clay uppercase">AFTER FOUR</p>
           <p className="truncate text-sm font-semibold sm:mt-0.5 sm:text-base">Nền tảng chủ sở hữu</p>
         </div>
 

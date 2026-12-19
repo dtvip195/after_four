@@ -11,20 +11,36 @@ const ownerRoutes = [
   { path: "/owner/notifications", heading: "Thông báo" },
 ] as const
 
-test("mọi route Owner dùng chung shell, context thân thiện và PageHeader", async ({ page }) => {
+test("mọi route Owner dùng chung global shell và context thân thiện", async ({ page }) => {
   await mockOwnerPlatform(page)
 
   for (const route of ownerRoutes) {
     await page.goto(route.path)
     await expect(page.getByRole("heading", { name: route.heading, exact: true })).toBeVisible()
     await expect(page.locator('header').getByText("Nền tảng chủ sở hữu", { exact: true })).toBeVisible()
+    await expect(page.locator("header")).toHaveCount(1)
     await expect(page.locator("aside")).toHaveAttribute("aria-label", "Thanh điều hướng chủ sở hữu")
-    await expect(page.getByText("After four", { exact: true }).first()).toBeVisible()
+    await expect(page.getByText("AFTER FOUR", { exact: true })).toHaveCount(1)
+    await expect(page.locator("aside").getByText("AFTER FOUR", { exact: true })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Đăng xuất" })).toHaveCount(1)
     await expect(page.getByText(brandId, { exact: true })).toHaveCount(0)
     await expect(page.locator('select[aria-label="Chi nhánh đang xem"]:visible')).toBeVisible()
     await expect(page.getByRole("button", { name: "Quay lại trang trước" })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Về Dashboard" })).toHaveCount(0)
   }
+
+  const layout = await page.evaluate(() => {
+    const header = document.querySelector("header")?.getBoundingClientRect()
+    const aside = document.querySelector("aside")?.getBoundingClientRect()
+    return {
+      viewportWidth: window.innerWidth,
+      headerWidth: header?.width ?? 0,
+      headerBottom: header?.bottom ?? 0,
+      sidebarTop: aside?.top ?? 0,
+    }
+  })
+  expect(layout.headerWidth).toBe(layout.viewportWidth)
+  expect(layout.sidebarTop).toBeGreaterThanOrEqual(layout.headerBottom - 1)
 })
 
 test("sidebar active state và anchor context hoạt động đúng", async ({ page }) => {
@@ -61,6 +77,13 @@ test("shell không overflow ở desktop, tablet và mobile", async ({ page }) =>
     await page.setViewportSize(viewport)
     await page.goto("/owner/notifications")
     await expect(page.getByRole("heading", { name: "Thông báo", exact: true })).toBeVisible()
+    if (viewport.width < 1024) {
+      await expect(page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" })).toBeVisible()
+      await expect(page.locator("aside")).not.toBeVisible()
+    } else {
+      await expect(page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" })).not.toBeVisible()
+      await expect(page.locator("aside")).toBeVisible()
+    }
     const dimensions = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
