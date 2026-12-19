@@ -1,6 +1,5 @@
-import { ArrowLeft, Check, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react"
+import { Check, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Link } from "react-router"
 import { messages } from "@after-four/contracts"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -21,6 +20,8 @@ import {
 import { asRecord } from "@/lib/representation"
 import { useFormValidation } from "@/hooks/use-form-validation"
 import { operationalStatusLabel } from "@/lib/operational-status"
+import { OwnerPlatformShell } from "@/features/owner-admin/components/owner-platform-shell"
+import { ownerErrorMessage } from "@/features/owner-admin/lib/owner-error"
 
 import type { FieldErrors } from "@/components/ui/form-validation"
 
@@ -62,7 +63,7 @@ function PermissionSettingsPage() {
   const load = useCallback(async () => {
     setError(null)
     try { setSettings(await readPermissionSettings()) }
-    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : messages.permissions.errors.permission_settings_load_failed) }
+    catch (caught: unknown) { setError(ownerErrorMessage(caught, messages.permissions.errors.permission_settings_load_failed)) }
   }, [])
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
 
@@ -76,7 +77,7 @@ function PermissionSettingsPage() {
   async function run(action: () => Promise<unknown>, success: string) {
     setBusy(true); setError(null); setMessage(null)
     try { await action(); setMessage(success); await load() }
-    catch (caught: unknown) { setError(caught instanceof Error ? caught.message : messages.permissions.errors.permission_settings_update_failed) }
+    catch (caught: unknown) { setError(ownerErrorMessage(caught, messages.permissions.errors.permission_settings_update_failed)) }
     finally { setBusy(false) }
   }
 
@@ -106,16 +107,12 @@ function PermissionSettingsPage() {
     if (assignmentValidation.applyFieldErrors(errors)) void run(() => assignPermissionProfile({ userId, branchId, permissionProfileRevisionId: revisionId }), messages.permissions.success.account_assigned)
   }
 
-  return <div className="min-h-svh bg-background">
-    <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur">
-      <div className="mx-auto flex min-h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
-        <Button asChild variant="ghost" size="icon"><Link to="/owner/dashboard" aria-label="Trở về Tổng quan chủ sở hữu"><ArrowLeft /></Link></Button>
-        <ShieldCheck className="size-5 text-primary" />
-        <div className="flex-1"><p className="font-semibold">Cài đặt → Quyền</p><p className="text-xs text-muted-foreground">Hồ sơ có tên, có phiên bản và theo phạm vi chi nhánh. Mặc định từ chối.</p></div>
-        <Button variant="outline" disabled={busy} onClick={() => void load()}><RefreshCw />Làm mới</Button>
-      </div>
-    </header>
-    <main className="mx-auto grid max-w-7xl gap-6 p-4 sm:p-6">
+  return <OwnerPlatformShell
+    pageTitle="Cài đặt quyền"
+    pageDescription="Hồ sơ quyền có tên, có phiên bản và luôn được phân công theo phạm vi chi nhánh."
+    pageActions={<Button variant="outline" disabled={busy} onClick={() => void load()}><RefreshCw aria-hidden="true" className={busy ? "animate-spin" : undefined} />Làm mới</Button>}
+  >
+    <div className="grid gap-6">
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {message && <Alert><AlertDescription>{message}</AlertDescription></Alert>}
 
@@ -139,8 +136,8 @@ function PermissionSettingsPage() {
         <CardHeader><CardTitle>Phân công tài khoản tại chi tiết chi nhánh</CardTitle><CardDescription>Chọn tài khoản hiện có, chi nhánh và phiên bản Hồ sơ quyền đã xuất bản. Máy chủ bảo đảm mọi dữ liệu thuộc cùng thương hiệu.</CardDescription></CardHeader>
         <CardContent className="space-y-4">{Object.keys(assignmentValidation.fieldErrors).length > 0 && <FormValidationSummary errors={assignmentValidation.fieldErrors} fieldIds={assignmentFieldIds} />}<div className="grid gap-3 md:grid-cols-3"><SelectRows id={assignmentFieldIds.account} label="Tài khoản" value={userId} error={assignmentValidation.fieldErrors.account} onChange={(value) => { setUserId(value); assignmentValidation.clearFieldError("account") }} rows={accounts} valueKey="id" labelKey="account_name" /><SelectRows id={assignmentFieldIds.branch} label="Chi nhánh" value={branchId} error={assignmentValidation.fieldErrors.branch} onChange={(value) => { setBranchId(value); assignmentValidation.clearFieldError("branch") }} rows={branches} valueKey="id" labelKey="name" /><SelectRows id={assignmentFieldIds.revision} label="Hồ sơ đã xuất bản" value={revisionId} error={assignmentValidation.fieldErrors.revision} onChange={(value) => { setRevisionId(value); assignmentValidation.clearFieldError("revision") }} rows={revisions} valueKey="id" labelKey="profile_name" /></div><Button disabled={busy} onClick={assignProfile}><Plus />Phân công tài khoản</Button><div className="space-y-2">{assignments.map((assignment) => <div key={text(assignment.id)} className="flex flex-wrap items-center gap-2 rounded-lg border p-3"><div className="min-w-0 flex-1"><p className="font-medium">{text(assignment.account_name)} → {text(assignment.branch_name)}</p><p className="text-xs text-muted-foreground">{text(assignment.permission_profile_name)} · phiên bản {numeric(assignment.permission_profile_version)}</p></div><Badge variant="secondary">{operationalStatusLabel(text(assignment.status))}</Badge>{assignment.status !== "ended" && <Button variant="destructive" size="sm" disabled={busy} onClick={() => void run(() => endPermissionAssignment(text(assignment.id), "Đã xóa khỏi phần Cài đặt quyền"), messages.permissions.success.assignment_ended)}><Trash2 />Kết thúc</Button>}</div>)}</div></CardContent>
       </Card>
-    </main>
-  </div>
+    </div>
+  </OwnerPlatformShell>
 }
 
 function stringList(value: unknown) { return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [] }
@@ -163,7 +160,22 @@ function permissionCapabilityGroups(value: unknown) {
       grouped.set(metadata.domain, group)
     })
   })
-  return Array.from(grouped, ([domain, entries], index) => ({ domain, slug: `nhom-quyen-${index + 1}`, entries }))
+  return Array.from(grouped, ([domain, entries], index) => ({ domain: permissionDomainLabel(domain), slug: `nhom-quyen-${index + 1}`, entries }))
+}
+
+function permissionDomainLabel(value: string) {
+  const labels: Readonly<Record<string, string>> = {
+    brand: "Thương hiệu",
+    branch: "Chi nhánh",
+    catalog: "Danh mục",
+    workforce: "Nhân sự",
+    pos: "Bán hàng tại quầy",
+    reports: "Báo cáo",
+    audit: "Kiểm toán",
+    inventory: "Kho hàng",
+    payments: "Thanh toán",
+  }
+  return labels[value] ?? (value.includes(" ") || /[À-ỹ]/.test(value) ? value : "Nhóm quyền")
 }
 
 function SelectField({ label, value, onChange, values }: { label: string; value: string; onChange: (value: string) => void; values: string[] }) {

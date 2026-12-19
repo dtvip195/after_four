@@ -77,7 +77,7 @@ test("Owner growth view exposes fail-closed onboarding, named provider status an
   await mockOwnerSession(page)
   await page.goto("/owner/growth")
 
-  await expect(page.getByRole("heading", { name: "Mở rộng an toàn giữa các chi nhánh" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Tăng trưởng và mức độ hoàn thiện nền tảng", exact: true })).toBeVisible()
   await expect(page.getByText("Đã phân công quản lý")).toBeVisible()
   await expect(page.getByRole("button", { name: "Kích hoạt" })).toBeDisabled()
   await expect(page.getByText("Email giao dịch")).toBeVisible()
