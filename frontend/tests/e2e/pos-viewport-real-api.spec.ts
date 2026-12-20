@@ -63,4 +63,20 @@ test("POS panels scroll independently above the viewport footer", async ({ page 
     expect(Math.abs(footerAfterScroll!.y - dimensions.footer.top)).toBeLessThanOrEqual(1)
     if (viewport.width === 1440) await page.screenshot({ path: testInfo.outputPath("pos-scrolled.png") })
   }
+  await order.getByRole("button", { name: "Định giá lại" }).click()
+  await order.getByRole("button", { name: "Xác nhận đơn" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đơn" }).click()
+  const payment = order.getByRole("button", { name: "Xác nhận đủ tiền mặt" })
+  await expect(payment).toBeVisible()
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 },
+    { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport)
+    await order.evaluate((element) => { element.scrollTop = element.scrollHeight })
+    await expect(payment).toBeInViewport()
+    const buttonBox = await payment.boundingBox()
+    const footerBox = await page.locator("main footer").boundingBox()
+    expect(buttonBox).not.toBeNull()
+    expect(footerBox).not.toBeNull()
+    expect(buttonBox!.y + buttonBox!.height).toBeLessThanOrEqual(footerBox!.y)
+  }
 })
