@@ -34,6 +34,17 @@ test("Manager tạo và gắn khách hàng bằng số điện thoại trong ph�
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText("Khách kiểm thử POS")).toBeVisible()
   await expect(page.getByText(phone)).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mobileLayout = await page.evaluate(() => {
+    const menu = document.querySelector<HTMLElement>("[aria-label='Thực đơn thương mại']")
+    const order = document.querySelector<HTMLElement>("[aria-label='Đơn hiện tại']")
+    if (!menu || !order) throw new Error("Không tìm thấy khu vực POS")
+    return { menuScrolls: menu.scrollHeight > menu.clientHeight, orderTop: order.getBoundingClientRect().top, viewport: window.innerHeight }
+  })
+  expect(mobileLayout.menuScrolls).toBe(true)
+  expect(mobileLayout.orderTop).toBeLessThan(mobileLayout.viewport)
+  await page.screenshot({ path: testInfo.outputPath("customer-attached-mobile.png"), fullPage: true })
+  await page.setViewportSize({ width: 1440, height: 900 })
   let refreshWrites = 0
   const onRequest = (request: import("@playwright/test").Request) => {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method())) refreshWrites += 1

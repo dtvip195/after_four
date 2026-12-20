@@ -200,7 +200,7 @@ function PosPage() {
       {Boolean(orderError) && <Button variant="outline" className="min-h-target" onClick={() => setSearchParams({}, { replace: true })}>Bỏ liên kết đơn lỗi</Button>}
 
       <div className="grid min-w-0 gap-5 lg:h-[calc(100svh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(22rem,38%)]">
-        <section className="min-w-0 space-y-4 rounded-xl border bg-card p-4 lg:min-h-0 lg:overflow-y-auto" aria-label="Thực đơn thương mại">
+        <section className="max-h-[45svh] min-w-0 space-y-4 overflow-y-auto rounded-xl border bg-card p-4 lg:max-h-none lg:min-h-0" aria-label="Thực đơn thương mại">
           <h2 className="text-xl font-semibold">Thực đơn</h2>
           <div className="relative max-w-lg">
             <Search aria-hidden="true" className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
