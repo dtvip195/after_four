@@ -12,6 +12,7 @@ import { operationalStatusLabel } from "@/lib/operational-status"
 import { PaymentWorkspace } from "@/features/pos/components/payment-workspace"
 import { OperationalRecoveryCard } from "@/features/pos/components/operational-recovery-card"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
+import { modifierSummary } from "@/features/pos/lib/modifier-summary"
 import { readOrder, readOrders } from "@/features/pos/order-api"
 
 import type { OrderOperation, OrderSummary } from "@/features/pos/types/operations"
@@ -132,7 +133,10 @@ function OrderDetailCard({ order }: { order: OrderOperation }) {
     <CardHeader><div className="flex flex-wrap items-start justify-between gap-2"><div><CardTitle><h2>Chi tiết đơn</h2></CardTitle><CardDescription>{order.orderNumber} · phiên bản {order.version} · {order.channel === "takeaway" ? "Mang đi" : order.channel === "dine_in" ? "Tại quán" : "Kênh phục vụ không xác định"}{order.tableReference ? ` · ${order.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
     <CardContent className="space-y-3">
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y" aria-label="Món trong đơn">
-        {order.items.map((item) => <li key={item.id} className="flex justify-between gap-3 py-3 first:pt-0"><div><p className="font-medium">{item.product.name} · {item.variant.name}</p><p className="text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} × {item.quantity}{item.note ? ` · ${item.note}` : ""}</p></div><strong>{formatVnd(item.lineTotal.amount)}</strong></li>)}
+        {order.items.map((item) => {
+          const modifiers = modifierSummary(item.modifiers)
+          return <li key={item.id} className="flex justify-between gap-3 py-3 first:pt-0"><div className="min-w-0"><p className="break-words font-medium">{item.product.name} · {item.variant.name}</p>{modifiers && <p className="break-words text-xs text-muted-foreground">{modifiers}</p>}<p className="break-words text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} × {item.quantity}{item.note ? ` · ${item.note}` : ""}</p></div><strong>{formatVnd(item.lineTotal.amount)}</strong></li>
+        })}
       </ul>}
       <div className="flex items-center justify-between border-t pt-3"><span>Tổng chính thức</span><strong className="numeric-data text-lg">{formatVnd(order.total.amount)}</strong></div>
       <p className="font-mono text-xs text-muted-foreground">Mã đơn hàng: {order.id}</p>
