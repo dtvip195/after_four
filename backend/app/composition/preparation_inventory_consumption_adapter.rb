@@ -22,11 +22,12 @@ class PreparationInventoryConsumptionAdapter < Preparation::Application::Ports::
     )
   rescue Inventory::Domain::Errors::RuleViolation => error
     if %w[stock_not_initialized insufficient_stock].include?(error.code)
-      raise Preparation::Domain::Errors::RuleViolation.new(
-        "inventory_intervention_required",
-        "Không đủ tồn kho đã xác minh để bắt đầu món.",
-        details: { inventory_code: error.code }
+      Rails.logger.warn(
+        "preparation_inventory_soft_warn code=#{error.code} " \
+        "brand_id=#{ticket.brand_id} branch_id=#{ticket.branch_id} " \
+        "ticket_id=#{ticket.id} item_id=#{item.id} variant_id=#{item.variant_id}"
       )
+      return nil
     end
 
     raise Preparation::Domain::Errors::RuleViolation.new(
