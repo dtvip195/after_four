@@ -191,6 +191,12 @@ function OwnerPlatformShell({
               {children}
           </div>
         </main>
+        <footer className="border-t border-border/70 bg-card px-4 py-5 text-sm text-muted-foreground sm:px-6 lg:px-8 xl:px-10">
+          <div className="mx-auto flex w-full max-w-[100rem] flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-foreground">{brandName}</p>
+            <p>Không gian quản lý dành cho chủ sở hữu</p>
+          </div>
+        </footer>
       </div>
     </OwnerPlatformContext.Provider>
   )

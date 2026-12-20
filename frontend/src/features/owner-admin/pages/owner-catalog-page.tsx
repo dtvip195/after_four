@@ -268,6 +268,7 @@ function OwnerCatalogContent() {
         selectedBranchName={selectedBranchName}
         initialDraft={editingDraft}
         busy={busy}
+        error={error}
         onSaveProduct={saveProduct}
         onSaveModifier={saveModifier}
       />}
@@ -307,7 +308,7 @@ function CatalogOverview({ snapshot, products, totalProducts, page, pageCount, q
         <div><CardTitle>Danh sách món</CardTitle><p className="mt-1 text-sm text-muted-foreground">Tìm theo mã hoặc tên món; lọc theo danh mục và trạng thái bán trong phạm vi Chi nhánh đang xem.</p></div>
         <Badge variant="secondary">{totalProducts.toLocaleString("vi-VN")} kết quả</Badge>
       </div>
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_13rem_14rem]">
+      <div className="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_13rem_13rem]">
         <div className="relative"><Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" /><Label htmlFor="owner-catalog-search" className="sr-only">Tìm món theo mã hoặc tên</Label><Input id="owner-catalog-search" value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Theo mã hoặc tên món" className="pl-9" /></div>
         <FilterSelect label="Trạng thái bán" value={statusFilter} onChange={(value) => onStatusChange(value as LifecycleStatus | "all")} options={lifecycleFilters} />
         <FilterSelect label="Danh mục" value={categoryFilter} onChange={onCategoryChange} options={[{ value: "all", label: "Tất cả danh mục" }, ...snapshot.categories.map((category) => ({ value: category.id, label: category.name }))]} />

@@ -50,8 +50,8 @@ function OwnerDashboardHeader({
         </div>
 
         <div className="order-3 flex w-full min-w-0 items-center gap-2 border-t border-border/50 pt-2 xl:order-none xl:ml-auto xl:w-auto xl:border-0 xl:pt-0">
-          <div className="min-w-0 flex-1 rounded-xl border border-border/70 bg-card px-3 py-1.5 sm:max-w-52">
-            <p className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">Thương hiệu</p>
+          <div className="flex h-14 min-w-0 flex-1 flex-col justify-center rounded-xl border border-border/70 bg-card px-3 sm:w-52 sm:flex-none">
+            <p className="truncate text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">Thương hiệu</p>
             <p className="truncate text-sm font-semibold">{brandName}</p>
           </div>
           <BranchSelector
@@ -136,8 +136,8 @@ function BranchSelector({
   const label = selectedBranch?.name ?? (branches.length > 0 ? "Chọn chi nhánh" : "Chưa có chi nhánh")
 
   return (
-    <label className="min-w-0 flex-1 rounded-xl border border-border/70 bg-card px-3 py-1.5 sm:max-w-52">
-      <span className="block text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">Chi nhánh đang xem</span>
+    <label className="flex h-14 min-w-0 flex-1 flex-col justify-center rounded-xl border border-border/70 bg-card px-3 sm:w-52 sm:flex-none">
+      <span className="block truncate text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">Chi nhánh đang xem</span>
       <select
         aria-label="Chi nhánh đang xem"
         className="mt-0.5 w-full truncate bg-transparent text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -148,7 +148,6 @@ function BranchSelector({
         <option value="" disabled={branches.length > 0}>{label}</option>
         {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
       </select>
-      {loading && <RefreshCw aria-hidden="true" className="size-3.5 animate-spin text-muted-foreground" />}
     </label>
   )
 }

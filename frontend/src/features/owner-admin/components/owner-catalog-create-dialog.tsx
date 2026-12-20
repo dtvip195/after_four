@@ -25,6 +25,7 @@ type OwnerCatalogCreateDialogProps = {
   selectedBranchName: string | null
   initialDraft?: CatalogProductDraftInput | null
   busy: boolean
+  error: string | null
   onSaveProduct: (input: CatalogProductDraftInput) => Promise<boolean>
   onSaveModifier: (input: { groupCode: string; groupName: string; optionCode: string; optionName: string }) => Promise<boolean>
 }
@@ -68,6 +69,7 @@ function OwnerCatalogCreateDialog({
   selectedBranchName,
   initialDraft = null,
   busy,
+  error,
   onSaveProduct,
   onSaveModifier,
 }: OwnerCatalogCreateDialogProps) {
@@ -148,13 +150,14 @@ function OwnerCatalogCreateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="grid max-h-[calc(100svh-1rem)] max-w-5xl grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0">
+      <DialogContent className="grid max-h-[calc(100svh-1rem)] w-[calc(100%-1rem)] max-w-5xl min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-5xl">
         <DialogHeader className="border-b border-border/70 bg-muted/30 p-5 pr-14 sm:p-6 sm:pr-16">
           <DialogTitle className="text-xl sm:text-2xl">{editing ? "Chỉnh sửa món" : "Tạo món"}</DialogTitle>
           <DialogDescription>{editing ? "Cập nhật thông tin món trong phạm vi thương hiệu và chi nhánh đang xem." : "Tạo dữ liệu món thật trong phạm vi thương hiệu hiện tại. Bản ghi mới bắt đầu ở trạng thái nháp."}</DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 overflow-y-auto p-4 sm:p-6">
+        <div className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto p-4 sm:p-6">
+          {error && <Alert variant="destructive" role="alert" className="mb-4"><AlertTitle>Không thể hoàn tất thao tác</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
           {!choice ? (
             <div className="space-y-4">
               <div><h2 className="font-semibold">Chọn loại nội dung</h2><p className="mt-1 text-sm text-muted-foreground">Chọn loại được hỗ trợ bởi Catalog hiện tại.</p></div>
@@ -176,7 +179,7 @@ function OwnerCatalogCreateDialog({
             <ModifierDraftForm draft={modifierDraft} errors={modifierErrors} onChange={(key, value) => { setModifierDraft((current) => ({ ...current, [key]: value })); setModifierErrors((current) => { const next = { ...current }; delete next[key]; return next }) }} />
           ) : (
             <Tabs value={tab} onValueChange={setTab} className="gap-5">
-              <TabsList variant="line" className="w-full justify-start gap-2 overflow-x-auto rounded-none border-b border-border/70 p-0">
+              <TabsList variant="line" className="grid w-full grid-cols-2 gap-1 rounded-none border-b border-border/70 p-0 group-data-horizontal/tabs:h-auto sm:flex sm:justify-start sm:gap-2">
                 <TabsTrigger value="information" className="min-h-11 px-3">Thông tin</TabsTrigger>
                 <TabsTrigger value="detail" className="min-h-11 px-3">Mô tả chi tiết</TabsTrigger>
                 <TabsTrigger value="branch" className="min-h-11 px-3">Chi nhánh kinh doanh</TabsTrigger>
@@ -224,8 +227,8 @@ function OwnerCatalogCreateDialog({
         </div>
 
         <div className="flex flex-col gap-3 border-t border-border/70 bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p className="text-xs leading-5 text-muted-foreground">{choice === "product" ? "Lưu an toàn theo từng bounded context; không tự động publish." : "Các bản ghi mới bắt đầu ở trạng thái nháp."}</p>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+          <p className="min-w-0 text-xs leading-5 text-muted-foreground">{choice === "product" ? "Món và giá mới được lưu ở trạng thái nháp." : "Các bản ghi mới bắt đầu ở trạng thái nháp."}</p>
+          <div className="flex shrink-0 flex-wrap justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Bỏ qua</Button>
             {choice === null ? <Button type="button" disabled>Tiếp tục</Button> : choice === "modifier" ? <Button type="button" onClick={() => void submitModifier()} disabled={busy}>{busy && <LoaderCircle aria-hidden="true" className="animate-spin" />}Lưu</Button> : <>
               {!editing && <Button type="button" variant="outline" onClick={() => void submitProduct(true)} disabled={busy}>{busy && <LoaderCircle aria-hidden="true" className="animate-spin" />}Lưu và tạo thêm món</Button>}
