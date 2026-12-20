@@ -31,6 +31,7 @@ import type { OrderOperation, PaymentStatus, Settlement } from "@/features/pos/t
 type OrderChannel = "takeaway" | "dine_in"
 type Workspace = { key: string; orderId: string | null; channel: OrderChannel; startDraft?: boolean; createAttempted?: boolean }
 type WorkspaceHandler = { pick: (item: CommercialMenuItem) => void; refresh: () => Promise<void> }
+const QUICK_TABLES = Array.from({ length: 12 }, (_, index) => `Bàn ${index + 1}`)
 
 function PosOrderWorkspace({ workspace, branch, active, commandReady, customize, queues, onPersist, onPatch, onState, register }: {
   workspace: Workspace
@@ -74,7 +75,11 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
   const lastReconciled = useRef<string | null>(null)
   const { createDraftCommand, addItemCommand, changeQuantityCommand, removeItemCommand,
     repriceCommand, confirmOrderCommand, confirmCashCommand } = usePosOrderCommands({
-    branch, channel: workspace.channel, draftKey, runOrderMutation,
+    branch,
+    channel: workspace.channel,
+    tableReference: workspace.channel === "dine_in" ? (tableReferenceInput.trim() || null) : null,
+    draftKey,
+    runOrderMutation,
   })
 
   useLayoutEffect(() => {
@@ -245,9 +250,10 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
     }
   }, [order?.tableReference])
 
-  const saveTableReference = useCallback(async () => {
+  const saveTableReference = useCallback(async (override?: string) => {
     if (!order || order.status !== "draft" || busy || savingTable || !commandReady) return
-    const nextTable = tableReferenceInput.trim() || null
+    const nextTable = (override ?? tableReferenceInput).trim() || null
+    if (override !== undefined) setTableReferenceInput(override)
     if (nextTable === order.tableReference) return
     setSavingTable(true)
     try {
@@ -272,41 +278,69 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
   }, [busy, commandReady, order, runOrderMutation, savingTable, tableReferenceInput])
 
   return <div ref={root} hidden={!active} className="space-y-3" aria-label="Nội dung đơn đang chọn">
-    <div className="flex flex-wrap items-center gap-2">
-      <Button variant="outline" className="min-h-target" onClick={() => {
-        setPendingChannel(workspace.channel)
-        setChannelDialogOpen(true)
-      }}>{activeChannel === "dine_in" ? "Ngồi tại bàn" : "Mang về"}</Button>
-      {activeChannel === "dine_in" && (
-        editable && order ? (
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Label htmlFor={tableInputId} className="sr-only">Số bàn</Label>
-            <Input
-              id={tableInputId}
-              className="min-h-target max-w-44"
-              placeholder="Số bàn (VD: Bàn 4)"
-              maxLength={80}
-              value={tableReferenceInput}
-              disabled={busy || savingTable || !commandReady}
-              onChange={(event) => setTableReferenceInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault()
-                  void saveTableReference()
-                }
-              }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-target"
-              disabled={busy || savingTable || !commandReady || (tableReferenceInput.trim() || null) === order.tableReference}
-              onClick={() => void saveTableReference()}
-            >Lưu bàn</Button>
-          </div>
-        ) : activeTableReference ? (
-          <span className="rounded-md border px-3 py-1.5 text-sm font-medium">{activeTableReference}</span>
-        ) : null
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" className="min-h-target" onClick={() => {
+          setPendingChannel(workspace.channel)
+          setChannelDialogOpen(true)
+        }}>{activeChannel === "dine_in" ? "Ngồi tại bàn" : "Mang về"}</Button>
+        {activeChannel === "dine_in" && (
+          editable ? (
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <Label htmlFor={tableInputId} className="sr-only">Số bàn</Label>
+              <Input
+                id={tableInputId}
+                className="min-h-target max-w-44"
+                placeholder="Số bàn (VD: Bàn 4)"
+                maxLength={80}
+                value={tableReferenceInput}
+                disabled={busy || savingTable || (order !== null && !commandReady)}
+                onChange={(event) => setTableReferenceInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault()
+                    if (order) void saveTableReference()
+                  }
+                }}
+              />
+              {order && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-target"
+                  disabled={busy || savingTable || !commandReady || (tableReferenceInput.trim() || null) === order.tableReference}
+                  onClick={() => void saveTableReference()}
+                >Lưu bàn</Button>
+              )}
+            </div>
+          ) : activeTableReference ? (
+            <span className="rounded-md border px-3 py-1.5 text-sm font-medium">{activeTableReference}</span>
+          ) : null
+        )}
+      </div>
+      {activeChannel === "dine_in" && editable && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Gợi ý nhanh số bàn">
+          {QUICK_TABLES.map((table) => {
+            const selected = activeTableReference === table
+            return (
+              <Button
+                key={table}
+                type="button"
+                size="sm"
+                variant={selected ? "default" : "outline"}
+                className="h-8 px-2.5 text-xs"
+                disabled={busy || savingTable || (order !== null && !commandReady)}
+                onClick={() => {
+                  if (order) {
+                    void saveTableReference(table)
+                  } else {
+                    setTableReferenceInput(table)
+                  }
+                }}
+              >{table}</Button>
+            )
+          })}
+        </div>
       )}
     </div>
     <Dialog open={channelDialogOpen && active} onOpenChange={setChannelDialogOpen}>
@@ -323,6 +357,32 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
             {channel === "dine_in" ? "Ngồi tại bàn" : "Mang về"}
           </label>)}
         </fieldset>
+        {pendingChannel === "dine_in" && !order && (
+          <div className="space-y-2 border-t pt-3">
+            <Label htmlFor={`${tableInputId}-dialog`}>Số bàn (tùy chọn)</Label>
+            <Input
+              id={`${tableInputId}-dialog`}
+              placeholder="VD: Bàn 4"
+              maxLength={80}
+              value={tableReferenceInput}
+              disabled={Boolean(order) || workspace.createAttempted}
+              onChange={(event) => setTableReferenceInput(event.target.value)}
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_TABLES.map((table) => (
+                <Button
+                  key={table}
+                  type="button"
+                  size="sm"
+                  variant={tableReferenceInput.trim() === table ? "default" : "outline"}
+                  className="h-8 px-2.5 text-xs"
+                  disabled={Boolean(order) || workspace.createAttempted}
+                  onClick={() => setTableReferenceInput(table)}
+                >{table}</Button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => setChannelDialogOpen(false)}>Bỏ qua</Button>
           <Button disabled={Boolean(order) || workspace.createAttempted} onClick={() => {
