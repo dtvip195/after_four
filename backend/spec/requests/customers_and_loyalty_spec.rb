@@ -108,6 +108,21 @@ RSpec.describe "Customer and Loyalty API", type: :request do
     expect(response).to have_http_status(:ok), response.body
     expect(response.parsed_body.dig("data", "order", "attributes", "customer_id")).to eq(customer_id)
 
+    grant_workforce_capability("pos.customers.manage")
+    patch "/api/v1/branches/#{branch.id}/customers/#{customer_id}",
+      params: { data: { phone: "0912345678" } },
+      headers: mutation_headers(cookie, csrf, "stage-e-customer-correction-http-0001")
+        .merge("If-Match" => '"v0"'), as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "id")).to eq(customer_id)
+    expect(response.parsed_body.dig("data", "attributes", "phone")).to eq("0912345678")
+    expect(order.reload.customer_profile_id).to eq(customer_id)
+    get "/api/v1/branches/#{branch.id}/customers?q=0912345678", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.fetch("data")).to contain_exactly(
+      include("id" => customer_id, "phone" => "0912345678")
+    )
+
     other_staff = create(:identity_user_record, brand_id: brand.id)
     same_day_order = Orders::Infrastructure::Persistence::OrderRecord.create!(
       branch_id: branch.id, created_by_actor_id: other_staff.id,
