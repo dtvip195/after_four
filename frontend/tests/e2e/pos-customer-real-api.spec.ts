@@ -34,6 +34,19 @@ test("Manager tạo và gắn khách hàng bằng số điện thoại trong ph�
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText("Khách kiểm thử POS")).toBeVisible()
   await expect(page.getByText(phone)).toBeVisible()
+  let refreshWrites = 0
+  const onRequest = (request: import("@playwright/test").Request) => {
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method())) refreshWrites += 1
+  }
+  page.on("request", onRequest)
+  const refreshedOrder = page.waitForResponse((response) => response.request().method() === "GET" && /\/orders\/[^/]+$/.test(new URL(response.url()).pathname))
+  await page.getByRole("button", { name: "Làm mới dữ liệu POS" }).click()
+  expect((await refreshedOrder).status()).toBe(200)
+  await expect(page.getByRole("button", { name: "Làm mới dữ liệu POS" })).toBeEnabled()
+  expect(refreshWrites).toBe(0)
+  page.off("request", onRequest)
+  await expect(page.getByText("Khách kiểm thử POS")).toBeVisible()
+  await expect(page.getByText(phone)).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath("customer-attached.png") })
   await page.reload()
   await expect(page.getByText("Khách kiểm thử POS")).toBeVisible()

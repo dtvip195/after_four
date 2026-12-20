@@ -6,6 +6,7 @@ import { ApplicationErrorBoundary } from "@/app/components/application-error-bou
 import { findNavigationItem } from "@/app/navigation/navigation-config"
 import { PosBranchScopeProvider } from "@/features/pos/pos-branch-scope-provider"
 import { CommandOutcomeNotice } from "@/features/pos/components/command-outcome-notice"
+import { PosRefreshProvider } from "@/features/pos/pos-refresh-provider"
 
 function AppShell() {
   const location = useLocation()
@@ -15,6 +16,7 @@ function AppShell() {
 
   return (
     <PosBranchScopeProvider>
+    <PosRefreshProvider>
     <div className={posWorkspace ? "pos-workspace flex min-h-svh min-w-0 bg-background text-foreground" : "flex min-h-svh min-w-0 bg-background text-foreground"}>
       <a
         href="#main-content"
@@ -33,6 +35,7 @@ function AppShell() {
         </main>
       </div>
     </div>
+    </PosRefreshProvider>
     </PosBranchScopeProvider>
   )
 }

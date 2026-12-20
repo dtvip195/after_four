@@ -236,6 +236,10 @@ test("a connection failure preserves the create intent and blocks retry while it
     await context.setOffline(false)
   }
 
+  await page.getByRole("button", { name: "Làm mới dữ liệu POS" }).click()
+  await expect(page.getByRole("button", { name: "Làm mới dữ liệu POS" })).toBeEnabled()
+  await expect(page.getByText("Chưa xác định kết quả", { exact: true })).toBeVisible()
+
   let retryRequests = 0
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().endsWith(`/api/v1/branches/${fixture.branch_id}/orders`)) {

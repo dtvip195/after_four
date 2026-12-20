@@ -20,6 +20,7 @@ import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { OperationalStatusBadge } from "@/features/pos/components/operational-status-badge"
 import { useOrderMutationQueue } from "@/features/pos/hooks/use-order-mutation-queue"
 import { usePosOrderCommands } from "@/features/pos/hooks/use-pos-order-commands"
+import { usePosRefresh } from "@/features/pos/pos-refresh-context"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 import {
   readOrder,
@@ -30,7 +31,8 @@ import type { OrderOperation, Settlement } from "@/features/pos/types/operations
 
 function PosPage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const { branch, loading: branchLoading, error: branchError } = useBranchScope()
+  const { branch, loading: branchLoading, error: branchError, captureBranchScope, isBranchScopeCurrent } = useBranchScope()
+  const { register: registerRefresh } = usePosRefresh()
   const { commandReady } = useBrandOperationalAuth()
   const [menu, setMenu] = useState<BranchCommercialMenu | null>(null)
   const [menuError, setMenuError] = useState<unknown>(null)
@@ -92,6 +94,19 @@ function PosPage() {
   const branchId = branch?.id
   const orderId = searchParams.get("order")
   const previousBranchId = useRef<string | undefined>(branchId)
+
+  useEffect(() => registerRefresh(async () => {
+    if (!branchId || busy !== null) throw new Error("Chưa thể làm mới dữ liệu POS.")
+    const scope = captureBranchScope()
+    const current = currentOrderRef.current
+    const [nextMenu, nextOrder] = await Promise.all([
+      readBranchMenu(branchId),
+      current ? readOrder(branchId, current.id) : Promise.resolve(null),
+    ])
+    if (!isBranchScopeCurrent(scope)) return
+    if (nextMenu.branchId === branchId) setMenu(nextMenu)
+    if (nextOrder && currentOrderRef.current === current) setCurrentOrder(nextOrder)
+  }), [branchId, busy, captureBranchScope, isBranchScopeCurrent, registerRefresh, setCurrentOrder])
 
   useEffect(() => {
     function focusSearch(event: KeyboardEvent) {

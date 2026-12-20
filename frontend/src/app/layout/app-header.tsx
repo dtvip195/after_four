@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
-import { Bell, ChevronDown, LogOut, UserRound } from "lucide-react"
+import { Bell, ChevronDown, LogOut, RefreshCw, UserRound } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 
 import { MobileNavigation } from "@/app/layout/mobile-navigation"
@@ -21,6 +21,7 @@ import { createNotificationClient } from "@/features/notifications/notification-
 import { NotificationCenter } from "@/features/notifications/notification-center"
 import { ownerRequest } from "@/features/owner-admin/owner-api"
 import { apiRequest } from "@/lib/api-client"
+import { usePosRefresh } from "@/features/pos/pos-refresh-context"
 
 const ownerNotifications = createNotificationClient("/api/v1/owner/notifications", ownerRequest)
 const workforceNotifications = createNotificationClient("/api/v1/workforce/notifications", apiRequest)
@@ -35,6 +36,7 @@ function AppHeader({ pageTitle, posWorkspace = false }: AppHeaderProps) {
   const navigate = useNavigate()
   const [signOutError, setSignOutError] = useState<string | null>(null)
   const [unreadCount, setUnreadCount] = useState(0)
+  const { refresh, refreshing, error: refreshError } = usePosRefresh()
   const notificationClient = authorityKind === "owner" ? ownerNotifications : workforceNotifications
   const refreshUnread = useCallback(async () => {
     try { const result = await notificationClient.read(1, 1); setUnreadCount(result.unreadCount) } catch { /* Inbox errors are shown when opened. */ }
@@ -60,6 +62,8 @@ function AppHeader({ pageTitle, posWorkspace = false }: AppHeaderProps) {
         </div>
 
         <div className="hidden sm:block"><BranchScopeSelect /></div>
+
+        {posWorkspace && <><Button variant="ghost" size="icon" aria-label="Làm mới dữ liệu POS" title="Làm mới dữ liệu POS" disabled={refreshing} onClick={() => { void Promise.all([refresh(), refreshUnread()]) }}><RefreshCw aria-hidden="true" className={refreshing ? "animate-spin" : undefined} /></Button>{refreshError && <span role="status" className="text-xs">Không thể làm mới dữ liệu.</span>}</>}
 
         {posWorkspace && <Sheet onOpenChange={(open) => { if (open) void refreshUnread() }}><SheetTrigger asChild><Button variant="ghost" size="icon" className="relative" aria-label={unresolved ? `Mở thông báo, ${unreadCount} chưa đọc, có thao tác cần đối chiếu` : `Mở thông báo, ${unreadCount} chưa đọc`}><Bell aria-hidden="true" />{unreadCount > 0 && <span aria-hidden="true" className="absolute -top-1 -right-1 rounded-full bg-destructive px-1 text-xs text-white">{unreadCount}</span>}{unresolved && <span aria-hidden="true" className="absolute bottom-1 right-1 size-2 rounded-full bg-warning-foreground" />}</Button></SheetTrigger><SheetContent side="right" className="w-[min(24rem,100vw)] overflow-y-auto"><SheetHeader><SheetTitle>Thông báo</SheetTitle><SheetDescription>Thông báo tài khoản và kết quả thao tác.</SheetDescription></SheetHeader><div className="space-y-4 px-4"><CommandOutcomeNotice compact /><NotificationCenter client={notificationClient} onUnreadChange={setUnreadCount} /><Button asChild variant="outline"><Link to={authorityKind === "owner" ? "/owner/notifications" : "/notifications"}>Xem tất cả thông báo</Link></Button></div></SheetContent></Sheet>}
 
