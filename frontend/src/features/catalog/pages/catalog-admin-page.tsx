@@ -144,7 +144,7 @@ function CatalogAdminPage() {
 
       {snapshot && (
         <>
-          <PolicyGates snapshot={snapshot} />
+          <PolicyGates />
           <CollectionBoundsNotice snapshot={snapshot} />
           <Tabs defaultValue="master" className="gap-4">
             <TabsList className="h-auto w-full justify-start overflow-x-auto p-1">
@@ -190,14 +190,14 @@ function CatalogAdminPage() {
   )
 }
 
-function PolicyGates({ snapshot }: { snapshot: CatalogAdministrationSnapshot }) {
+function PolicyGates() {
   return (
     <Alert className="border-warning-foreground/20 bg-warning text-warning-foreground">
       <FileLock2 aria-hidden="true" />
       <AlertTitle>Các quyết định của Chủ sở hữu vẫn được bảo toàn</AlertTitle>
       <AlertDescription>
         Không có lệnh vòng đời sản phẩm; việc công bố giá đang bị khóa an toàn. Giá nháp không phải giá bán;
-        quyết định còn thiếu: <code className="break-all">{snapshot.policy_gates.price_publication_decision}</code>.
+        quyền công bố giá đang chờ quyết định của Chủ sở hữu.
       </AlertDescription>
     </Alert>
   )
@@ -205,11 +205,20 @@ function PolicyGates({ snapshot }: { snapshot: CatalogAdministrationSnapshot }) 
 
 function CollectionBoundsNotice({ snapshot }: { snapshot: CatalogAdministrationSnapshot }) {
   if (snapshot.collection_bounds.truncated.length === 0) return null
+  const labels: Record<string, string> = {
+    categories: "danh mục",
+    products: "món",
+    variants: "phiên bản",
+    modifier_groups: "nhóm tùy chọn",
+    modifier_options: "lựa chọn",
+    price_versions: "phiên bản giá",
+    branch_assortment: "phạm vi bán",
+  }
   return (
     <Alert>
       <AlertTitle>Danh sách đã đạt giới hạn an toàn</AlertTitle>
       <AlertDescription>
-        Tải lại theo phạm vi hẹp hơn trước khi chỉnh sửa: {snapshot.collection_bounds.truncated.join(", ")}.
+        Tải lại theo phạm vi hẹp hơn trước khi chỉnh sửa: {snapshot.collection_bounds.truncated.map((value) => labels[value] ?? "một phần dữ liệu").join(", ")}.
       </AlertDescription>
     </Alert>
   )

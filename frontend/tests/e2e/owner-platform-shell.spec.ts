@@ -5,6 +5,7 @@ const brandId = "00000000-0000-4000-8000-00000000000a"
 
 const ownerRoutes = [
   { path: "/owner/dashboard", heading: "Tổng quan After four" },
+  { path: "/owner/menu", heading: "Thực đơn" },
   { path: "/owner/administration", heading: "Quản trị thương hiệu" },
   { path: "/owner/settings/permissions", heading: "Cài đặt quyền" },
   { path: "/owner/growth", heading: "Tăng trưởng và mức độ hoàn thiện nền tảng" },
@@ -19,9 +20,8 @@ test("mọi route Owner dùng chung global shell và context thân thiện", asy
     await expect(page.getByRole("heading", { name: route.heading, exact: true })).toBeVisible()
     await expect(page.locator('header').getByText("Nền tảng chủ sở hữu", { exact: true })).toBeVisible()
     await expect(page.locator("header")).toHaveCount(1)
-    await expect(page.locator("aside")).toHaveAttribute("aria-label", "Thanh điều hướng chủ sở hữu")
+    await expect(page.locator('nav[aria-label="Điều hướng chủ sở hữu"]')).toHaveCount(1)
     await expect(page.getByText("AFTER FOUR", { exact: true })).toHaveCount(1)
-    await expect(page.locator("aside").getByText("AFTER FOUR", { exact: true })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Đăng xuất" })).toHaveCount(1)
     await expect(page.getByText(brandId, { exact: true })).toHaveCount(0)
     await expect(page.locator('select[aria-label="Chi nhánh đang xem"]:visible')).toBeVisible()
@@ -31,31 +31,28 @@ test("mọi route Owner dùng chung global shell và context thân thiện", asy
 
   const layout = await page.evaluate(() => {
     const header = document.querySelector("header")?.getBoundingClientRect()
-    const aside = document.querySelector("aside")?.getBoundingClientRect()
     return {
       viewportWidth: window.innerWidth,
       headerWidth: header?.width ?? 0,
       headerBottom: header?.bottom ?? 0,
-      sidebarTop: aside?.top ?? 0,
     }
   })
   expect(layout.headerWidth).toBe(layout.viewportWidth)
-  expect(layout.sidebarTop).toBeGreaterThanOrEqual(layout.headerBottom - 1)
 })
 
-test("sidebar active state và anchor context hoạt động đúng", async ({ page }) => {
+test("điều hướng ngang active state và anchor context hoạt động đúng", async ({ page }) => {
   await mockOwnerPlatform(page)
   await page.goto("/owner/dashboard")
 
-  const sidebar = page.locator("aside")
-  await sidebar.getByRole("link", { name: "Quản trị thương hiệu" }).click()
+  const navigation = page.locator('nav[aria-label="Điều hướng chủ sở hữu"]')
+  await navigation.getByRole("link", { name: "Quản trị thương hiệu" }).click()
   await expect(page).toHaveURL(/\/owner\/administration$/)
-  await expect(sidebar.getByRole("link", { name: "Quản trị thương hiệu" })).toHaveAttribute("aria-current", "page")
+  await expect(navigation.getByRole("link", { name: "Quản trị thương hiệu" })).toHaveAttribute("aria-current", "page")
 
-  await sidebar.getByRole("link", { name: "Chi nhánh" }).click()
+  await navigation.getByRole("link", { name: "Chi nhánh" }).click()
   await expect(page).toHaveURL(/\/owner\/administration#owner-branches$/)
   await expect(page.locator("#owner-branches")).toBeVisible()
-  await expect(sidebar.getByRole("link", { name: "Chi nhánh" })).toHaveAttribute("aria-current", "page")
+  await expect(navigation.getByRole("link", { name: "Chi nhánh" })).toHaveAttribute("aria-current", "page")
 })
 
 test("Owner có thể đăng xuất từ từng route", async ({ page }) => {
@@ -77,12 +74,10 @@ test("shell không overflow ở desktop, tablet và mobile", async ({ page }) =>
     await page.setViewportSize(viewport)
     await page.goto("/owner/notifications")
     await expect(page.getByRole("heading", { name: "Thông báo", exact: true })).toBeVisible()
-    if (viewport.width < 1024) {
+    if (viewport.width < 1280) {
       await expect(page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" })).toBeVisible()
-      await expect(page.locator("aside")).not.toBeVisible()
     } else {
       await expect(page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" })).not.toBeVisible()
-      await expect(page.locator("aside")).toBeVisible()
     }
     const dimensions = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
@@ -117,6 +112,7 @@ async function mockOwnerPlatform(page: Page) {
     if (path === "/api/v1/owner/administration/integrations") return json(route, { data: { integrations: [] } })
     if (path === "/api/v1/owner/administration/growth-overview") return json(route, { data: { branches: [], totals: {} } })
     if (path === "/api/v1/owner/notifications") return json(route, { data: { notifications: [], unread_count: 0 }, meta: { page: 1, per_page: 20, total_count: 0, total_pages: 0 } })
+    if (path.includes("/catalog-administration")) return json(route, catalogPayload())
     if (path === "/api/v1/auth/session" || path === "/api/v1/platform/root/session") return json(route, { error: { code: "authentication_required" } }, 401)
     return json(route, { error: { code: "not_found" } }, 404)
   })
@@ -133,6 +129,23 @@ function dashboardPayload() {
 
 function branchContextPayload() {
   return { data: { type: "owner_branch_context", id: "owner-branch-context", attributes: { selected_branch_id: null, version: 1, role_key: "owner", capability_codes: [], branches: [{ id: "branch-one", name: "Hai Bà Trưng", timezone_name: "Asia/Ho_Chi_Minh" }] } } }
+}
+
+function catalogPayload() {
+  return { data: { type: "catalog_administration", id: brandId, attributes: {
+    brand_id: brandId,
+    branch_id: "branch-one",
+    categories: [],
+    products: [],
+    variants: [],
+    modifier_groups: [],
+    modifier_applications: [],
+    price_versions: [],
+    branch_assortment: [],
+    branch_menu: null,
+    collection_bounds: { limits: {}, truncated: [] },
+    policy_gates: { price_publication: "owner_decision_required", price_publication_decision: "CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY" },
+  } } }
 }
 
 async function json(route: Route, body: unknown, status = 200) {

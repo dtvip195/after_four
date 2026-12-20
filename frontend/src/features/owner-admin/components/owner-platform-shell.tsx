@@ -5,7 +5,6 @@ import { Link, useNavigate } from "react-router"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { OwnerDashboardHeader } from "@/features/owner-admin/components/owner-dashboard-header"
-import { OwnerDashboardSidebar } from "@/features/owner-admin/components/owner-dashboard-navigation"
 import { useOwnerAuth } from "@/features/owner-admin/owner-auth-context"
 import { decodeOwnerDashboard } from "@/features/owner-admin/lib/owner-dashboard-model"
 import { readOwnerBranchContext, readOwnerDashboard, selectOwnerBranch } from "@/features/owner-admin/owner-api"
@@ -17,6 +16,7 @@ type OwnerPlatformContextValue = {
   brandStatus: string
   branches: OwnerDashboardBranchOption[]
   selectedBranchId: string | null
+  selectedBranchName: string | null
   branchLoading: boolean
   contextLoading: boolean
   registerRefresh: (handler: (() => void) | null) => () => void
@@ -147,6 +147,7 @@ function OwnerPlatformShell({
     brandStatus,
     branches,
     selectedBranchId,
+    selectedBranchName: branches.find((branch) => branch.id === selectedBranchId)?.name ?? null,
     branchLoading,
     contextLoading,
     registerRefresh,
@@ -166,10 +167,8 @@ function OwnerPlatformShell({
           onRefresh={handleRefresh}
           onSignOut={() => { void handleSignOut() }}
         />
-        <div className="flex min-w-0 items-stretch">
-          <OwnerDashboardSidebar />
-          <main id="owner-platform-main" className="min-h-[calc(100svh-4rem)] min-w-0 flex-1">
-            <div className="mx-auto w-full max-w-[100rem] px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
+        <main id="owner-platform-main" className="min-h-[calc(100svh-8rem)] min-w-0">
+          <div className="mx-auto w-full max-w-[100rem] px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
               {contextError && (
                 <Alert variant="destructive" className="mb-6 flex items-start gap-3" role="alert">
                   <CircleAlert aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -190,9 +189,8 @@ function OwnerPlatformShell({
                 />
               )}
               {children}
-            </div>
-          </main>
-        </div>
+          </div>
+        </main>
       </div>
     </OwnerPlatformContext.Provider>
   )

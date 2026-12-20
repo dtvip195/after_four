@@ -148,6 +148,27 @@ type CatalogAdministrationSnapshot = {
   }
 }
 
+type CatalogProductDraftInput = {
+  productId?: string
+  productVersion?: number
+  categoryId: string
+  productCode: string
+  productName: string
+  description: string
+  variantId?: string
+  variantVersion?: number
+  variantCode: string
+  variantName: string
+  amountMinor: string
+  priceVersionId?: string
+  priceVersion?: number
+  assortmentVersion?: number
+  assortmentDirty?: boolean
+  included: boolean
+  available: boolean
+  modifierGroupIds: string[]
+}
+
 type CommercialPrice = {
   price_version_id: string
   amount_minor: string
@@ -190,6 +211,7 @@ export type {
   BranchAssortmentRecord,
   BranchCommercialMenu,
   CatalogAdministrationSnapshot,
+  CatalogProductDraftInput,
   CatalogContextBrand,
   CatalogContextBranch,
   CatalogContextDirectory,

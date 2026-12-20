@@ -18,6 +18,17 @@ import type {
   VariantRecord,
 } from "@/features/catalog/types/catalog"
 
+type CatalogRequest = (
+  path: string,
+  options?: {
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
+    body?: unknown
+    headers?: Record<string, string>
+    csrf?: boolean
+    signal?: AbortSignal
+  }
+) => Promise<unknown>
+
 type BranchMenuPage = {
   branchId: string
   items: CommercialMenuItem[]
@@ -65,12 +76,13 @@ async function catalogMutation(
   path: string,
   method: "POST" | "PUT" | "PATCH",
   data?: Record<string, unknown>,
-  options: { version?: number; idempotencyKey?: string } = {}
+  options: { version?: number; idempotencyKey?: string } = {},
+  request: CatalogRequest = apiRequest,
 ) {
   const headers: Record<string, string> = {}
   if (options.version !== undefined) headers["If-Match"] = `"v${options.version}"`
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey
-  const root = envelope(await apiRequest(path, {
+  const root = envelope(await request(path, {
     method,
     body: data === undefined ? undefined : { data },
     csrf: true,
@@ -119,10 +131,15 @@ async function collectBranchMenuPages(
   throw new Error("Phân trang thực đơn chi nhánh vượt quá giới hạn an toàn")
 }
 
-async function readBranchMenuPage(branchId: string, after: string | null, signal?: AbortSignal): Promise<BranchMenuPage> {
+async function readBranchMenuPage(
+  branchId: string,
+  after: string | null,
+  signal?: AbortSignal,
+  request: CatalogRequest = apiRequest,
+): Promise<BranchMenuPage> {
   const query = new URLSearchParams({ "page[limit]": "50" })
   if (after) query.set("page[after]", after)
-  const response = envelope(await apiRequest(`/api/v1/branches/${branchId}/menu?${query.toString()}`, { signal }))
+  const response = envelope(await request(`/api/v1/branches/${branchId}/menu?${query.toString()}`, { signal }))
   const attributes = resource(response.data).attributes
   const page = record(response.meta.page)
   return {
@@ -133,8 +150,16 @@ async function readBranchMenuPage(branchId: string, after: string | null, signal
   }
 }
 
-async function readBranchMenu(branchId: string, signal?: AbortSignal): Promise<BranchCommercialMenu> {
-  return collectBranchMenuPages(branchId, readBranchMenuPage, signal)
+async function readBranchMenu(
+  branchId: string,
+  signal?: AbortSignal,
+  request: CatalogRequest = apiRequest,
+): Promise<BranchCommercialMenu> {
+  return collectBranchMenuPages(
+    branchId,
+    (pageBranchId, after, pageSignal) => readBranchMenuPage(pageBranchId, after, pageSignal, request),
+    signal,
+  )
 }
 
 async function quoteVariant(
@@ -352,5 +377,6 @@ export {
   readCatalogAdministration,
   readCatalogContexts,
   readPosCatalogContexts,
+  decodeCatalogAdministration,
 }
-export type { BranchMenuPage, BranchMenuPageReader }
+export type { BranchMenuPage, BranchMenuPageReader, CatalogRequest }

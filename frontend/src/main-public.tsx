@@ -3,21 +3,18 @@ import { createRoot } from "react-dom/client"
 import { BrowserRouter } from "react-router"
 
 import { PublicApp } from "@/app/public-app"
+import { PublicPlaneApp } from "@/app/public-plane-app"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { AuthProvider } from "@/features/auth/auth-provider"
-import { OwnerAuthProvider } from "@/features/owner-admin/owner-auth-provider"
 import "@/styles/globals.css"
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
-      <AuthProvider>
-        <OwnerAuthProvider>
-          <TooltipProvider>
-            <PublicApp />
-          </TooltipProvider>
-        </OwnerAuthProvider>
-      </AuthProvider>
+      <TooltipProvider>
+        <PublicPlaneApp>
+          <PublicApp />
+        </PublicPlaneApp>
+      </TooltipProvider>
     </BrowserRouter>
   </StrictMode>,
 )

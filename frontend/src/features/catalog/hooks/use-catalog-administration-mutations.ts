@@ -1,9 +1,11 @@
 import { useCallback, useMemo } from "react"
 
-import { catalogMutation } from "@/features/catalog/catalog-api"
+import { catalogMutation, type CatalogRequest } from "@/features/catalog/catalog-api"
 import { catalogLifecycleActionLabel } from "@/features/catalog/catalog-labels"
 
-type RunMutation = (action: () => Promise<unknown>, message: string) => Promise<void>
+import type { CatalogProductDraftInput } from "@/features/catalog/types/catalog"
+
+type RunMutation = (action: () => Promise<unknown>, message: string) => Promise<unknown>
 type LifecycleType = "categories" | "variants" | "modifier-groups" | "modifier-options"
 type VersionOptions = { version?: number; idempotencyKey?: string }
 
@@ -18,20 +20,22 @@ function useCatalogAdministrationMutations({
   brandId,
   branchId,
   runMutation,
+  request,
 }: {
   brandId: string
   branchId: string
   runMutation: RunMutation
+  request?: CatalogRequest
 }) {
   const mutate = useCallback(
-    (
+    async (
       path: string,
       method: "POST" | "PATCH" | "PUT",
       body: Record<string, unknown> | undefined,
       options: VersionOptions,
       message: string
-    ) => runMutation(() => catalogMutation(path, method, body, options), message),
-    [runMutation]
+    ) => { await runMutation(() => catalogMutation(path, method, body, options, request), message) },
+    [request, runMutation]
   )
 
   return useMemo(() => ({
@@ -63,6 +67,119 @@ function useCatalogAdministrationMutations({
       { version },
       `Đã cập nhật sản phẩm ${code}.`
     ),
+    createProductDraft: (input: CatalogProductDraftInput) => runMutation(async () => {
+      const product = await catalogMutation(
+        `/api/v1/brands/${brandId}/catalog/products`,
+        "POST",
+        {
+          category_id: input.categoryId,
+          code: input.productCode,
+          name: input.productName,
+          description: input.description || undefined,
+        },
+        {},
+        request,
+      )
+      const productId = product.data.id
+      const variant = await catalogMutation(
+        `/api/v1/brands/${brandId}/catalog/variants`,
+        "POST",
+        {
+          product_id: productId,
+          code: input.variantCode,
+          name: input.variantName,
+          customer_visible: true,
+        },
+        {},
+        request,
+      )
+      const variantId = variant.data.id
+      await catalogMutation(
+        `/api/v1/brands/${brandId}/branches/${branchId}/catalog/price-versions`,
+        "POST",
+        {
+          variant_id: variantId,
+          amount_minor: input.amountMinor,
+          effective_from: new Date().toISOString(),
+        },
+        { idempotencyKey: crypto.randomUUID() },
+        request,
+      )
+      if (input.included) {
+        await catalogMutation(
+          `/api/v1/brands/${brandId}/branches/${branchId}/catalog/assortment`,
+          "PUT",
+          { variant_id: variantId, included: true, available: input.available, position: 0 },
+          {},
+          request,
+        )
+      }
+      await Promise.all(input.modifierGroupIds.map((modifierGroupId, position) => catalogMutation(
+        `/api/v1/brands/${brandId}/catalog/modifier-applications`,
+        "PUT",
+        { modifier_group_id: modifierGroupId, product_id: productId, variant_id: variantId, enabled: true, position },
+        {},
+        request,
+      )))
+    }, "Đã tạo món, giá nháp và phạm vi chi nhánh. Món vẫn ở trạng thái nháp."),
+    updateProductDraft: (input: CatalogProductDraftInput) => runMutation(async () => {
+      if (!input.productId || input.productVersion === undefined || !input.variantId || input.variantVersion === undefined) return
+      await catalogMutation(
+        `/api/v1/brands/${brandId}/catalog/products/${input.productId}`,
+        "PATCH",
+        { name: input.productName, description: input.description || undefined },
+        { version: input.productVersion },
+        request,
+      )
+      await catalogMutation(
+        `/api/v1/brands/${brandId}/catalog/variants/${input.variantId}`,
+        "PATCH",
+        { name: input.variantName, customer_visible: true },
+        { version: input.variantVersion },
+        request,
+      )
+      if (input.priceVersionId && input.priceVersion !== undefined) {
+        await catalogMutation(
+          `/api/v1/brands/${brandId}/branches/${branchId}/catalog/price-versions/${input.priceVersionId}`,
+          "PATCH",
+          { amount_minor: input.amountMinor },
+          { version: input.priceVersion },
+          request,
+        )
+      }
+      if (input.variantId && (input.assortmentDirty || input.assortmentVersion === undefined)) {
+        await catalogMutation(
+          `/api/v1/brands/${brandId}/branches/${branchId}/catalog/assortment`,
+          "PUT",
+          { variant_id: input.variantId, included: input.included, available: input.included && input.available, position: 0 },
+          input.assortmentVersion === undefined ? {} : { version: input.assortmentVersion },
+          request,
+        )
+      }
+      await Promise.all(input.modifierGroupIds.map((modifierGroupId, position) => catalogMutation(
+        `/api/v1/brands/${brandId}/catalog/modifier-applications`,
+        "PUT",
+        { modifier_group_id: modifierGroupId, product_id: input.productId, variant_id: input.variantId, enabled: true, position },
+        {},
+        request,
+      )))
+    }, "Đã cập nhật thông tin món. Món vẫn ở trạng thái nháp."),
+    createModifierDraft: (input: { groupCode: string; groupName: string; optionCode: string; optionName: string }) => runMutation(async () => {
+      const group = await catalogMutation(
+        `/api/v1/brands/${brandId}/catalog/modifier-groups`,
+        "POST",
+        { code: input.groupCode, name: input.groupName, minimum_selections: 0, maximum_selections: 1, position: 0 },
+        {},
+        request,
+      )
+      await catalogMutation(
+        `/api/v1/brands/${brandId}/catalog/modifier-options`,
+        "POST",
+        { modifier_group_id: group.data.id, code: input.optionCode, name: input.optionName, position: 0 },
+        {},
+        request,
+      )
+    }, "Đã tạo topping / phụ thêm ở trạng thái nháp."),
     createVariant: (productId: string, code: FormDataEntryValue | null, name: FormDataEntryValue | null) => mutate(
       `/api/v1/brands/${brandId}/catalog/variants`,
       "POST",
@@ -178,7 +295,7 @@ function useCatalogAdministrationMutations({
       version === undefined ? {} : { version },
       `Đã cập nhật danh sách hàng cho ${variantName}.`
     ),
-  }), [brandId, branchId, mutate])
+  }), [brandId, branchId, mutate, request, runMutation])
 }
 
 export { useCatalogAdministrationMutations }
