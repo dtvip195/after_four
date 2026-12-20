@@ -91,12 +91,8 @@ module Customers
           text = query.to_s.strip
           scope = CustomerProfileRecord.where(brand_id: brand_id)
             .where.not(lifecycle_status: "anonymized")
-          records = if uuid?(text)
-            scope.where(id: text.downcase).limit(10).to_a
-          else
-            phone = Domain::ValueObjects::VietnameseMobileNumber.parse(text)
-            scope.where(phone_digest: protection.digest(phone.to_s)).limit(10).to_a
-          end
+          phone = Domain::ValueObjects::VietnameseMobileNumber.parse(text)
+          records = scope.where(phone_digest: protection.digest(phone.to_s)).limit(10).to_a
           records.each do |record|
             record_access!(record, branch_id:, actor_id:, access_kind: "search_result",
               purpose_code: "customer_service", field_set: %w[id display_name phone], now: now)
@@ -599,10 +595,6 @@ module Customers
           text = value.to_s
           raise_invalid! unless text.length.between?(16, 200) && text.match?(/\A[\x21-\x7E]+\z/)
           text
-        end
-
-        def uuid?(value)
-          value.match?(/\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i)
         end
 
         def two_working_days_from(now)

@@ -43,6 +43,10 @@ RSpec.describe "Customer and Loyalty API", type: :request do
     )
     expect(response.body).not_to include("synthetic@example.test")
 
+    get "/api/v1/branches/#{branch.id}/customers?q=#{customer_id}", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.fetch("data")).to be_empty
+
     get "/api/v1/branches/#{branch.id}/customers/#{customer_id}", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok), response.body
     expect(response.body).to include("0901234567")

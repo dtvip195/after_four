@@ -39,7 +39,6 @@ type SearchField = "query"
 type RegistrationField = "displayName" | "phone" | "email"
 const searchFieldIds: Record<SearchField, string> = { query: "customer-search" }
 const registrationFieldIds: Record<RegistrationField, string> = { displayName: "customer-displayName", phone: "customer-phone", email: "customer-email" }
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const phonePattern = /^0\d{9}$/
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const privacyRequestLabels: Readonly<Record<string, string>> = {
@@ -101,7 +100,7 @@ function CustomersPage() {
     const normalized = query.trim()
     const errors: FieldErrors<SearchField> = {}
     if (!normalized) errors.query = messages.customers.errors.customer_search_required
-    else if (!uuidPattern.test(normalized) && !phonePattern.test(normalized)) errors.query = messages.customers.errors.customer_search_invalid
+    else if (!phonePattern.test(normalized)) errors.query = messages.customers.errors.customer_search_invalid
     if (!searchValidation.applyFieldErrors(errors)) return
     setReadError(null)
     try {
@@ -207,7 +206,7 @@ function CustomersPage() {
 
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <section className="space-y-4">
-        <Card><CardHeader><CardTitle className="flex items-center gap-2"><Search className="size-4" />Tìm khách hàng</CardTitle><CardDescription>Nhập đúng UUID hoặc số di động Việt Nam chuẩn gồm 10 chữ số. Hệ thống không đoán hoặc sửa số.</CardDescription></CardHeader><CardContent className="space-y-2">{Object.keys(searchValidation.fieldErrors).length > 0 && <FormValidationSummary errors={searchValidation.fieldErrors} fieldIds={searchFieldIds} />}<div className="flex gap-2"><Label htmlFor={searchFieldIds.query} className="sr-only">UUID hoặc số điện thoại</Label><div className="flex-1"><Input id={searchFieldIds.query} className="min-h-target" value={query} onChange={(event) => { setQuery(event.target.value); searchValidation.clearFieldError("query") }} onKeyDown={(event) => { if (event.key === "Enter") void search() }} placeholder="0901234567" aria-invalid={Boolean(searchValidation.fieldErrors.query)} aria-describedby={searchValidation.fieldErrors.query ? `${searchFieldIds.query}-error` : undefined} /><FieldErrorMessage id={`${searchFieldIds.query}-error`} error={searchValidation.fieldErrors.query} /></div><Button className="min-h-target" onClick={() => void search()}>Tìm</Button></div></CardContent></Card>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><Search className="size-4" />Tìm khách hàng</CardTitle><CardDescription>Nhập số di động Việt Nam gồm 10 chữ số.</CardDescription></CardHeader><CardContent className="space-y-2">{Object.keys(searchValidation.fieldErrors).length > 0 && <FormValidationSummary errors={searchValidation.fieldErrors} fieldIds={searchFieldIds} />}<div className="flex gap-2"><Label htmlFor={searchFieldIds.query} className="sr-only">Số điện thoại khách hàng</Label><div className="flex-1"><Input id={searchFieldIds.query} className="min-h-target" value={query} onChange={(event) => { setQuery(event.target.value); searchValidation.clearFieldError("query") }} onKeyDown={(event) => { if (event.key === "Enter") void search() }} placeholder="0901234567" aria-invalid={Boolean(searchValidation.fieldErrors.query)} aria-describedby={searchValidation.fieldErrors.query ? `${searchFieldIds.query}-error` : undefined} /><FieldErrorMessage id={`${searchFieldIds.query}-error`} error={searchValidation.fieldErrors.query} /></div><Button className="min-h-target" onClick={() => void search()}>Tìm</Button></div></CardContent></Card>
         <Card><CardHeader><CardTitle className="flex items-center gap-2"><UsersRound className="size-4" />Kết quả tìm kiếm</CardTitle><CardDescription>Hiển thị khách hàng trong phạm vi được phép.</CardDescription></CardHeader><CardContent className="space-y-2">{results.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có kết quả.</p> : results.map((customer) => <button type="button" key={customer.id} className="flex min-h-target w-full items-center justify-between rounded-lg border p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setSelectedId(customer.id)}><span><strong>{customer.displayName}</strong><span className="ml-2 font-mono text-xs text-muted-foreground">{customer.phone ?? customer.phoneMasked}</span></span><Badge variant={customer.lifecycleStatus === "active" ? "default" : "secondary"}>{operationalStatusLabel(customer.lifecycleStatus)}</Badge></button>)}</CardContent></Card>
         {profile && <CustomerDetail key={profile.id} profile={profile} history={history} purpose={purpose} setPurpose={setPurpose} decision={decision} setDecision={setDecision} requestType={requestType} setRequestType={setRequestType} disabled={busySlot !== null || !commandReady} onConsent={saveConsent} onPrivacyCase={openPrivacyCase} onCorrect={correct} onAddNote={addNote} onDecidePrivacyCase={decidePrivacyCase} onAnonymize={anonymize} />}
       </section>
