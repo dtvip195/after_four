@@ -212,7 +212,7 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   })
   expect(ownerRootImpersonationStatus).toBe(401)
 
-  await page.locator("aside").getByRole("link", { name: "Quản trị thương hiệu" }).click()
+  await page.locator('nav[aria-label="Điều hướng chủ sở hữu"]').getByRole("link", { name: "Quản trị thương hiệu" }).click()
   await expect(page).toHaveURL(/\/owner\/administration$/)
 
   await page.getByLabel("Tên chi nhánh").fill("E2E Branch")
@@ -228,7 +228,7 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   await page.getByRole("button", { name: "Tạo tài khoản" }).click()
   await expect(page.getByRole("alert").filter({ hasText: messages.workforce.success.account_created })).toBeVisible()
 
-  await page.locator("aside").getByRole("link", { name: "Quyền truy cập" }).click()
+  await page.locator('nav[aria-label="Điều hướng chủ sở hữu"]').getByRole("link", { name: "Quyền truy cập" }).click()
   await page.getByLabel("Tên hồ sơ").fill("E2E Branch Manager")
   await page.getByLabel("Mô tả").fill("Quyền tiếp nhận quản lý tại chi nhánh được phân công")
   await page.getByLabel(/Xem thực đơn/).check()

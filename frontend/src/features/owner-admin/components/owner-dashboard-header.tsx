@@ -1,5 +1,6 @@
 import { Bell, ChevronDown, CircleCheck, LogOut, RefreshCw, UserRound } from "lucide-react"
 import { Link } from "react-router"
+
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,7 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { OwnerDashboardMobileNavigation } from "@/features/owner-admin/components/owner-dashboard-navigation"
+import { OwnerDashboardMobileNavigation, OwnerDashboardTopNavigation } from "@/features/owner-admin/components/owner-dashboard-navigation"
 import { operationalStatusLabel } from "@/lib/operational-status"
 
 import type { OwnerDashboardBranchOption } from "@/features/owner-admin/types/owner-dashboard"
@@ -40,16 +41,16 @@ function OwnerDashboardHeader({
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border/80 bg-background/95 backdrop-blur-md">
-      <div className="flex min-h-16 items-center gap-3 px-4 sm:px-6 xl:px-8">
+      <div className="flex min-h-16 flex-wrap items-center gap-3 px-4 sm:px-6 xl:px-8">
         <OwnerDashboardMobileNavigation />
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 xl:flex-none">
           <p className="truncate text-[0.6875rem] font-bold tracking-[0.16em] text-brand-clay uppercase">AFTER FOUR</p>
           <p className="truncate text-sm font-semibold sm:mt-0.5 sm:text-base">Nền tảng chủ sở hữu</p>
         </div>
 
-        <div className="hidden items-center gap-2 lg:flex">
-          <div className="max-w-52 rounded-xl border border-border/70 bg-card px-3 py-1.5">
+        <div className="order-3 flex w-full min-w-0 items-center gap-2 border-t border-border/50 pt-2 xl:order-none xl:ml-auto xl:w-auto xl:border-0 xl:pt-0">
+          <div className="min-w-0 flex-1 rounded-xl border border-border/70 bg-card px-3 py-1.5 sm:max-w-52">
             <p className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">Thương hiệu</p>
             <p className="truncate text-sm font-semibold">{brandName}</p>
           </div>
@@ -64,8 +65,8 @@ function OwnerDashboardHeader({
         <Badge
           variant="outline"
           className={statusIsActive
-            ? "hidden border-success-foreground/20 bg-success text-success-foreground sm:inline-flex"
-            : "hidden border-warning-foreground/20 bg-warning text-warning-foreground sm:inline-flex"}
+            ? "hidden border-success-foreground/20 bg-success text-success-foreground md:inline-flex"
+            : "hidden border-warning-foreground/20 bg-warning text-warning-foreground md:inline-flex"}
         >
           <CircleCheck aria-hidden="true" />
           {operationalStatusLabel(brandStatus)}
@@ -95,7 +96,7 @@ function OwnerDashboardHeader({
               <span className="grid size-8 place-items-center rounded-lg bg-secondary text-secondary-foreground">
                 <UserRound aria-hidden="true" className="size-4" />
               </span>
-              <span className="hidden text-sm font-medium xl:inline">Chủ sở hữu</span>
+              <span className="hidden text-sm font-medium 2xl:inline">Chủ sở hữu</span>
               <ChevronDown aria-hidden="true" className="hidden size-4 text-muted-foreground sm:block" />
             </Button>
           </DropdownMenuTrigger>
@@ -109,22 +110,12 @@ function OwnerDashboardHeader({
 
         <Button type="button" variant="ghost" className="min-h-target gap-2 px-2" onClick={onSignOut} aria-label="Đăng xuất">
           <LogOut aria-hidden="true" />
-          <span className="hidden text-sm font-medium sm:inline">Đăng xuất</span>
+          <span className="hidden text-sm font-medium md:inline">Đăng xuất</span>
         </Button>
       </div>
 
-      <div className="flex items-center gap-2 border-t border-border/50 px-4 py-2 lg:hidden sm:px-6">
-        <div className="min-w-0 flex-1">
-          <p className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">Thương hiệu</p>
-          <p className="truncate text-sm font-semibold">{brandName}</p>
-        </div>
-        <BranchSelector
-          branches={branches}
-          selectedBranchId={selectedBranchId}
-          loading={branchLoading}
-          onChange={onBranchChange}
-          compact
-        />
+      <div className="hidden overflow-x-auto border-t border-border/60 px-4 py-1.5 xl:block sm:px-6 xl:px-8">
+        <OwnerDashboardTopNavigation />
       </div>
     </header>
   )
@@ -135,26 +126,21 @@ function BranchSelector({
   selectedBranchId,
   loading,
   onChange,
-  compact = false,
 }: {
   branches: OwnerDashboardBranchOption[]
   selectedBranchId: string | null
   loading: boolean
   onChange: (branchId: string) => void
-  compact?: boolean
 }) {
   const selectedBranch = branches.find((branch) => branch.id === selectedBranchId)
   const label = selectedBranch?.name ?? (branches.length > 0 ? "Chọn chi nhánh" : "Chưa có chi nhánh")
 
   return (
-    <label className={compact ? "flex min-w-0 items-center gap-2" : "block w-52 rounded-xl border border-border/70 bg-card px-3 py-1.5"}>
-      {!compact && <span className="block text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">Chi nhánh đang xem</span>}
-      <span className="sr-only">Chi nhánh đang xem</span>
+    <label className="min-w-0 flex-1 rounded-xl border border-border/70 bg-card px-3 py-1.5 sm:max-w-52">
+      <span className="block text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">Chi nhánh đang xem</span>
       <select
         aria-label="Chi nhánh đang xem"
-        className={compact
-          ? "min-h-target min-w-0 max-w-[12rem] rounded-lg border border-border bg-card px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          : "mt-0.5 w-full truncate bg-transparent text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"}
+        className="mt-0.5 w-full truncate bg-transparent text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
         value={selectedBranchId ?? ""}
         disabled={loading || branches.length === 0}
         onChange={(event) => onChange(event.target.value)}

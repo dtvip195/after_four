@@ -14,8 +14,11 @@ Các lệnh tạo/cập nhật danh mục, món, phiên bản, modifier, giá nh
 
 ## UX đã triển khai
 
-- Danh sách món dạng bảng trên desktop và thẻ trên màn hình nhỏ.
+- Owner dùng một global header toàn chiều ngang; điều hướng chính nằm ngang trong header trên desktop và chuyển thành drawer trên tablet/mobile. Không có sidebar thương hiệu lặp lại.
+- Danh sách món theo hierarchy kiểu vận hành F&B: thanh công cụ, nút `Món mới`, bảng trên desktop và thẻ trên màn hình nhỏ.
 - Tìm theo mã/tên món, lọc theo danh mục và vòng đời.
+- Dialog `Món mới` chỉ bật các lựa chọn đã có command/domain thật (`Món mới`, `Topping / phụ thêm`); `Dịch vụ đi kèm` và `Combo` hiển thị rõ là chưa hỗ trợ, không giả lập nghiệp vụ.
+- Phân trang cục bộ, trạng thái trống, loading skeleton, lỗi tiếng Việt và trạng thái thành công.
 - Tóm tắt danh mục, món, phiên bản hoạt động và phiên bản đủ điều kiện bán.
 - Cấu hình danh mục/món/phiên bản, modifier/topping, giá nháp và phạm vi bán.
 - Loading skeleton, empty state, lỗi tiếng Việt, thông báo thành công và responsive 1440px, tablet, 390px.
@@ -35,4 +38,4 @@ Muốn đưa món mới vào POS ở trạng thái bán được cần Owner ph�
 - `PLAYWRIGHT_EXTERNAL_BACKEND_URL=... npx playwright test tests/e2e/owner-*.spec.ts`
 - Browser disposable: tạo `Nước uống` và `Trà đào cam sả` qua Owner UI, reload và xác nhận món hiển thị trong phạm vi `Playwright Branch`.
 
-KiotViet chỉ được dùng làm tham chiếu UX cho danh sách, tìm kiếm/lọc, hierarchy và density; không sao chép source, cookie, token, credential, logo, hình ảnh hoặc dữ liệu riêng tư.
+KiotViet chỉ được dùng làm tham chiếu UX cho header, điều hướng, danh sách, tìm kiếm/lọc, hierarchy và density; không sao chép source, cookie, token, credential, logo, hình ảnh hoặc dữ liệu riêng tư.

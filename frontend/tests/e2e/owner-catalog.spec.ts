@@ -21,7 +21,7 @@ test("Owner xem danh mục theo Brand/Branch và lọc món bằng dữ liệu t
   await expect(page.getByText("Trà đào cam sả", { exact: true }).first()).toBeVisible()
   await expect(page.getByText("Cà phê sữa", { exact: true })).toHaveCount(0)
 
-  await page.getByLabel("Trạng thái").click()
+  await page.getByLabel("Trạng thái bán").click()
   await page.getByRole("option", { name: "Đang hoạt động" }).click()
   await expect(page.getByText("Không có món phù hợp", { exact: true })).toBeVisible()
 })
@@ -32,7 +32,10 @@ test("Owner tạo món nháp qua API Owner và không giả lập trạng thái 
     onProductCreate: (attributes) => { createdProduct = attributes },
   })
   await page.goto("/owner/menu")
-  await page.getByRole("button", { name: "Tạo món" }).click()
+  await page.getByRole("button", { name: "Món mới" }).first().click()
+  await expect(page.getByRole("dialog")).toBeVisible()
+  await page.getByRole("dialog").getByRole("radio", { name: /Món mới/ }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Tiếp tục" }).click()
 
   const productSection = page.getByRole("region", { name: "Sản phẩm", exact: true })
   const productForm = productSection.locator("form").first()
@@ -62,7 +65,7 @@ test("Owner Catalog có loading, lỗi tiếng Việt và responsive không trà
     await expect(page.getByRole("heading", { name: "Thực đơn", exact: true })).toBeVisible()
     const dimensions = await page.evaluate(() => ({ clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }))
     expect(dimensions.scrollWidth, `Catalog overflows at ${viewport.width}px`).toBeLessThanOrEqual(dimensions.clientWidth + 1)
-    if (viewport.width < 1024) {
+    if (viewport.width < 1280) {
       await page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" }).click()
       await expect(page.getByRole("dialog").getByRole("link", { name: "Thực đơn" })).toBeVisible()
       await page.keyboard.press("Escape")

@@ -28,11 +28,11 @@ function isActivePath(currentPath: string, currentHash: string, href: string) {
   return currentPath === path && (hash ? currentHash === `#${hash}` : currentHash === "")
 }
 
-function OwnerNavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
+function OwnerNavigationLinks({ onNavigate, horizontal = false }: { onNavigate?: () => void; horizontal?: boolean }) {
   const location = useLocation()
 
   return (
-    <nav aria-label="Điều hướng quản trị thương hiệu" className="space-y-1">
+    <nav aria-label="Điều hướng chủ sở hữu" className={horizontal ? "flex min-w-max items-center gap-1" : "space-y-1"}>
       {navigationItems.map(({ label, href, icon: Icon }) => {
         const active = isActivePath(location.pathname, location.hash, href)
         return (
@@ -42,11 +42,13 @@ function OwnerNavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
             className={[
-              "group flex min-h-target items-center gap-3 rounded-xl px-3 text-sm font-medium outline-none transition-colors",
-              "focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
+              horizontal
+                ? "group flex min-h-target items-center gap-2 rounded-lg px-3 text-sm font-semibold outline-none transition-colors"
+                : "group flex min-h-target items-center gap-3 rounded-xl px-3 text-sm font-medium outline-none transition-colors",
+              "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               active
-                ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-xs"
-                : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                ? "bg-primary text-primary-foreground shadow-xs"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
             ].join(" ")}
           >
             <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -58,20 +60,8 @@ function OwnerNavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-function OwnerDashboardSidebar() {
-  return (
-    <aside
-      aria-label="Thanh điều hướng chủ sở hữu"
-      className="sticky top-16 hidden h-[calc(100svh-4rem)] w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex"
-    >
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-5">
-        <p className="mb-3 px-3 text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-          Điều hướng
-        </p>
-        <OwnerNavigationLinks />
-      </div>
-    </aside>
-  )
+function OwnerDashboardTopNavigation() {
+  return <OwnerNavigationLinks horizontal />
 }
 
 function OwnerDashboardMobileNavigation() {
@@ -80,7 +70,7 @@ function OwnerDashboardMobileNavigation() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button type="button" variant="outline" size="icon" className="min-h-target min-w-target lg:hidden" aria-label="Mở điều hướng chủ sở hữu">
+        <Button type="button" variant="outline" size="icon" className="min-h-target min-w-target xl:hidden" aria-label="Mở điều hướng chủ sở hữu">
           <Menu aria-hidden="true" />
         </Button>
       </SheetTrigger>
@@ -89,7 +79,7 @@ function OwnerDashboardMobileNavigation() {
           <SheetTitle className="pr-10 text-sidebar-foreground">Điều hướng chủ sở hữu</SheetTitle>
           <SheetDescription className="text-sidebar-foreground/60">Các khu vực quản trị thương hiệu</SheetDescription>
         </SheetHeader>
-        <div className="flex-1 px-3 py-6">
+        <div className="flex-1 overflow-y-auto px-3 py-6">
           <p className="mb-3 px-3 text-[0.6875rem] font-semibold tracking-[0.14em] text-sidebar-foreground/60 uppercase">Điều hướng</p>
           <OwnerNavigationLinks onNavigate={() => setOpen(false)} />
         </div>
@@ -98,4 +88,4 @@ function OwnerDashboardMobileNavigation() {
   )
 }
 
-export { OwnerDashboardMobileNavigation, OwnerDashboardSidebar }
+export { OwnerDashboardMobileNavigation, OwnerDashboardTopNavigation }
