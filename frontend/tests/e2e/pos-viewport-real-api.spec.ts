@@ -8,16 +8,15 @@ test("POS panels scroll independently above the viewport footer", async ({ page 
   await signIn(page, fixture)
   await refreshPosAuthorization(page)
   await page.goto("/pos")
-  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await page.getByRole("button", { name: "Mở đơn mới" }).click()
   for (let index = 1; index <= 10; index += 1) {
     const name = `Paginated Product ${String(index).padStart(3, "0")}`
     await page.getByLabel("Tìm món").fill(name)
-    await page.getByRole("button").filter({ hasText: name }).click()
     const added = page.waitForResponse((response) => response.request().method() === "POST" &&
       /\/orders\/[^/]+\/items$/.test(new URL(response.url()).pathname))
-    await page.getByRole("button", { name: "Xác minh & thêm món" }).click()
+    await page.getByRole("button").filter({ hasText: name }).click()
     expect((await added).status()).toBe(201)
-    await expect(page.getByRole("button", { name: "Xác minh & thêm món" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: `Tăng ${name}` })).toBeEnabled()
   }
   await page.getByLabel("Tìm món").clear()
   const menu = page.getByRole("region", { name: "Thực đơn thương mại" })

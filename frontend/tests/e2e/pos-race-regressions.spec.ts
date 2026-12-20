@@ -7,10 +7,9 @@ test("a stale Order mutation reconciles the authoritative version without retryi
   await signIn(page, fixture)
   await refreshPosAuthorization(page)
   await page.goto("/pos")
-  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await page.getByRole("button", { name: "Mở đơn mới" }).click()
   await page.getByLabel("Tìm món").fill("Paginated Product 001")
   await page.getByRole("button").filter({ hasText: "Paginated Product 001" }).click()
-  await page.getByRole("button", { name: "Xác minh & thêm món" }).click()
   await expect(page.getByRole("button", { name: "Tăng Paginated Product 001" })).toBeVisible()
 
   const orderId = new URL(page.url()).searchParams.get("order")
@@ -64,10 +63,9 @@ test("sequential pricing and quantity intents use the committed Order version", 
   await signIn(page, fixture)
   await refreshPosAuthorization(page)
   await page.goto("/pos")
-  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await page.getByRole("button", { name: "Mở đơn mới" }).click()
   await page.getByLabel("Tìm món").fill("Paginated Product 001")
   await page.getByRole("button").filter({ hasText: "Paginated Product 001" }).click()
-  await page.getByRole("button", { name: "Xác minh & thêm món" }).click()
   await expect(page.getByRole("button", { name: "Định giá lại" })).toBeEnabled()
 
   const versions: string[] = []

@@ -231,7 +231,7 @@ test("a connection failure preserves the create intent and blocks retry while it
 
   try {
     await context.setOffline(true)
-    await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+    await page.getByRole("button", { name: "Mở đơn mới" }).click()
     await expect(page.getByText("Chưa xác định kết quả", { exact: true })).toBeVisible()
   } finally {
     await context.setOffline(false)
@@ -247,7 +247,7 @@ test("a connection failure preserves the create intent and blocks retry while it
       retryRequests += 1
     }
   })
-  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await page.getByRole("button", { name: "Thử tạo lại đơn" }).click()
   await expect(page.getByText(
     "Kết quả thao tác trước chưa được đối chiếu; không thể gửi lại lệnh.",
     { exact: true },
@@ -283,14 +283,14 @@ test("a gateway timeout before request acceptance creates no Order and permits o
     })
   })
 
-  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await page.getByRole("button", { name: "Mở đơn mới" }).click()
   await expect(page.getByText(messages.common.errors.internal_error)).toBeVisible()
   await page.goto("/orders")
   await expect(page.getByRole("button").filter({ hasText: /^AF-/ })).toHaveCount(0)
 
   await page.goto("/pos")
-  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
-  const orderTitle = page.getByText(/^Đơn AF-/)
+  await page.getByRole("button", { name: "Mở đơn mới" }).click()
+  const orderTitle = page.locator("[aria-label='Nội dung đơn đang chọn']:visible").getByText(/^Đơn AF-/)
   await expect(orderTitle).toBeVisible()
   const orderNumber = (await orderTitle.textContent())?.replace(/^Đơn /, "")
   if (!orderNumber) throw new Error("Order number was not rendered after a pre-acceptance timeout retry")
@@ -410,15 +410,12 @@ test("POS renders loading, empty, and failed read states without inventing data"
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   await refreshPosAuthorization(page)
+  await page.goto("/orders")
   let releaseMenu: (() => void) | null = null
-  let firstMenu = true
   let failMenu = false
   const menuGate = new Promise<void>((resolve) => { releaseMenu = resolve })
   await page.route(`**/api/v1/branches/${fixture.branch_id}/menu?*`, async (route) => {
-    if (firstMenu) {
-      firstMenu = false
-      await menuGate
-    }
+    await menuGate
     if (failMenu) {
       await route.fulfill({
         status: 503,
@@ -492,12 +489,11 @@ test("Preparation polling preserves the loaded cursor window and selected later-
 async function createAndConfirmOrder(page: import("@playwright/test").Page) {
   await page.goto("/pos")
   await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
-  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await page.getByRole("button", { name: "Mở đơn mới" }).click()
   await page.getByLabel("Tìm món").fill("Paginated Product 001")
   await page.getByRole("button").filter({ hasText: "Paginated Product 001" }).click()
-  await page.getByRole("button", { name: "Xác minh & thêm món" }).click()
-  const orderTitle = page.getByText(/^Đơn AF-/)
-  await expect(orderTitle).toBeVisible()
+  await expect(page.getByRole("button", { name: "Tăng Paginated Product 001" })).toBeVisible()
+  const orderTitle = page.locator("[aria-label='Nội dung đơn đang chọn']:visible").getByText(/^Đơn AF-/)
   const orderNumber = (await orderTitle.textContent())?.replace(/^Đơn /, "")
   if (!orderNumber) throw new Error("Order number was not rendered")
   await page.getByRole("button", { name: "Định giá lại" }).click()
@@ -563,13 +559,12 @@ async function switchUser(
 
 async function createDraftWithItem(page: import("@playwright/test").Page) {
   await page.goto("/pos")
-  await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await page.getByRole("button", { name: "Mở đơn mới" }).click()
   await page.getByLabel("Tìm món").fill("Paginated Product 001")
-  await page.getByRole("button").filter({ hasText: "Paginated Product 001" }).click()
   const responsePromise = page.waitForResponse((response) =>
     response.request().method() === "POST" && /\/orders\/[^/]+\/items$/.test(new URL(response.url()).pathname)
   )
-  await page.getByRole("button", { name: "Xác minh & thêm món" }).click()
+  await page.getByRole("button").filter({ hasText: "Paginated Product 001" }).click()
   const body: unknown = await (await responsePromise).json()
   const data = readRecord(readRecord(body).data)
   const attributes = readRecord(data.attributes)

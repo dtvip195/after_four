@@ -5,135 +5,92 @@ import { quoteVariant } from "@/features/catalog/catalog-api"
 import {
   addOrderItem,
   changeItemQuantity,
-  changeTableReference,
   confirmOrder,
   createDraft,
   removeOrderItem,
   repriceOrder,
 } from "@/features/pos/order-api"
+import { ApiRepresentationError } from "@/lib/api-client"
 import { confirmCash } from "@/features/pos/payment-api"
 
 import type { CommercialMenuItem } from "@/features/catalog/types/catalog"
-import type { CommandIntentOptions } from "@/features/pos/hooks/use-command-intent"
 import type { OrderMutationOptions } from "@/features/pos/hooks/use-order-mutation-queue"
 import type { OrderOperation, Settlement } from "@/features/pos/types/operations"
 
-type OrderMutationRunner = (options: OrderMutationOptions) => Promise<OrderOperation>
-type CommandRunner = <T>(
-  slot: string,
-  fingerprint: string,
-  operation: (key: string) => Promise<T>,
-  options?: CommandIntentOptions,
-) => Promise<T>
+type OrderMutationRunner = <T>(options: OrderMutationOptions<T>) => Promise<T>
 
 type PosOrderCommandsInput = Readonly<{
-  branch: Readonly<{ id: string; name: string }> | null
+  branch: Readonly<{ id: string; name: string }>
   channel: string
-  tableReference: string
-  order: OrderOperation | null
-  selected: CommercialMenuItem | null
-  selections: Record<string, string[]>
-  note: string
+  draftKey: string
   runOrderMutation: OrderMutationRunner
-  runCommand: CommandRunner
-  onDraftCreated: (order: OrderOperation) => void
-  onItemAdded: () => void
-  onSettlement: (settlement: Settlement) => void
 }>
 
-function usePosOrderCommands({
-  branch,
-  channel,
-  tableReference,
-  order,
-  selected,
-  selections,
-  note,
-  runOrderMutation,
-  runCommand,
-  onDraftCreated,
-  onItemAdded,
-  onSettlement,
-}: PosOrderCommandsInput) {
+function usePosOrderCommands({ branch, channel, draftKey, runOrderMutation }: PosOrderCommandsInput) {
   const createDraftCommand = useCallback(() => {
-    if (!branch) return Promise.reject(new Error("Không có chi nhánh được cấp quyền."))
-
     return runOrderMutation({
       slot: "create",
+      idempotencyKey: draftKey,
       orderId: null,
-      fingerprint: `${branch.id}:${channel}:${tableReference.trim()}`,
+      fingerprint: `${branch.id}:${channel}`,
       commandLabel: "Tạo đơn nháp",
       resourceReference: branch.name,
       reconciliation: { operation: "order.create", target: { kind: "branch", branch_id: branch.id } },
       operation: ({ branchId, idempotencyKey }) => createDraft(
         branchId,
         channel,
-        tableReference.trim() || null,
+        null,
         { idempotencyKey },
       ),
-    }).then(onDraftCreated)
-  }, [branch, channel, onDraftCreated, runOrderMutation, tableReference])
+      orderFromResult: (result) => result,
+    })
+  }, [branch, channel, draftKey, runOrderMutation])
 
-  const addItemCommand = useCallback(() => {
-    if (!order || !selected) return Promise.reject(new Error(messages.pos.errors.order_not_found))
-
+  const addItemCommand = useCallback((
+    order: OrderOperation, item: CommercialMenuItem, selections: Record<string, string[]>, note: string,
+  ) => {
     return runOrderMutation({
-      slot: `add:${selected.variant_id}`,
+      slot: `add:${item.variant_id}`,
       orderId: order.id,
-      fingerprint: JSON.stringify({ order: order.id, variant: selected.variant_id, selections, note }),
+      fingerprint: (latest) => JSON.stringify([latest?.version, item.variant_id, selections, note]),
       commandLabel: "Thêm món vào đơn",
       resourceReference: order.orderNumber,
       reconciliation: { operation: "order.item.add", target: { kind: "order", order_id: order.id } },
-      operation: async ({ branchId, order: currentOrder, idempotencyKey }) => {
-        if (!currentOrder) throw new Error(messages.pos.errors.order_not_found)
-        const quoted = await quoteVariant(branchId, selected.variant_id, selections)
+      operation: async ({ branchId, order: latest, idempotencyKey, assertCurrent }) => {
+        if (!latest) throw new Error(messages.pos.errors.order_not_found)
+        const quoted = await quoteVariant(branchId, item.variant_id, selections)
+        assertCurrent()
         if (!quoted.accepted || !quoted.selections_valid) {
-          throw new Error(quoted.selection_reasons.join(" · ") || messages.pos.errors.quote_rejected)
+          throw new Error(messages.pos.errors.quote_rejected)
         }
-        return addOrderItem(branchId, currentOrder, {
-          variantId: selected.variant_id,
+        return addOrderItem(branchId, latest, {
+          variantId: item.variant_id,
           selections,
           quantity: 1,
           note: note.trim() || null,
         }, { idempotencyKey })
       },
-    }).then(() => onItemAdded())
-  }, [note, onItemAdded, order, runOrderMutation, selected, selections])
-
-  const changeTableReferenceCommand = useCallback((next: string | null, reason: string | null) => {
-    if (!order) return Promise.resolve()
-    return runOrderMutation({
-      slot: "table-reference",
-      orderId: order.id,
-      fingerprint: `${order.id}:${order.version}:${next}:${reason}`,
-      commandLabel: "Cập nhật bàn",
-      resourceReference: order.orderNumber,
-      reconciliation: { operation: "order.table_reference.change", target: { kind: "order", order_id: order.id } },
-      operation: ({ branchId, order: currentOrder, idempotencyKey }) => {
-        if (!currentOrder) throw new Error(messages.pos.errors.order_not_found)
-        return changeTableReference(branchId, currentOrder, next, reason, { idempotencyKey })
-      },
+      orderFromResult: (result) => result,
     })
-  }, [order, runOrderMutation])
+  }, [runOrderMutation])
 
-  const changeQuantityCommand = useCallback((itemId: string, quantity: number) => {
-    if (!order) return Promise.resolve()
+  const changeQuantityCommand = useCallback((order: OrderOperation, itemId: string, quantity: number) => {
     return runOrderMutation({
       slot: `quantity:${itemId}`,
       orderId: order.id,
-      fingerprint: `${order.id}:${itemId}:${quantity}`,
+      fingerprint: (latest) => `${latest?.version}:${itemId}:${quantity}`,
       commandLabel: "Cập nhật số lượng món",
       resourceReference: order.orderNumber,
       reconciliation: { operation: "order.item.quantity.change", target: { kind: "order_item", order_id: order.id, item_id: itemId } },
-      operation: ({ branchId, order: currentOrder, idempotencyKey }) => {
-        if (!currentOrder) throw new Error(messages.pos.errors.order_not_found)
-        return changeItemQuantity(branchId, currentOrder, itemId, quantity, { idempotencyKey })
+      operation: ({ branchId, order: latest, idempotencyKey }) => {
+        if (!latest) throw new Error(messages.pos.errors.order_not_found)
+        return changeItemQuantity(branchId, latest, itemId, quantity, { idempotencyKey })
       },
+      orderFromResult: (result) => result,
     })
-  }, [order, runOrderMutation])
+  }, [runOrderMutation])
 
-  const removeItemCommand = useCallback((itemId: string) => {
-    if (!order) return Promise.resolve()
+  const removeItemCommand = useCallback((order: OrderOperation, itemId: string) => {
     return runOrderMutation({
       slot: `remove:${itemId}`,
       orderId: order.id,
@@ -141,64 +98,65 @@ function usePosOrderCommands({
       commandLabel: "Xóa món khỏi đơn",
       resourceReference: order.orderNumber,
       reconciliation: { operation: "order.item.remove", target: { kind: "order_item", order_id: order.id, item_id: itemId } },
-      operation: ({ branchId, order: currentOrder, idempotencyKey }) => {
-        if (!currentOrder) throw new Error(messages.pos.errors.order_not_found)
-        return removeOrderItem(branchId, currentOrder, itemId, { idempotencyKey })
+      operation: ({ branchId, order: latest, idempotencyKey }) => {
+        if (!latest) throw new Error(messages.pos.errors.order_not_found)
+        return removeOrderItem(branchId, latest, itemId, { idempotencyKey })
       },
+      orderFromResult: (result) => result,
     })
-  }, [order, runOrderMutation])
+  }, [runOrderMutation])
 
-  const repriceCommand = useCallback(() => {
-    if (!order) return Promise.resolve()
+  const repriceCommand = useCallback((order: OrderOperation) => {
     return runOrderMutation({
       slot: "reprice",
       orderId: order.id,
-      fingerprint: `${order.id}:${order.version}`,
+      fingerprint: (latest) => String(latest?.version),
       commandLabel: "Tính lại giá đơn",
       resourceReference: order.orderNumber,
       reconciliation: { operation: "order.reprice", target: { kind: "order", order_id: order.id } },
-      operation: ({ branchId, order: currentOrder, idempotencyKey }) => {
-        if (!currentOrder) throw new Error(messages.pos.errors.order_not_found)
-        return repriceOrder(branchId, currentOrder, { idempotencyKey })
+      operation: ({ branchId, order: latest, idempotencyKey }) => {
+        if (!latest) throw new Error(messages.pos.errors.order_not_found)
+        return repriceOrder(branchId, latest, { idempotencyKey })
       },
+      orderFromResult: (result) => result,
     })
-  }, [order, runOrderMutation])
+  }, [runOrderMutation])
 
-  const confirmOrderCommand = useCallback(() => {
-    if (!order) return Promise.resolve()
+  const confirmOrderCommand = useCallback((order: OrderOperation) => {
     return runOrderMutation({
       slot: "confirm",
       orderId: order.id,
-      fingerprint: `${order.id}:${order.version}`,
+      fingerprint: (latest) => String(latest?.version),
       commandLabel: "Xác nhận đơn",
       resourceReference: order.orderNumber,
       reconciliation: { operation: "order.confirm", target: { kind: "order", order_id: order.id } },
-      operation: ({ branchId, order: currentOrder, idempotencyKey }) => {
-        if (!currentOrder) throw new Error(messages.pos.errors.order_not_found)
-        return confirmOrder(branchId, currentOrder, { idempotencyKey })
+      operation: ({ branchId, order: latest, idempotencyKey }) => {
+        if (!latest) throw new Error(messages.pos.errors.order_not_found)
+        return confirmOrder(branchId, latest, { idempotencyKey })
       },
+      orderFromResult: (result) => result,
     })
-  }, [order, runOrderMutation])
+  }, [runOrderMutation])
 
-  const confirmCashCommand = useCallback(() => {
-    if (!branch || !order) return Promise.resolve()
-    return runCommand(
-      "cash",
-      order.id,
-      (key) => confirmCash(branch.id, order.id, { idempotencyKey: key }),
-      commandEvidence(
-        "Xác nhận thanh toán tiền mặt",
-        order.orderNumber,
-        "payment.cash.confirm",
-        { kind: "order", order_id: order.id },
-      ),
-    ).then(onSettlement)
-  }, [branch, onSettlement, order, runCommand])
+  const confirmCashCommand = useCallback((order: OrderOperation): Promise<Settlement> => {
+    return runOrderMutation({
+      slot: "cash",
+      orderId: order.id,
+      fingerprint: order.id,
+      operation: async ({ branchId, idempotencyKey }) => {
+        const settlement = await confirmCash(branchId, order.id, { idempotencyKey })
+        if (settlement.orderId !== order.id) throw new ApiRepresentationError()
+        return settlement
+      },
+      commandLabel: "Xác nhận thanh toán tiền mặt",
+      resourceReference: order.orderNumber,
+      reconciliation: { operation: "payment.cash.confirm", target: { kind: "order", order_id: order.id } },
+    })
+  }, [runOrderMutation])
 
   return {
     addItemCommand,
     changeQuantityCommand,
-    changeTableReferenceCommand,
     confirmCashCommand,
     confirmOrderCommand,
     createDraftCommand,
@@ -207,14 +165,5 @@ function usePosOrderCommands({
   }
 }
 
-function commandEvidence(
-  commandLabel: string,
-  resourceReference: string,
-  operation: string,
-  target: Record<string, string>,
-) {
-  return { commandLabel, resourceReference, reconciliation: { operation, target } }
-}
-
 export { usePosOrderCommands }
-export type { PosOrderCommandsInput }
+export type { OrderMutationRunner }

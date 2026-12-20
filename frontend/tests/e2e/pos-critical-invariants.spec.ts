@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 
 import { CommandIntentRegistry } from "../../src/features/pos/lib/command-intent"
+import { OrderTaskQueues } from "../../src/features/pos/lib/order-task-queues"
 import {
   CommandOutcomeStore,
   CommandRetryBlockedError,
@@ -11,6 +12,48 @@ import { ApiRepresentationError, ApiTransportError } from "../../src/lib/api-cli
 import { decodeOrderOperation } from "../../src/features/pos/order-api"
 import { decodePaymentRecovery } from "../../src/features/pos/payment-api"
 import { decodeDailyClosingSnapshot } from "../../src/features/pos/daily-closing-api"
+
+test("serializes one order without blocking a different order", async () => {
+  const queues = new OrderTaskQueues()
+  const events: string[] = []
+  let release: (() => void) | undefined
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const a1 = queues.enqueue("a", async () => { events.push("a1"); await gate; events.push("a1-end") })
+  const a2 = queues.enqueue("a", async () => { events.push("a2") })
+  const b = queues.enqueue("b", async () => { events.push("b") })
+  await b
+  expect(events).toEqual(["a1", "b"])
+  release?.()
+  await Promise.all([a1, a2])
+  expect(events).toEqual(["a1", "b", "a1-end", "a2"])
+})
+
+test("invalidates pending work when its session changes", async () => {
+  const queues = new OrderTaskQueues()
+  let release: (() => void) | undefined
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const first = queues.enqueue("a", async (isCurrent) => { await gate; return isCurrent() })
+  const second = queues.enqueue("a", async () => true)
+  queues.invalidate()
+  release?.()
+  await expect(first).rejects.toThrow("Phạm vi thao tác đã thay đổi.")
+  await expect(second).rejects.toThrow("Phạm vi thao tác đã thay đổi.")
+})
+
+test("a new session is not blocked by an older in-flight order task", async () => {
+  const queues = new OrderTaskQueues()
+  let release: (() => void) | undefined
+  let started: (() => void) | undefined
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const ready = new Promise<void>((resolve) => { started = resolve })
+  const old = queues.enqueue("a", async (isCurrent) => { started?.(); await gate; return isCurrent() })
+  await ready
+  queues.invalidate()
+  const next = queues.enqueue("a", async () => "new")
+  expect(await next).toBe("new")
+  release?.()
+  expect(await old).toBe(false)
+})
 
 test("retains one idempotency key for an unknown outcome and rotates only for a new intent", () => {
   const registry = new CommandIntentRegistry()
@@ -67,6 +110,12 @@ test("retains committed and unknown command evidence independently of the select
     .toThrow(CommandRetryBlockedError)
   expect(() => store.assertRetryAllowed("refund", "changed-refund-payload", "branch-2"))
     .toThrow(CommandRetryBlockedError)
+
+  store.reconciling("web-command-00000002")
+  store.reconciled("web-command-00000002", "unknown", null)
+  store.acknowledge("web-command-00000002")
+  expect(store.snapshot()).toHaveLength(2)
+  expect(() => store.assertRetryAllowed("refund", "refund-1", "branch-2")).toThrow(CommandRetryBlockedError)
 
   store.reconciling("web-command-00000002")
   store.reconciled("web-command-00000002", "failed", null)

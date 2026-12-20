@@ -33,6 +33,36 @@ RSpec.describe "POS Order operations API", type: :request do
     end
   end
 
+  it "keeps two draft identities and item mutations independent" do
+    variant = create_sellable_variant
+    cookie, csrf = sign_in_owner
+    %w[pos.orders.create pos.orders.update pos.orders.read].each { |capability| grant_workforce_capability(capability) }
+    headers = mutation_headers(cookie, csrf)
+    order_ids = %w[multi-draft-create-001 multi-draft-create-002].map do |key|
+      post "/api/v1/branches/#{branch.id}/orders",
+        params: { data: { channel: "takeaway", currency_code: "VND" } },
+        headers: headers.merge("Idempotency-Key" => key), as: :json
+      expect(response).to have_http_status(:created), response.body
+      response.parsed_body.dig("data", "id")
+    end
+    expect(order_ids.uniq.size).to eq(2)
+
+    post "/api/v1/branches/#{branch.id}/orders",
+      params: { data: { channel: "takeaway", currency_code: "VND" } },
+      headers: headers.merge("Idempotency-Key" => "multi-draft-create-001"), as: :json
+    expect(response.parsed_body.dig("data", "id")).to eq(order_ids.first)
+
+    post "/api/v1/branches/#{branch.id}/orders/#{order_ids.first}/items",
+      params: { data: { variant_id: variant.id, selections: {}, quantity: 2, note: "test" } },
+      headers: headers.merge("Idempotency-Key" => "multi-draft-item-001", "If-Match" => '"v0"'), as: :json
+    expect(response).to have_http_status(:created), response.body
+    expect(response.parsed_body.dig("data", "attributes", "items").size).to eq(1)
+
+    get "/api/v1/branches/#{branch.id}/orders/#{order_ids.last}", headers: { "Cookie" => cookie }, as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "attributes", "items")).to be_empty
+  end
+
   it "creates, edits, and confirms an Order using only server-derived commercial terms" do
     variant = create_sellable_variant
     cookie, csrf = sign_in_owner

@@ -100,7 +100,7 @@ test("Manager manages Catalog drafts and POS consumes the real safely-unavailabl
   await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
   await expect(page.getByText(productName, { exact: true })).toBeVisible()
   await expect(page.getByText("Chưa có giá").first()).toBeVisible()
-  await expect(page.getByRole("button", { name: "Tạo đơn nháp" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Mở đơn mới" })).toBeVisible()
 })
 
 test("Catalog and POS layouts stay within mobile and desktop viewports", async ({ page }) => {
