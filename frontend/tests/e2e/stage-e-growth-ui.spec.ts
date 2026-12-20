@@ -9,11 +9,11 @@ const brandId = "55555555-5555-4555-8555-555555555555"
 const membershipId = "77777777-7777-4777-8777-777777777777"
 const effectiveCapabilities = ["pos.customers.read"]
 
-test("Customer workspace preserves guest checkout, minimized lookup, consent and scoped history", async ({ page }) => {
+test("Customer workspace preserves guest checkout, scoped phone lookup, consent and history", async ({ page }) => {
   await mockBusinessSession(page)
   await page.route(`**/api/v1/branches/${branchId}/customers?q=*`, (route) => json(route, {
     data: [{
-      id: customerId, display_name: "Khách thử nghiệm", phone_masked: "•••• 4567",
+      id: customerId, display_name: "Khách thử nghiệm", phone: "0901234567", phone_masked: "•••• 4567",
       lifecycle_status: "active", contact_verification_state: "unverified",
       preferred_language: "vi", version: 0,
     }],
@@ -35,7 +35,7 @@ test("Customer workspace preserves guest checkout, minimized lookup, consent and
   await expect(page.getByText("Khách hàng khác người dùng và nhân viên", { exact: false })).toBeVisible()
   await page.getByLabel("UUID hoặc số điện thoại").fill("0901234567")
   await page.getByRole("button", { name: "Tìm", exact: true }).click()
-  await expect(page.getByText("•••• 4567", { exact: true }).first()).toBeVisible()
+  await expect(page.getByText("0901234567", { exact: true }).first()).toBeVisible()
   await page.getByRole("button", { name: /Khách thử nghiệm/ }).click()
   await expect(page.getByText("12", { exact: true }).first()).toBeVisible()
   await expect(page.getByText("Tiếp thị qua email: Đã rút lại")).toBeVisible()
@@ -202,7 +202,7 @@ async function mockOwnerSession(page: Page) {
 
 function customerProfile() {
   return {
-    id: customerId, display_name: "Khách thử nghiệm", phone_masked: "•••• 4567",
+    id: customerId, display_name: "Khách thử nghiệm", phone: "0901234567", phone_masked: "•••• 4567",
     lifecycle_status: "active", contact_verification_state: "unverified", preferred_language: "vi",
     version: 0, email_present: false, consent: { marketing_email: "withdrawn" },
     retention_policy_code: "purpose-based-review-v1", retention_review_due_at: "2027-12-14T01:00:00Z",

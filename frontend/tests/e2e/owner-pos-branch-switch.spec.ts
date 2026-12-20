@@ -124,24 +124,25 @@ for (const outcome of ["success", "failure", "unknown"] as const) {
     })
 
     await page.goto("/pos")
-    await expect(page.getByText("POS · Hà Nội", { exact: true })).toBeVisible()
+    await expect(page.getByRole("combobox", { name: "Chi nhánh vận hành" })).toContainText("Hà Nội")
     await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
     await expect.poll(() => commandStarted).toBe(true)
 
     await page.getByRole("combobox", { name: "Chi nhánh vận hành" }).click()
     await page.getByRole("option", { name: "Đà Nẵng" }).click()
-    await expect(page.getByText("POS · Đà Nẵng", { exact: true })).toBeVisible()
+    await expect(page.getByRole("combobox", { name: "Chi nhánh vận hành" })).toContainText("Đà Nẵng")
     releaseCommand?.()
 
     await expect(page.getByText("AF-OLD-BRANCH", { exact: true })).toHaveCount(0)
     await expect(page).not.toHaveURL(/\?order=/)
-    await expect(page.getByText("POS · Đà Nẵng", { exact: true })).toBeVisible()
+    await expect(page.getByRole("combobox", { name: "Chi nhánh vận hành" })).toContainText("Đà Nẵng")
     await expect(page.getByText("Old Branch failure", { exact: true })).toHaveCount(0)
     const expectedOutcome = outcome === "success"
       ? "Máy chủ đã ghi nhận thành công"
       : outcome === "failure"
         ? "Máy chủ đã từ chối thao tác"
         : "Chưa xác định kết quả; không gửi lại lệnh"
+    await page.getByRole("button", { name: /Mở thông báo/ }).click()
     await expect(page.getByText(new RegExp(expectedOutcome))).toBeVisible()
     await expect(page.getByText(/Chi nhánh: Hà Nội/)).toBeVisible()
     if (outcome === "unknown") {
@@ -189,16 +190,18 @@ for (const reconciliationOutcome of ["committed", "failed", "unknown"] as const)
 
     await page.goto("/pos")
     await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+    await page.getByRole("button", { name: /Mở thông báo/ }).click()
 
     if (reconciliationOutcome === "unknown") {
       await expect(page.getByText(/Kết quả vẫn chưa xác định/)).toBeVisible()
       await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toBeVisible()
+      await page.keyboard.press("Escape")
       await expect(page.getByRole("button", { name: "Tạo đơn nháp" })).toBeEnabled()
       await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
       await expect(page.getByText(/Kết quả thao tác trước chưa được đối chiếu/)).toBeVisible()
     } else {
       await expect(page.getByText(/Đã đối chiếu với máy chủ/)).toBeVisible()
-      await expect(page.getByText(new RegExp(`Bằng chứng máy chủ: 50000000-0000-4000-8000-000000000099`))).toBeVisible()
+      await expect(page.getByText("50000000-0000-4000-8000-000000000099")).toHaveCount(0)
     }
   })
 }

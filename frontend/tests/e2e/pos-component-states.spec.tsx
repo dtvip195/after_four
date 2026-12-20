@@ -35,12 +35,12 @@ function refund(method: string): Refund {
   }
 }
 
-test("renders authorization denial with correlation evidence", () => {
+test("renders authorization denial without exposing correlation identifiers", () => {
   const markup = renderToStaticMarkup(<OperationFeedback error={new ApiError(403, {
     error: { message: "Denied", request_id: "request-403" },
   })} />)
   expect(markup).toContain("Máy chủ từ chối quyền")
-  expect(markup).toContain("Request ID: request-403")
+  expect(markup).not.toContain("request-403")
 })
 
 test("renders an explicit unknown-outcome state for transport failures", () => {
@@ -57,7 +57,7 @@ test("renders field recovery evidence and retry timing", () => {
       field_errors: [{ path: "data.amount", code: "invalid", message: "must be positive" }],
     },
   }, "8")} />)
-  expect(markup).toContain("data.amount")
+  expect(markup).not.toContain("data.amount")
   expect(markup).toContain(messages.validation.errors.invalid)
   expect(markup).toContain("sau khoảng 8 giây")
 })

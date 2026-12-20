@@ -316,7 +316,7 @@ function OrderPanel({ order, settlement, busy, commandReady, hasOrderReference, 
           <div className="min-w-0"><p className="break-words font-medium">{item.product.name} · {item.variant.name}</p>{item.note && <p className="break-words text-xs text-muted-foreground">{item.note}</p>}</div>
           {editable && <div className="flex items-center gap-1">
             <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Giảm ${item.product.name}`} disabled={busy !== null || item.quantity <= 1} onClick={() => onQuantity(item.id, item.quantity - 1)}><Minus /></Button>
-            <span className="min-w-8 text-center">{item.quantity}</span>
+            <output aria-label={`Số lượng ${item.product.name}`} className="min-w-8 text-center">{item.quantity}</output>
             <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Tăng ${item.product.name}`} disabled={busy !== null} onClick={() => onQuantity(item.id, item.quantity + 1)}><Plus /></Button>
             <Button size="icon-sm" className="min-h-target min-w-target" variant="destructive" aria-label={`Xóa ${item.product.name}`} disabled={busy !== null} onClick={() => onRemove(item.id)}><Trash2 /></Button>
           </div>}

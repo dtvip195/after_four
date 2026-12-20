@@ -55,7 +55,7 @@ test("a stale Order mutation reconciles the authoritative version without retryi
   expect((await reconciliationResponse).status()).toBe(200)
   await expect(page.getByText(`Phiên bản ${externalReprice.version} ·`, { exact: false })).toBeVisible()
   await expect(page.getByRole("alert").filter({ hasText: "Không thể hoàn tất" })).toBeVisible()
-  await expect(page.locator("aside[aria-label='Đơn hiện tại']")).toContainText("× 1")
+  await expect(page.getByLabel("Số lượng Paginated Product 001")).toHaveText("1")
   expect(quantityRequests).toBe(1)
 })
 
@@ -82,7 +82,7 @@ test("sequential pricing and quantity intents use the committed Order version", 
   await page.getByRole("button", { name: "Định giá lại" }).click()
   await expect(page.getByRole("button", { name: "Tăng Paginated Product 001" })).toBeEnabled()
   await page.getByRole("button", { name: "Tăng Paginated Product 001" }).click()
-  await expect(page.locator("aside[aria-label='Đơn hiện tại']")).toContainText("× 2")
+  await expect(page.getByLabel("Số lượng Paginated Product 001")).toHaveText("2")
 
   expect(versions).toHaveLength(2)
   expect(versions[1]).not.toBe(versions[0])
