@@ -2,6 +2,7 @@ type CustomerSummary = {
   id: string
   displayName: string
   phoneMasked: string | null
+  phone: string | null
   lifecycleStatus: string
   contactVerificationState: string
   preferredLanguage: string

@@ -193,6 +193,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.pos-workspace {
+  --primary: #0759b7;
+  --primary-foreground: #ffffff;
+  --background: #eef3f8;
+  --card: #ffffff;
+  --ring: #0759b7;
+}
+
 @media print {
   @page {
     size: 80mm auto;

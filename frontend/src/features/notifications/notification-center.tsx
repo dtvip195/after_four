@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import type { NotificationClient, NotificationPage } from "@/features/notifications/notification-api"
 
-function NotificationCenter({ client, dark = false }: { client: NotificationClient; dark?: boolean }) {
+function NotificationCenter({ client, dark = false, onUnreadChange }: { client: NotificationClient; dark?: boolean; onUnreadChange?: (count: number) => void }) {
   const [page, setPage] = useState(1)
   const [data, setData] = useState<NotificationPage | null>(null)
   const [loading, setLoading] = useState(true)
@@ -18,10 +18,10 @@ function NotificationCenter({ client, dark = false }: { client: NotificationClie
 
   const load = useCallback(async () => {
     setLoading(true); setError(null)
-    try { setData(await client.read(page)) }
+    try { const next = await client.read(page); setData(next); onUnreadChange?.(next.unreadCount) }
     catch (value: unknown) { setError(value instanceof Error ? value.message : messages.notifications.errors.notifications_load_failed) }
     finally { setLoading(false) }
-  }, [client, page])
+  }, [client, page, onUnreadChange])
 
   // The selected notification page is synchronized with its authenticated server inbox.
   // oxlint-disable-next-line react/set-state-in-effect

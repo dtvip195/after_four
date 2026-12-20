@@ -34,13 +34,13 @@ The official allocation source, refresh strategy, failure behavior, verifier, an
 
 ## SDP-CUST-04
 
-**Option A — Organization-wide phone uniqueness.** Within one Organization, one canonical Vietnamese mobile may have at most one current Customer Profile phone association or one unreleased former-phone restriction, regardless of Brand.
+**Brand-scoped phone uniqueness.** Within one Brand, one canonical Vietnamese mobile may have at most one current Customer Profile phone association or one unreleased former-phone restriction. The Owner confirmed Brand scope on 2026-12-20.
 
-This is an admission-control invariant, not Organization-wide Profile visibility or authorization. It grants no cross-Brand access, Loyalty or Promotion sharing, or automatic Brand participation. A conflict must not disclose another Brand, Customer, Profile, or history. It authorizes no automatic merge, identity link, value transfer, or entitlement transfer. Physical enforcement, schema, indexes, cryptography, migration, API, and implementation remain unapproved. Broader multi-Brand Customer behavior remains deferred under [`SDP-SCOPE-01`](after_four_sdp_scope_01_owner_decision.md).
+This is an admission-control invariant, not a grant of Profile visibility or authorization. It grants no cross-Brand access, Loyalty or Promotion sharing, or automatic Brand participation. A conflict must not disclose another Customer, Profile, or history. It authorizes no automatic merge, identity link, value transfer, or entitlement transfer. Broader multi-Brand Customer behavior remains deferred under [`SDP-SCOPE-01`](after_four_sdp_scope_01_owner_decision.md).
 
 ## SDP-CUST-05
 
-**Strict duplicate prevention and manual resolution.** A second Profile must not claim a phone already held in the Organization-wide namespace. The system must never automatically merge, overwrite, delete, or reassign Profiles. Existing conflicts require documented manual investigation while preserving Orders, originating Branch, Loyalty, Promotion history, and provenance. History, balances, benefits, and entitlements must not be transferred automatically.
+**Strict duplicate prevention and manual resolution.** A second Profile must not claim a phone already held within the Brand. The system must never automatically merge, overwrite, delete, or reassign Profiles. Existing conflicts require documented manual investigation while preserving Orders, originating Branch, Loyalty, Promotion history, and provenance. History, balances, benefits, and entitlements must not be transferred automatically.
 
 The exact investigation workflow and technical enforcement remain unapproved.
 
@@ -52,7 +52,7 @@ This policy does not approve unrestricted or “system-wide” PII visibility. T
 
 ## SDP-CUST-07
 
-**Mandatory phone at Profile creation.** Every new Customer Profile requires a valid phone under [`SDP-CUST-03`](#sdp-cust-03). Display name is optional. No Profile may be created without a valid phone. This does not require every visitor to register or every Order to have a Customer association; `SDP-CUST-19` permits anonymous or unregistered Orders without an inferred Customer association.
+**Mandatory name and phone at Profile creation.** Every new Customer Profile requires a display name and a valid phone under [`SDP-CUST-03`](#sdp-cust-03), as confirmed by the Owner on 2026-12-20. The immutable internal UUID identifies the Profile; phone is mutable contact data. Authorized POS users can see the full current phone in their permitted Brand/Branch scope. This does not require every visitor to register or every Order to have a Customer association; `SDP-CUST-19` permits anonymous or unregistered Orders without an inferred Customer association.
 
 ## SDP-CUST-08
 

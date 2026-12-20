@@ -27,6 +27,7 @@ function decodeCustomer(value: unknown): CustomerSummary {
     id: string(item.id),
     displayName: string(item.display_name),
     phoneMasked: optionalString(item.phone_masked),
+    phone: optionalString(item.phone),
     lifecycleStatus: string(item.lifecycle_status),
     contactVerificationState: string(item.contact_verification_state),
     preferredLanguage: string(item.preferred_language),

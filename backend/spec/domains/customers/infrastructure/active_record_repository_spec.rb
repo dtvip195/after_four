@@ -47,6 +47,13 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
       idempotency_key: "customer-create-change-001",
       now: now
     )
+    order = Orders::Infrastructure::Persistence::OrderRecord.create!(
+      branch_id: scope.fetch(:branch_id), created_by_actor_id: scope.fetch(:actor_id),
+      customer_profile_id: customer.fetch(:id), order_number: "AF-CUSTOMER-HISTORY",
+      channel: "takeaway", status: "draft", total_amount: 0, currency_code: "VND",
+      commercial_schema_version: 1, creation_idempotency_key: "customer-history-order",
+      creation_request_fingerprint: "a" * 64, created_at: now, updated_at: now
+    )
     corrected = repository.correct(
       brand_id: scope.fetch(:brand_id),
       branch_id: scope.fetch(:branch_id),
@@ -60,6 +67,8 @@ RSpec.describe Customers::Infrastructure::Persistence::ActiveRecordRepository do
       .find_by!(admission_state: "restricted")
     expect(old_admission).to have_attributes(customer_profile_id: nil, restriction_reason: "customer_phone_changed")
     expect(corrected).to include(phone: "0912345678", display_name: "Synthetic Corrected")
+    expect(corrected.fetch(:id)).to eq(customer.fetch(:id))
+    expect(order.reload.customer_profile_id).to eq(customer.fetch(:id))
 
     privacy_case, = repository.open_privacy_case(
       brand_id: scope.fetch(:brand_id),

@@ -99,7 +99,7 @@ module Customers
           end
           records.each do |record|
             record_access!(record, branch_id:, actor_id:, access_kind: "search_result",
-              purpose_code: "customer_service", field_set: %w[id display_name phone_last_four], now: now)
+              purpose_code: "customer_service", field_set: %w[id display_name phone], now: now)
           end
           records.map { |record| minimized(record) }
         rescue Domain::Errors::RuleViolation
@@ -109,8 +109,8 @@ module Customers
         def find(brand_id:, branch_id:, actor_id:, customer_id:, now:, reveal_contact: false)
           record = profile!(brand_id, customer_id)
           payload = protection.decrypt(record.profile_ciphertext)
-          fields = %w[id display_name preferred_language lifecycle_status]
-          fields.concat(%w[phone email]) if reveal_contact
+          fields = %w[id display_name preferred_language lifecycle_status phone]
+          fields << "email" if reveal_contact
           record_access!(record, branch_id:, actor_id:, access_kind: "profile_read",
             purpose_code: "customer_service", field_set: fields, now: now)
           detail(record, payload, reveal_contact: reveal_contact)
@@ -429,6 +429,7 @@ module Customers
           {
             id: record.id,
             display_name: payload.fetch("display_name"),
+            phone: payload["phone"],
             phone_masked: record.phone_last_four && "••••••#{record.phone_last_four}",
             lifecycle_status: record.lifecycle_status,
             contact_verification_state: record.contact_verification_state,
@@ -440,7 +441,7 @@ module Customers
         def detail(record, payload, reveal_contact:)
           minimized(record).merge(
             email_present: payload["email"].present?,
-            phone: reveal_contact ? payload["phone"] : nil,
+            phone: payload["phone"],
             email: reveal_contact ? payload["email"] : nil,
             consent: consent_snapshot(record.id),
             privacy_cases: privacy_case_snapshot(record.id),

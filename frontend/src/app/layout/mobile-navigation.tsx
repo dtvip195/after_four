@@ -14,7 +14,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 
-function MobileNavigation() {
+function MobileNavigation({ posWorkspace = false }: { posWorkspace?: boolean }) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -24,14 +24,14 @@ function MobileNavigation() {
           type="button"
           variant="outline"
           size="icon"
-          className="min-h-target min-w-target md:hidden"
+          className={posWorkspace ? "min-h-target min-w-target" : "min-h-target min-w-target md:hidden"}
           aria-label="Mở điều hướng"
         >
           <Menu aria-hidden="true" />
         </Button>
       </SheetTrigger>
       <SheetContent
-        side="left"
+        side={posWorkspace ? "right" : "left"}
         className="w-[min(20rem,calc(100vw-2rem))] gap-0 p-0 sm:max-w-xs"
       >
         <SheetHeader className="border-b border-sidebar-border bg-sidebar text-left">
