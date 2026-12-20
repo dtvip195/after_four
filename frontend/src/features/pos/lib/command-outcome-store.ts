@@ -14,6 +14,7 @@ type CommandReconciliationDescriptor = Readonly<{
 }>
 
 type PendingCommand = Readonly<{
+  allowNextIntent?: boolean
   idempotencyKey: string
   slot: string
   fingerprint: string
@@ -31,6 +32,11 @@ type CommandOutcome = PendingCommand & Readonly<{
   updatedAt: string
 }>
 
+function isUnresolvedOutcome(outcome: CommandOutcome) {
+  return ["pending", "unknown", "reconciling"].includes(outcome.status) ||
+    (outcome.status === "reconciled" && outcome.reconciledOutcome === "unknown")
+}
+
 class CommandRetryBlockedError extends Error {
   constructor() {
     super("Kết quả thao tác trước chưa được đối chiếu; không thể gửi lại lệnh.")
@@ -44,7 +50,7 @@ class CommandOutcomeStore {
   private snapshotValue: readonly CommandOutcome[] = []
 
   pending(command: PendingCommand) {
-    this.assertRetryAllowed(command.slot, command.fingerprint, command.branchId)
+    this.assertRetryAllowed(command.slot, command.fingerprint, command.branchId, command.allowNextIntent)
     this.write(command.idempotencyKey, {
       ...command,
       status: "pending",
@@ -98,11 +104,13 @@ class CommandOutcomeStore {
     })
   }
 
-  assertRetryAllowed(slot: string, _fingerprint: string, branchId: string) {
+  assertRetryAllowed(slot: string, fingerprint: string, branchId: string, allowNextIntent = false) {
     const retryBlocked = this.snapshot().some((record) => (
       record.slot === slot && record.branchId === branchId && (
-        ["pending", "committed", "unknown", "reconciling"].includes(record.status) ||
-        (record.status === "reconciled" && record.reconciledOutcome !== "failed")
+        isUnresolvedOutcome(record) ||
+        ((!allowNextIntent || record.fingerprint === fingerprint) &&
+          (record.status === "committed" ||
+            (record.status === "reconciled" && record.reconciledOutcome === "committed")))
       )
     ))
     if (retryBlocked) throw new CommandRetryBlockedError()
@@ -110,7 +118,7 @@ class CommandOutcomeStore {
 
   acknowledge(idempotencyKey: string) {
     const record = this.records.get(idempotencyKey)
-    if (!record || ["pending", "unknown", "reconciling"].includes(record.status)) return
+    if (!record || isUnresolvedOutcome(record)) return
     this.records.delete(idempotencyKey)
     this.refreshSnapshot()
     this.emit()
@@ -149,7 +157,7 @@ class CommandOutcomeStore {
 
 const commandOutcomeStore = new CommandOutcomeStore()
 
-export { CommandOutcomeStore, CommandRetryBlockedError, commandOutcomeStore }
+export { CommandOutcomeStore, CommandRetryBlockedError, commandOutcomeStore, isUnresolvedOutcome }
 export type {
   CommandOutcome,
   CommandOutcomeStatus,

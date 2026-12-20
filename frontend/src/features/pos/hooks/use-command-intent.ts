@@ -12,6 +12,9 @@ import { useBranchScope } from "@/features/pos/branch-scope-context"
 import type { CommandReconciliationDescriptor } from "@/features/pos/lib/command-outcome-store"
 
 type CommandIntentOptions = Readonly<{
+  isCurrent?: () => boolean
+  allowNextIntent?: boolean
+  idempotencyKey?: string
   commandLabel?: string
   resourceReference?: string
   reconciliation?: CommandReconciliationDescriptor
@@ -53,16 +56,18 @@ function useCommandIntent() {
   ) => {
     const scope = captureBranchScope()
     if (!scope.branchId) throw new Error("Chưa chọn Chi nhánh cho thao tác.")
+    const isCurrent = () => isBranchScopeCurrent(scope) && (options.isCurrent?.() ?? true)
     try {
-      commandOutcomeStore.assertRetryAllowed(slot, fingerprint, scope.branchId)
+      commandOutcomeStore.assertRetryAllowed(slot, fingerprint, scope.branchId, options.allowNextIntent)
     } catch (caught: unknown) {
-      if (caught instanceof CommandRetryBlockedError) setCommandError(caught)
+      if (caught instanceof CommandRetryBlockedError && isCurrent()) setCommandError(caught)
       throw caught
     }
     const run = ++activeRun.current
-    const key = intents.current.key(slot, fingerprint)
+    const key = options.idempotencyKey ?? intents.current.key(slot, fingerprint)
     commandOutcomeStore.pending({
       idempotencyKey: key,
+      allowNextIntent: options.allowNextIntent,
       slot,
       fingerprint,
       branchId: scope.branchId,
@@ -78,26 +83,26 @@ function useCommandIntent() {
       const result = await operation(key)
       commandOutcomeStore.committed(key, resultReference(result))
       intents.current.resolved(slot)
-      if (!isBranchScopeCurrent(scope)) throw new StaleBranchCommandResponseError()
+      if (!isCurrent()) throw new StaleBranchCommandResponseError()
       return result
     } catch (caught: unknown) {
       if (caught instanceof StaleBranchCommandResponseError) throw caught
       intents.current.failed(slot, caught)
       if (caught instanceof ApiTransportError) {
         commandOutcomeStore.unknown(key)
-        if (options.reconciliation && isBranchScopeCurrent(scope)) {
+        if (options.reconciliation && isCurrent()) {
           await reconcileUnknownCommand(
             scope.branchId, key, slot, options.reconciliation, intents.current
           )
         }
       } else commandOutcomeStore.failed(key)
-      if (run === activeRun.current && isBranchScopeCurrent(scope)) {
+      if (run === activeRun.current && isCurrent()) {
         setCommandError(caught)
         setUnknownOutcome(caught instanceof ApiTransportError)
       }
       throw caught
     } finally {
-      if (run === activeRun.current && isBranchScopeCurrent(scope)) setBusySlot(null)
+      if (run === activeRun.current && isCurrent()) setBusySlot(null)
     }
   }, [branch?.name, captureBranchScope, isBranchScopeCurrent])
 

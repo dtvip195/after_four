@@ -128,7 +128,7 @@ for (const outcome of ["success", "failure", "unknown"] as const) {
 
     await page.goto("/pos")
     await expect(page.getByRole("combobox", { name: "Chi nhánh vận hành" })).toContainText("Hà Nội")
-    await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+    await page.getByRole("button", { name: "Mở đơn mới" }).click()
     await expect.poll(() => commandStarted).toBe(true)
 
     await page.getByRole("combobox", { name: "Chi nhánh vận hành" }).click()
@@ -193,15 +193,14 @@ for (const reconciliationOutcome of ["committed", "failed", "unknown"] as const)
     })
 
     await page.goto("/pos")
-    await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+    await page.getByRole("button", { name: "Mở đơn mới" }).click()
     await page.getByRole("button", { name: /Mở thông báo/ }).click()
 
     if (reconciliationOutcome === "unknown") {
       await expect(page.getByText(/Kết quả vẫn chưa xác định/)).toBeVisible()
       await expect(page.getByRole("button", { name: "Đối chiếu lại" })).toBeVisible()
       await page.keyboard.press("Escape")
-      await expect(page.getByRole("button", { name: "Tạo đơn nháp" })).toBeEnabled()
-      await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+      await page.getByRole("button", { name: "Thử tạo lại đơn" }).click()
       await expect(page.getByText(/Kết quả thao tác trước chưa được đối chiếu/)).toBeVisible()
     } else {
       await expect(page.getByText(/Đã đối chiếu với máy chủ/)).toBeVisible()

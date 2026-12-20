@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { commandOutcomeStore } from "@/features/pos/lib/command-outcome-store"
+import { commandOutcomeStore, isUnresolvedOutcome } from "@/features/pos/lib/command-outcome-store"
 import { reconcileCommand } from "@/features/pos/command-reconciliation-api"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
 
@@ -30,7 +30,7 @@ function CommandOutcomeNotice({ compact = false }: { compact?: boolean }) {
   return (
     <section className="mb-4 space-y-2" aria-label="Kết quả thao tác đang theo dõi">
       {outcomes.slice(-5).map((outcome) => {
-        const unresolved = ["pending", "unknown", "reconciling"].includes(outcome.status)
+        const unresolved = isUnresolvedOutcome(outcome)
         const Icon = outcome.status === "committed" || outcome.reconciledOutcome === "committed"
           ? CheckCircle2
           : unresolved ? LoaderCircle : AlertTriangle
