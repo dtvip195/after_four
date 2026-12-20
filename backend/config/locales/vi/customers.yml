@@ -3,8 +3,8 @@ vi:
     errors:
       customer_search_failed: Không thể tìm khách hàng.
       customer_registration_failed: Không thể đăng ký khách hàng.
-      customer_search_required: Vui lòng nhập UUID hoặc số điện thoại khách hàng.
-      customer_search_invalid: UUID hoặc số điện thoại khách hàng không hợp lệ.
+      customer_search_required: Vui lòng nhập số điện thoại khách hàng.
+      customer_search_invalid: Số điện thoại khách hàng không hợp lệ.
       customer_name_required: Vui lòng nhập tên hiển thị khách hàng.
       customer_name_invalid: Tên hiển thị khách hàng không được vượt quá 120 ký tự.
       customer_phone_required: Vui lòng nhập số di động khách hàng.

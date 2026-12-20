@@ -91,15 +91,11 @@ module Customers
           text = query.to_s.strip
           scope = CustomerProfileRecord.where(brand_id: brand_id)
             .where.not(lifecycle_status: "anonymized")
-          records = if uuid?(text)
-            scope.where(id: text.downcase).limit(10).to_a
-          else
-            phone = Domain::ValueObjects::VietnameseMobileNumber.parse(text)
-            scope.where(phone_digest: protection.digest(phone.to_s)).limit(10).to_a
-          end
+          phone = Domain::ValueObjects::VietnameseMobileNumber.parse(text)
+          records = scope.where(phone_digest: protection.digest(phone.to_s)).limit(10).to_a
           records.each do |record|
             record_access!(record, branch_id:, actor_id:, access_kind: "search_result",
-              purpose_code: "customer_service", field_set: %w[id display_name phone_last_four], now: now)
+              purpose_code: "customer_service", field_set: %w[id display_name phone], now: now)
           end
           records.map { |record| minimized(record) }
         rescue Domain::Errors::RuleViolation
@@ -109,8 +105,8 @@ module Customers
         def find(brand_id:, branch_id:, actor_id:, customer_id:, now:, reveal_contact: false)
           record = profile!(brand_id, customer_id)
           payload = protection.decrypt(record.profile_ciphertext)
-          fields = %w[id display_name preferred_language lifecycle_status]
-          fields.concat(%w[phone email]) if reveal_contact
+          fields = %w[id display_name preferred_language lifecycle_status phone]
+          fields << "email" if reveal_contact
           record_access!(record, branch_id:, actor_id:, access_kind: "profile_read",
             purpose_code: "customer_service", field_set: fields, now: now)
           detail(record, payload, reveal_contact: reveal_contact)
@@ -429,6 +425,7 @@ module Customers
           {
             id: record.id,
             display_name: payload.fetch("display_name"),
+            phone: payload["phone"],
             phone_masked: record.phone_last_four && "••••••#{record.phone_last_four}",
             lifecycle_status: record.lifecycle_status,
             contact_verification_state: record.contact_verification_state,
@@ -440,7 +437,7 @@ module Customers
         def detail(record, payload, reveal_contact:)
           minimized(record).merge(
             email_present: payload["email"].present?,
-            phone: reveal_contact ? payload["phone"] : nil,
+            phone: payload["phone"],
             email: reveal_contact ? payload["email"] : nil,
             consent: consent_snapshot(record.id),
             privacy_cases: privacy_case_snapshot(record.id),
@@ -598,10 +595,6 @@ module Customers
           text = value.to_s
           raise_invalid! unless text.length.between?(16, 200) && text.match?(/\A[\x21-\x7E]+\z/)
           text
-        end
-
-        def uuid?(value)
-          value.match?(/\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i)
         end
 
         def two_working_days_from(now)

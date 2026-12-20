@@ -1,6 +1,6 @@
-import { useState } from "react"
-import { ChevronDown, LogOut, UserRound } from "lucide-react"
-import { useNavigate } from "react-router"
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
+import { Bell, ChevronDown, LogOut, RefreshCw, UserRound } from "lucide-react"
+import { Link, useNavigate } from "react-router"
 
 import { MobileNavigation } from "@/app/layout/mobile-navigation"
 import { BranchScopeSelect } from "@/features/pos/components/branch-scope-select"
@@ -14,28 +14,58 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useBrandOperationalAuth } from "@/features/auth/use-brand-operational-auth"
+import { CommandOutcomeNotice } from "@/features/pos/components/command-outcome-notice"
+import { commandOutcomeStore } from "@/features/pos/lib/command-outcome-store"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import { createNotificationClient } from "@/features/notifications/notification-api"
+import { NotificationCenter } from "@/features/notifications/notification-center"
+import { ownerRequest } from "@/features/owner-admin/owner-api"
+import { apiRequest } from "@/lib/api-client"
+import { usePosRefresh } from "@/features/pos/pos-refresh-context"
+
+const ownerNotifications = createNotificationClient("/api/v1/owner/notifications", ownerRequest)
+const workforceNotifications = createNotificationClient("/api/v1/workforce/notifications", apiRequest)
 
 type AppHeaderProps = {
   pageTitle: string
+  posWorkspace?: boolean
 }
 
-function AppHeader({ pageTitle }: AppHeaderProps) {
+function AppHeader({ pageTitle, posWorkspace = false }: AppHeaderProps) {
   const { authorityKind, session, signOut } = useBrandOperationalAuth()
   const navigate = useNavigate()
   const [signOutError, setSignOutError] = useState<string | null>(null)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const { refresh, refreshing, error: refreshError } = usePosRefresh()
+  const notificationClient = authorityKind === "owner" ? ownerNotifications : workforceNotifications
+  const refreshUnread = useCallback(async () => {
+    try { const result = await notificationClient.read(1, 1); setUnreadCount(result.unreadCount) } catch { /* Inbox errors are shown when opened. */ }
+  }, [notificationClient])
+  useEffect(() => {
+    if (!posWorkspace) return
+    queueMicrotask(() => { void refreshUnread() })
+    const timer = window.setInterval(() => { void refreshUnread() }, 60000)
+    return () => window.clearInterval(timer)
+  }, [posWorkspace, refreshUnread])
+  const outcomes = useSyncExternalStore(commandOutcomeStore.subscribe, commandOutcomeStore.snapshot, commandOutcomeStore.snapshot)
+  const unresolved = outcomes.some((outcome) => outcome.status === "unknown" || outcome.status === "reconciling" || (outcome.status === "reconciled" && outcome.reconciledOutcome === "unknown"))
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-sm">
+    <header className={posWorkspace ? "sticky top-0 z-30 border-b border-white/15 bg-primary text-primary-foreground" : "sticky top-0 z-30 border-b bg-background/95 backdrop-blur-sm"}>
       <div className="flex min-h-16 items-center gap-3 px-4 sm:px-5 lg:px-8">
-        <MobileNavigation />
+        {!posWorkspace && <MobileNavigation />}
 
         <div className="min-w-0 flex-1">
-          <p className="hidden text-meta font-semibold tracking-label text-brand-clay sm:block">
+          <p className={posWorkspace ? "hidden text-meta font-semibold tracking-label text-primary-foreground sm:block" : "hidden text-meta font-semibold tracking-label text-brand-clay sm:block"}>
             AFTER FOUR
           </p>
           <p className="truncate text-sm font-semibold sm:mt-0.5 sm:text-base">{pageTitle}</p>
         </div>
 
         <div className="hidden sm:block"><BranchScopeSelect /></div>
+
+        {posWorkspace && <><Button variant="ghost" size="icon" aria-label="Làm mới dữ liệu POS" title="Làm mới dữ liệu POS" disabled={refreshing} onClick={() => { void Promise.all([refresh(), refreshUnread()]) }}><RefreshCw aria-hidden="true" className={refreshing ? "animate-spin" : undefined} /></Button>{refreshError && <span role="status" className="text-xs">Không thể làm mới dữ liệu.</span>}</>}
+
+        {posWorkspace && <Sheet onOpenChange={(open) => { if (open) void refreshUnread() }}><SheetTrigger asChild><Button variant="ghost" size="icon" className="relative" aria-label={unresolved ? `Mở thông báo, ${unreadCount} chưa đọc, có thao tác cần đối chiếu` : `Mở thông báo, ${unreadCount} chưa đọc`}><Bell aria-hidden="true" />{unreadCount > 0 && <span aria-hidden="true" className="absolute -top-1 -right-1 rounded-full bg-destructive px-1 text-xs text-white">{unreadCount}</span>}{unresolved && <span aria-hidden="true" className="absolute bottom-1 right-1 size-2 rounded-full bg-warning-foreground" />}</Button></SheetTrigger><SheetContent side="right" className="w-[min(24rem,100vw)] overflow-y-auto"><SheetHeader><SheetTitle>Thông báo</SheetTitle><SheetDescription>Thông báo tài khoản và kết quả thao tác.</SheetDescription></SheetHeader><div className="space-y-4 px-4"><CommandOutcomeNotice compact /><NotificationCenter client={notificationClient} onUnreadChange={setUnreadCount} /><Button asChild variant="outline"><Link to={authorityKind === "owner" ? "/owner/notifications" : "/notifications"}>Xem tất cả thông báo</Link></Button></div></SheetContent></Sheet>}
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -55,7 +85,7 @@ function AppHeader({ pageTitle }: AppHeaderProps) {
             <DropdownMenuLabel>
               <span className="block">Phiên đã xác thực</span>
               <span className="mt-1 block truncate font-mono text-xs font-normal text-muted-foreground">
-                {session?.brandId}
+                {posWorkspace ? "Đang hoạt động" : session?.brandId}
               </span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
@@ -78,6 +108,7 @@ function AppHeader({ pageTitle }: AppHeaderProps) {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        {posWorkspace && <MobileNavigation posWorkspace />}
       </div>
     </header>
   )

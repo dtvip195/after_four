@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Gift, Search, UserRoundCheck } from "lucide-react"
+import { Gift, Plus, Search, UserRoundCheck } from "lucide-react"
 import { messages } from "@after-four/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -9,9 +9,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
   associateCustomerWithOrder,
   readCustomer,
+  registerCustomer,
   redeemLoyaltyPoints,
   searchCustomers,
 } from "@/features/customers/customer-api"
@@ -19,6 +21,7 @@ import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 import { useFormValidation } from "@/hooks/use-form-validation"
+import { ApiError } from "@/lib/api-client"
 
 import type { CustomerProfile, CustomerSummary } from "@/features/customers/types/customer"
 import type { OrderOperation } from "@/features/pos/types/operations"
@@ -40,6 +43,12 @@ function CustomerOrderPanel({ branchId, order, commandReady, onOrder }: {
   const [profile, setProfile] = useState<CustomerProfile | null>(null)
   const [points, setPoints] = useState("10")
   const [readError, setReadError] = useState<unknown>(null)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [newName, setNewName] = useState("")
+  const [newPhone, setNewPhone] = useState("")
+  const [newEmail, setNewEmail] = useState("")
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [createdCustomer, setCreatedCustomer] = useState<CustomerSummary | null>(null)
   const validation = useFormValidation<CustomerOrderField>()
 
   // Order identity changes invalidate the previously hydrated Customer snapshot.
@@ -73,6 +82,29 @@ function CustomerOrderPanel({ branchId, order, commandReady, onOrder }: {
     ).then((next) => { onOrder(next); setResults([]); setQuery("") }).catch(() => undefined)
   }
 
+  async function createAndAssociate() {
+    if (!newName.trim() || !phonePattern.test(newPhone.trim())) {
+      setCreateError("Hãy nhập tên khách hàng và số điện thoại hợp lệ gồm 10 chữ số.")
+      return
+    }
+    setCreateError(null)
+    let customer = createdCustomer
+    try {
+      customer ??= await runCommand("customer-register", `${branchId}:${newName.trim()}:${newPhone.trim()}:${newEmail.trim()}`, (idempotencyKey) => registerCustomer(branchId, { displayName: newName.trim(), phone: newPhone.trim(), email: newEmail.trim() || undefined }, { idempotencyKey }))
+      setCreatedCustomer(customer)
+      const customerId = customer.id
+      const next = await runCommand(`customer-associate:${order.id}`, `${order.id}:${order.version}:${customerId}`, (idempotencyKey) => associateCustomerWithOrder(branchId, order.id, customerId, { idempotencyKey, version: order.version }))
+      onOrder(next)
+      setCreateOpen(false)
+      setCreatedCustomer(null)
+      setNewName("")
+      setNewPhone("")
+      setNewEmail("")
+    } catch (error: unknown) {
+      setCreateError(customer ? "Đã tạo khách hàng nhưng chưa thể liên kết đơn. Hãy kiểm tra trạng thái thao tác trước khi tiếp tục." : error instanceof ApiError ? error.message : "Chưa thể xác nhận tạo khách hàng. Hãy kiểm tra trạng thái thao tác trước khi tiếp tục.")
+    }
+  }
+
   function redeem() {
     if (!order.customerId) return
     const requested = Number(points)
@@ -93,12 +125,13 @@ function CustomerOrderPanel({ branchId, order, commandReady, onOrder }: {
       <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
       {Object.keys(validation.fieldErrors).length > 0 && <FormValidationSummary errors={validation.fieldErrors} fieldIds={fieldIds} />}
       {order.customerId ? <>
-        <div className="flex items-center justify-between gap-3 rounded-lg border p-3"><div><p className="font-medium">{profile?.displayName ?? "Đang tải hồ sơ…"}</p><p className="text-xs text-muted-foreground">{profile?.phoneMasked} · {profile?.loyalty.pointsBalance ?? "—"} điểm</p></div><Badge>{profile?.lifecycleStatus === "active" ? "Đang hoạt động" : "Đã liên kết"}</Badge></div>
+        <div className="flex items-center justify-between gap-3 rounded-lg border p-3"><div><p className="font-medium">{profile?.displayName ?? "Đang tải hồ sơ…"}</p><p className="text-xs text-muted-foreground">{profile?.phone ?? profile?.phoneMasked} · {profile?.loyalty.pointsBalance ?? "—"} điểm</p></div><Badge>{profile?.lifecycleStatus === "active" ? "Đang hoạt động" : "Đã liên kết"}</Badge></div>
         {order.status === "draft" && order.loyaltyRedemption.amount === "0" && <div className="space-y-2"><Label htmlFor={fieldIds.points}>Đổi điểm (tối thiểu 10)</Label><div className="flex gap-2"><div className="flex-1"><Input id={fieldIds.points} inputMode="numeric" min="10" step="1" type="number" value={points} onChange={(event) => { setPoints(event.target.value); validation.clearFieldError("points") }} aria-invalid={Boolean(validation.fieldErrors.points)} aria-describedby={validation.fieldErrors.points ? `${fieldIds.points}-error` : undefined} /><FieldErrorMessage id={`${fieldIds.points}-error`} error={validation.fieldErrors.points} /></div><Button className="min-h-target" disabled={!commandReady || busySlot !== null} onClick={redeem}><Gift />Áp dụng</Button></div><p className="text-xs text-muted-foreground">1 điểm = 1.000 VND; đơn hàng luôn còn ít nhất 1.000 VND cần thanh toán.</p></div>}
         {Number(order.loyaltyRedemption.amount) > 0 && <Alert><Gift /><AlertTitle>Đã áp dụng điểm thân thiết</AlertTitle><AlertDescription>Đã giảm {formatVnd(order.loyaltyRedemption.amount)}; tổng cần thanh toán {formatVnd(order.total.amount)}.</AlertDescription></Alert>}
       </> : <>
-        <div className="flex gap-2"><Label htmlFor={fieldIds.query} className="sr-only">Tìm khách hàng bằng số điện thoại</Label><div className="flex-1"><Input id={fieldIds.query} value={query} onChange={(event) => { setQuery(event.target.value); validation.clearFieldError("query") }} placeholder="Số điện thoại 10 chữ số" onKeyDown={(event) => { if (event.key === "Enter") void search() }} aria-invalid={Boolean(validation.fieldErrors.query)} aria-describedby={validation.fieldErrors.query ? `${fieldIds.query}-error` : undefined} /><FieldErrorMessage id={`${fieldIds.query}-error`} error={validation.fieldErrors.query} /></div><Button variant="outline" className="min-h-target" onClick={() => void search()}><Search />Tìm</Button></div>
-        {results.map((customer) => <button type="button" key={customer.id} disabled={!commandReady || busySlot !== null || order.status !== "draft"} className="flex min-h-target w-full items-center justify-between rounded-lg border p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" onClick={() => associate(customer)}><span><strong>{customer.displayName}</strong><span className="ml-2 font-mono text-xs text-muted-foreground">{customer.phoneMasked}</span></span><Badge variant="outline">Liên kết</Badge></button>)}
+        <div className="flex gap-2"><Label htmlFor={fieldIds.query} className="sr-only">Tìm khách hàng bằng số điện thoại</Label><div className="min-w-0 flex-1"><Input id={fieldIds.query} value={query} onChange={(event) => { setQuery(event.target.value); validation.clearFieldError("query") }} placeholder="Số điện thoại 10 chữ số" onKeyDown={(event) => { if (event.key === "Enter") void search() }} aria-invalid={Boolean(validation.fieldErrors.query)} aria-describedby={validation.fieldErrors.query ? `${fieldIds.query}-error` : undefined} /><FieldErrorMessage id={`${fieldIds.query}-error`} error={validation.fieldErrors.query} /></div><Button variant="outline" className="min-h-target" onClick={() => void search()}><Search />Tìm</Button><Button variant="outline" size="icon" className="min-h-target min-w-target" aria-label="Thêm khách hàng" disabled={!commandReady || busySlot !== null || order.status !== "draft"} onClick={() => setCreateOpen(true)}><Plus /></Button></div>
+        <Dialog open={createOpen} onOpenChange={setCreateOpen}><DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto"><DialogHeader><DialogTitle>Thêm khách hàng</DialogTitle><DialogDescription>Nhập thông tin để tạo và liên kết khách hàng với đơn hiện tại.</DialogDescription></DialogHeader><div className="space-y-4">{createError && <Alert variant="destructive" role="alert"><AlertDescription>{createError}</AlertDescription></Alert>}<div className="space-y-2"><Label htmlFor="pos-new-customer-name">Tên khách hàng</Label><Input id="pos-new-customer-name" required value={newName} disabled={Boolean(createdCustomer)} onChange={(event) => { setNewName(event.target.value); setCreateError(null) }} /></div><div className="space-y-2"><Label htmlFor="pos-new-customer-phone">Số điện thoại</Label><Input id="pos-new-customer-phone" type="tel" required value={newPhone} disabled={Boolean(createdCustomer)} onChange={(event) => { setNewPhone(event.target.value); setCreateError(null) }} /></div><div className="space-y-2"><Label htmlFor="pos-new-customer-email">Email (không bắt buộc)</Label><Input id="pos-new-customer-email" type="email" value={newEmail} disabled={Boolean(createdCustomer)} onChange={(event) => { setNewEmail(event.target.value); setCreateError(null) }} /></div><Button className="w-full" disabled={busySlot !== null} onClick={() => void createAndAssociate()}>Lưu và liên kết</Button></div></DialogContent></Dialog>
+        {results.map((customer) => <button type="button" key={customer.id} disabled={!commandReady || busySlot !== null || order.status !== "draft"} className="flex min-h-target w-full items-center justify-between rounded-lg border p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" onClick={() => associate(customer)}><span><strong>{customer.displayName}</strong><span className="ml-2 font-mono text-xs text-muted-foreground">{customer.phone ?? customer.phoneMasked}</span></span><Badge variant="outline">Liên kết</Badge></button>)}
       </>}
     </CardContent>
   </Card>

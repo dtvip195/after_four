@@ -18,14 +18,14 @@ const STATUS_TEXT: Record<CommandOutcome["status"], string> = {
   reconciled: "Đã đối chiếu với máy chủ",
 }
 
-function CommandOutcomeNotice() {
+function CommandOutcomeNotice({ compact = false }: { compact?: boolean }) {
   const { branch } = useBranchScope()
   const outcomes = useSyncExternalStore(
     commandOutcomeStore.subscribe,
     commandOutcomeStore.snapshot,
     commandOutcomeStore.snapshot,
   )
-  if (outcomes.length === 0) return null
+  if (outcomes.length === 0) return compact ? <p className="p-4 text-sm text-muted-foreground">Chưa có kết quả thao tác.</p> : null
 
   return (
     <section className="mb-4 space-y-2" aria-label="Kết quả thao tác đang theo dõi">
@@ -39,9 +39,9 @@ function CommandOutcomeNotice() {
             <Icon className={unresolved ? "animate-pulse" : undefined} />
             <AlertTitle>{outcome.commandLabel}</AlertTitle>
             <AlertDescription>
-              {STATUS_TEXT[outcome.status]}. Chi nhánh: {outcome.branchName}. Tham chiếu: {outcome.resourceReference}.
-              {` Mã lệnh: ${outcome.idempotencyKey}.`}
-              {outcome.resultReference ? ` Bằng chứng máy chủ: ${outcome.resultReference}.` : null}
+              {STATUS_TEXT[outcome.status]}. Chi nhánh: {outcome.branchName}.
+              {!compact && ` Tham chiếu: ${outcome.resourceReference}. Mã lệnh: ${outcome.idempotencyKey}.`}
+              {!compact && outcome.resultReference ? ` Bằng chứng máy chủ: ${outcome.resultReference}.` : null}
               {outcome.status === "reconciled" && outcome.reconciledOutcome === "unknown"
                 ? " Kết quả vẫn chưa xác định; hãy quay lại Chi nhánh gốc để tiếp tục đối chiếu."
                 : null}

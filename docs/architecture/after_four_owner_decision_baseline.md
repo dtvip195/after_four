@@ -126,6 +126,11 @@ The following established rules remain active unless a narrower canonical decisi
 - Brand and Branch isolation applies to all operational reads and writes.
 - Customer and Loyalty data may be shared across Branches of the same Brand where implemented policy
   allows; cross-Brand sharing and automatic profile merge are prohibited.
+- Customer identity is the immutable internal UUID; no customer code is required or exposed. A name and
+  current valid phone number are required. Phone is unique within a Brand and may change without changing
+  the Customer UUID or historical Order associations. Customer lookup uses phone rather than UUID.
+  Authorized POS users may see the full current phone within their permitted Brand and Branch scope;
+  other contact information retains its existing policy.
 - Inventory movements and loyalty entries are append-only ledger facts.
 
 ### Commercial management-reporting scope

@@ -14,7 +14,7 @@ RSpec.describe "Customer and Loyalty API", type: :request do
     create_permission_profile_membership(user: owner, branch:)
   end
 
-  it "registers idempotently, searches with minimized data, opens a privacy case and associates a Draft Order" do
+  it "registers idempotently, searches within scope, opens a privacy case and associates a Draft Order" do
     cookie, csrf = sign_in_owner
     %w[pos.customers.register pos.customers.read pos.customers.service pos.customers.associate
       pos.loyalty.read pos.loyalty.redeem]
@@ -39,9 +39,49 @@ RSpec.describe "Customer and Loyalty API", type: :request do
     get "/api/v1/branches/#{branch.id}/customers?q=0901234567", headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:ok), response.body
     expect(response.parsed_body.fetch("data")).to contain_exactly(
-      include("id" => customer_id, "phone_masked" => "••••••4567")
+      include("id" => customer_id, "phone_masked" => "••••••4567", "phone" => "0901234567")
     )
-    expect(response.body).not_to include("0901234567", "synthetic@example.test")
+    expect(response.body).not_to include("synthetic@example.test")
+
+    get "/api/v1/branches/#{branch.id}/customers?q=#{customer_id}", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.fetch("data")).to be_empty
+
+    get "/api/v1/branches/#{branch.id}/customers/#{customer_id}", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.body).to include("0901234567")
+    expect(response.body).not_to include("synthetic@example.test", "customer_code")
+
+    other_brand = create(:brand_record)
+    foreign_branch = create(:branch_record, brand: other_brand)
+    foreign_actor = create(:identity_user_record, brand_id: other_brand.id)
+    foreign_customer, = Customers::Infrastructure::Persistence::ActiveRecordRepository.new.register(
+      brand_id: other_brand.id, branch_id: foreign_branch.id, actor_id: foreign_actor.id,
+      attributes: { display_name: "Khách thương hiệu khác", phone: "0901234567" },
+      idempotency_key: "stage-e-foreign-customer-0001", now: now
+    )
+    get "/api/v1/branches/#{branch.id}/customers/#{foreign_customer.fetch(:id)}", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found)
+    get "/api/v1/branches/#{foreign_branch.id}/customers?q=0901234567", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found)
+    get "/api/v1/branches/#{foreign_branch.id}/customers/#{customer_id}", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found)
+
+    expect do
+      post "/api/v1/branches/#{branch.id}/customers", params: input,
+        headers: mutation_headers(cookie, csrf, "stage-e-duplicate-phone-http-0001"), as: :json
+    end.not_to change(Customers::Infrastructure::Persistence::CustomerProfileRecord, :count)
+    expect(response.parsed_body.dig("error", "code")).to eq("customer_phone_unavailable")
+
+    [ { display_name: "", phone: "0901234568" },
+      { display_name: "Khách thử", phone: "" },
+      { display_name: "Khách thử", phone: "123" } ].each_with_index do |attributes, index|
+      expect do
+        post "/api/v1/branches/#{branch.id}/customers", params: { data: attributes },
+          headers: mutation_headers(cookie, csrf, "stage-e-invalid-customer-http-#{index}"), as: :json
+      end.not_to change(Customers::Infrastructure::Persistence::CustomerProfileRecord, :count)
+      expect(response).not_to have_http_status(:created)
+    end
 
     privacy_headers = mutation_headers(cookie, csrf, "stage-e-privacy-case-http-0001")
     post "/api/v1/branches/#{branch.id}/customers/#{customer_id}/privacy-cases",
@@ -72,6 +112,21 @@ RSpec.describe "Customer and Loyalty API", type: :request do
     expect(response).to have_http_status(:ok), response.body
     expect(response.parsed_body.dig("data", "order", "attributes", "customer_id")).to eq(customer_id)
 
+    grant_workforce_capability("pos.customers.manage")
+    patch "/api/v1/branches/#{branch.id}/customers/#{customer_id}",
+      params: { data: { phone: "0912345678" } },
+      headers: mutation_headers(cookie, csrf, "stage-e-customer-correction-http-0001")
+        .merge("If-Match" => '"v0"'), as: :json
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("data", "id")).to eq(customer_id)
+    expect(response.parsed_body.dig("data", "attributes", "phone")).to eq("0912345678")
+    expect(order.reload.customer_profile_id).to eq(customer_id)
+    get "/api/v1/branches/#{branch.id}/customers?q=0912345678", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.fetch("data")).to contain_exactly(
+      include("id" => customer_id, "phone" => "0912345678")
+    )
+
     other_staff = create(:identity_user_record, brand_id: brand.id)
     same_day_order = Orders::Infrastructure::Persistence::OrderRecord.create!(
       branch_id: branch.id, created_by_actor_id: other_staff.id,
@@ -99,6 +154,8 @@ RSpec.describe "Customer and Loyalty API", type: :request do
     expect(staff_history_ids).not_to include(previous_day_order.id.to_s)
 
     other_branch = create(:branch_record, brand: brand)
+    get "/api/v1/branches/#{other_branch.id}/customers?q=0901234567", headers: { "Cookie" => cookie }
+    expect(response).to have_http_status(:not_found)
     get "/api/v1/branches/#{other_branch.id}/customers/#{customer_id}/purchase-history",
       headers: { "Cookie" => cookie }
     expect(response).to have_http_status(:not_found), response.body

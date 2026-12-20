@@ -2,10 +2,10 @@ import { AlertTriangle, ShieldX, WifiOff } from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { ApiError, ApiTransportError } from "@/lib/api-client"
+import { CommandRetryBlockedError } from "@/features/pos/lib/command-outcome-store"
 
 function OperationFeedback({ error, unknownOutcome = false }: { error: unknown; unknownOutcome?: boolean }) {
   if (!error) return null
-  const requestId = error instanceof ApiError ? error.requestId : null
   const fieldErrors = error instanceof ApiError ? error.fieldErrors : []
   const retryAfterSeconds = error instanceof ApiError ? error.retryAfterSeconds : null
   const title = unknownOutcome || error instanceof ApiTransportError
@@ -19,12 +19,12 @@ function OperationFeedback({ error, unknownOutcome = false }: { error: unknown; 
       <Icon aria-hidden="true" />
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
-        <p>{error instanceof Error ? error.message : "Đã xảy ra lỗi không xác định."}</p>
+        <p>{error instanceof ApiError || error instanceof ApiTransportError || error instanceof CommandRetryBlockedError ? error.message : "Không thể hoàn tất thao tác. Vui lòng kiểm tra lại."}</p>
         {fieldErrors.length > 0 && (
           <ul className="mt-2 list-disc space-y-1 pl-5">
             {fieldErrors.map((fieldError, index) => (
               <li key={`${fieldError.path ?? "field"}:${fieldError.code ?? "error"}:${index}`}>
-                {fieldError.path ? `${fieldError.path}: ` : ""}{fieldError.message}
+                {fieldError.message}
               </li>
             ))}
           </ul>
@@ -34,7 +34,6 @@ function OperationFeedback({ error, unknownOutcome = false }: { error: unknown; 
             Có thể thử lại{retryAfterSeconds === null ? " sau khi kiểm tra trạng thái hiện tại." : ` sau khoảng ${retryAfterSeconds} giây.`}
           </p>
         )}
-        {requestId && <p className="mt-1 font-mono text-xs">Request ID: {requestId}</p>}
       </AlertDescription>
     </Alert>
   )
