@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-validation"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
@@ -26,9 +25,10 @@ import {
 } from "@/features/pos/frontline-api"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
 import { modifierSummary } from "@/features/pos/lib/modifier-summary"
+import { readOrders } from "@/features/pos/order-api"
 import { useFormValidation } from "@/hooks/use-form-validation"
 
-import type { PreparationHandoff, PrintJob, PrintJobStatus } from "@/features/pos/types/operations"
+import type { OrderSummary, PreparationHandoff, PrintJob, PrintJobStatus } from "@/features/pos/types/operations"
 import type { FieldErrors } from "@/components/ui/form-validation"
 
 type ServiceField = "sourceId" | "outcomeReason" | "reprintReason"
@@ -40,6 +40,7 @@ function ServiceOperationsPage() {
   const { branch, loading: branchLoading, error: branchError } = useBranchScope()
   const { commandReady } = useBrandOperationalAuth()
   const [handoffs, setHandoffs] = useState<PreparationHandoff[]>([])
+  const [recentOrders, setRecentOrders] = useState<OrderSummary[]>([])
   const [jobs, setJobs] = useState<PrintJob[]>([])
   const [selectedJob, setSelectedJob] = useState<PrintJob | null>(null)
   const [sourceKind, setSourceKind] = useState<PrintJob["sourceKind"]>(() => searchParams.get("source_kind") === "preparation_ticket" ? "preparation_ticket" : "customer_receipt")
@@ -59,12 +60,14 @@ function ServiceOperationsPage() {
     setLoading(true)
     setReadError(null)
     try {
-      const [nextHandoffs, nextJobs] = await Promise.all([
+      const [nextHandoffs, nextJobs, nextOrders] = await Promise.all([
         readHandoffs(branchId, signal),
         readPrintJobs(branchId, signal),
+        readOrders(branchId, { signal }).catch(() => ({ items: [] as OrderSummary[], nextCursor: null })),
       ])
       setHandoffs(nextHandoffs)
       setJobs(nextJobs)
+      setRecentOrders(nextOrders.items)
       setSelectedJob((current) => current ? nextJobs.find((job) => job.id === current.id) ?? current : null)
     } catch (caught: unknown) {
       if (!(caught instanceof DOMException && caught.name === "AbortError")) setReadError(caught)
@@ -222,8 +225,37 @@ function ServiceOperationsPage() {
       <div><h2 id="print-heading" className="text-section font-bold tracking-heading">Trung tâm in</h2><p className="text-sm text-muted-foreground">Phương án dự phòng qua trình duyệt hoặc thao tác thủ công. Mở hộp thoại không đồng nghĩa đã in ra giấy.</p></div>
       <div className="grid gap-5 xl:grid-cols-[20rem_minmax(0,1fr)_22rem]">
         <Card><CardHeader><CardTitle>Tạo lần in</CardTitle><CardDescription>Mỗi lần thử là một Tác vụ In riêng.</CardDescription></CardHeader><CardContent className="space-y-3">
-          <div className="space-y-2"><Label>Loại chứng từ</Label><Select value={sourceKind} onValueChange={(value) => setSourceKind(value as PrintJob["sourceKind"])}><SelectTrigger className="min-h-target"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="customer_receipt">Biên nhận khách hàng</SelectItem><SelectItem value="preparation_ticket">Phiếu pha chế</SelectItem></SelectContent></Select></div>
-          <div className="space-y-2"><Label htmlFor={serviceFieldIds.sourceId}>{sourceKind === "customer_receipt" ? "UUID đơn hàng" : "UUID phiếu pha chế"}</Label><Input id={serviceFieldIds.sourceId} className="min-h-target" value={sourceId} onChange={(event) => { setSourceId(event.target.value); validation.clearFieldError("sourceId") }} autoComplete="off" aria-invalid={Boolean(validation.fieldErrors.sourceId)} aria-describedby={validation.fieldErrors.sourceId ? `${serviceFieldIds.sourceId}-error` : undefined} /><FieldErrorMessage id={`${serviceFieldIds.sourceId}-error`} error={validation.fieldErrors.sourceId} /></div>
+          <div className="space-y-2"><Label>Loại chứng từ</Label><Select value={sourceKind} onValueChange={(value) => { setSourceKind(value as PrintJob["sourceKind"]); setSourceId(""); validation.clearFieldError("sourceId") }}><SelectTrigger className="min-h-target"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="customer_receipt">Biên nhận khách hàng</SelectItem><SelectItem value="preparation_ticket">Phiếu pha chế</SelectItem></SelectContent></Select></div>
+          <div className="space-y-2">
+            <Label htmlFor={serviceFieldIds.sourceId}>{sourceKind === "customer_receipt" ? "Chọn đơn hàng" : "Chọn phiếu pha chế"}</Label>
+            <Select
+              value={sourceId || undefined}
+              onValueChange={(value) => { setSourceId(value); validation.clearFieldError("sourceId") }}
+            >
+              <SelectTrigger
+                id={serviceFieldIds.sourceId}
+                className="min-h-target"
+                aria-invalid={Boolean(validation.fieldErrors.sourceId)}
+                aria-describedby={validation.fieldErrors.sourceId ? `${serviceFieldIds.sourceId}-error` : undefined}
+              >
+                <SelectValue placeholder={sourceKind === "customer_receipt" ? "Chọn đơn hàng gần đây" : "Chọn phiếu pha chế"} />
+              </SelectTrigger>
+              <SelectContent>
+                {sourceKind === "customer_receipt"
+                  ? recentOrders.map((order) => (
+                    <SelectItem key={order.id} value={order.id}>
+                      {order.orderNumber} · {order.channel === "dine_in" ? "Tại quán" : "Mang đi"}{order.tableReference ? ` · ${order.tableReference}` : ""}
+                    </SelectItem>
+                  ))
+                  : handoffs.map((handoff) => (
+                    <SelectItem key={handoff.ticketId} value={handoff.ticketId}>
+                      {handoff.orderNumber} · {handoff.serviceChannel === "dine_in" ? "Tại quán" : "Mang đi"}{handoff.tableReference ? ` · ${handoff.tableReference}` : ""}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+            <FieldErrorMessage id={`${serviceFieldIds.sourceId}-error`} error={validation.fieldErrors.sourceId} />
+          </div>
           <Button className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => void createJob()}><Printer />Tạo bản xem trước</Button>
           <div className="border-t pt-3"><p className="mb-2 text-xs font-semibold uppercase tracking-label text-muted-foreground">50 lần gần nhất</p><div className="max-h-80 space-y-2 overflow-auto">{jobs.map((job) => <button key={job.id} type="button" className="block min-h-target w-full rounded-lg border p-2 text-left text-sm focus-visible:ring-2 focus-visible:ring-ring" onClick={() => selectPrintJob(job)}><span className="font-medium">{job.sourceNumber}</span><span className="block text-xs text-muted-foreground">{printSourceLabel(job.sourceKind)} · {printJobStatusLabel(job.status)}</span></button>)}</div></div>
         </CardContent></Card>

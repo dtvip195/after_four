@@ -23,7 +23,8 @@ module Payments
           id_generator:,
           clock:,
           cash_ledger: Application::Ports::CashLedger::Null.new,
-          loyalty_gateway: Application::Ports::LoyaltyGateway::Null.new
+          loyalty_gateway: Application::Ports::LoyaltyGateway::Null.new,
+          dispatch_intake_notifier: nil
         )
           @order_gateway = order_gateway
           @payment_repository = payment_repository
@@ -36,6 +37,7 @@ module Payments
           @clock = clock
           @cash_ledger = cash_ledger
           @loyalty_gateway = loyalty_gateway
+          @dispatch_intake_notifier = dispatch_intake_notifier
         end
 
         def call(
@@ -165,6 +167,7 @@ module Payments
             )
           end
           raise deferred_error if deferred_error
+          notify_dispatch_intake(result)
 
           result
         rescue Application::Ports::PaymentRepository::NotFound
@@ -179,7 +182,13 @@ module Payments
 
         attr_reader :order_gateway, :payment_repository, :preparation_gateway,
           :review_case_gateway, :audit_log, :unit_of_work, :settlement_transition_boundary,
-          :id_generator, :clock, :cash_ledger, :loyalty_gateway
+          :id_generator, :clock, :cash_ledger, :loyalty_gateway, :dispatch_intake_notifier
+
+        def notify_dispatch_intake(result)
+          return unless dispatch_intake_notifier && result&.preparation_dispatch && !result.replayed
+
+          dispatch_intake_notifier.call
+        end
 
         def validate_authorization_scope!(authorization, method, order, actor_id)
           trusted = Application::Contracts::SettlementAuthorization.trusted?(authorization)

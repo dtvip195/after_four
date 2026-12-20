@@ -27,7 +27,8 @@ module PaymentComposition
       clock: clock,
       cash_ledger: authorization ? CashManagementPaymentLedgerAdapter.new :
         Payments::Application::Ports::CashLedger::Null.new,
-      loyalty_gateway: CustomerLoyaltyPaymentGateway.new
+      loyalty_gateway: CustomerLoyaltyPaymentGateway.new,
+      dispatch_intake_notifier: method(:enqueue_preparation_dispatch_intake)
     ).call(
       method: method,
       order_id: order_id,
@@ -232,6 +233,14 @@ module PaymentComposition
       order_id: order_id,
       authorization: authorization,
       session_secret: session_secret
+    )
+  end
+
+  def enqueue_preparation_dispatch_intake
+    SchedulePreparationDispatchIntakeJob.perform_later
+  rescue StandardError => error
+    Rails.logger.warn(
+      "preparation_dispatch_intake_enqueue_failed error_class=#{error.class} message=#{error.message}"
     )
   end
 end
