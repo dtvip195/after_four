@@ -1,12 +1,12 @@
 import { useLocation } from "react-router"
 
-import { PublicApp } from "@/app/public-app"
 import { AuthProvider } from "@/features/auth/auth-provider"
 import { OwnerAuthProvider } from "@/features/owner-admin/owner-auth-provider"
+import type { ReactNode } from "react"
 
-function PublicPlaneApp() {
+function PublicPlaneApp({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  const publicApp = <OwnerAuthProvider><PublicApp /></OwnerAuthProvider>
+  const publicApp = <OwnerAuthProvider>{children}</OwnerAuthProvider>
   return pathname.startsWith("/owner") ? publicApp : <AuthProvider>{publicApp}</AuthProvider>
 }
 
