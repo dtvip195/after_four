@@ -16,6 +16,7 @@ import { OperationalStatusBadge } from "@/features/pos/components/operational-st
 import { useOrderMutationQueue } from "@/features/pos/hooks/use-order-mutation-queue"
 import { usePosOrderCommands } from "@/features/pos/hooks/use-pos-order-commands"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
+import { modifierSummary } from "@/features/pos/lib/modifier-summary"
 import { commandOutcomeStore } from "@/features/pos/lib/command-outcome-store"
 import { reconcileCommand } from "@/features/pos/command-reconciliation-api"
 import { readOrder } from "@/features/pos/order-api"
@@ -334,16 +335,19 @@ function OrderPanel({ order, payment, settlement, busy, commandReady, onQuantity
     <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Phiên bản {order.version} · {order.channel === "takeaway" ? "Mang đi" : order.channel === "dine_in" ? "Tại quán" : "Kênh phục vụ không xác định"}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
     <CardContent className="space-y-4">
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y">
-        {order.items.map((item) => <li key={item.id} data-order-item tabIndex={-1} className="grid min-w-0 grid-cols-1 items-center gap-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-          <div className="min-w-0"><p className="break-words font-medium">{item.product.name} · {item.variant.name}</p>{item.note && <p className="break-words text-xs text-muted-foreground">{item.note}</p>}</div>
-          {editable && <div className="flex items-center gap-1">
-            <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Giảm ${item.product.name}`} disabled={busy !== null || item.quantity <= 1} onClick={() => onQuantity(item.id, item.quantity - 1)}><Minus /></Button>
-            <output aria-label={`Số lượng ${item.product.name}`} className="min-w-8 text-center">{item.quantity}</output>
-            <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Tăng ${item.product.name}`} disabled={busy !== null} onClick={() => onQuantity(item.id, item.quantity + 1)}><Plus /></Button>
-            <Button size="icon-sm" className="min-h-target min-w-target" variant="destructive" aria-label={`Xóa ${item.product.name}`} disabled={busy !== null} onClick={() => onRemove(item.id)}><Trash2 /></Button>
-          </div>}
-          <div className="min-w-0 break-words text-right"><span className="block text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} / món</span><strong>{formatVnd(item.lineTotal.amount)}</strong></div>
-        </li>)}
+        {order.items.map((item) => {
+          const modifiers = modifierSummary(item.modifiers)
+          return <li key={item.id} data-order-item tabIndex={-1} className="grid min-w-0 grid-cols-1 items-center gap-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+            <div className="min-w-0"><p className="break-words font-medium">{item.product.name} · {item.variant.name}</p>{modifiers && <p className="break-words text-xs text-muted-foreground">{modifiers}</p>}{item.note && <p className="break-words text-xs text-muted-foreground">{item.note}</p>}</div>
+            {editable && <div className="flex items-center gap-1">
+              <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Giảm ${item.product.name}`} disabled={busy !== null || item.quantity <= 1} onClick={() => onQuantity(item.id, item.quantity - 1)}><Minus /></Button>
+              <output aria-label={`Số lượng ${item.product.name}`} className="min-w-8 text-center">{item.quantity}</output>
+              <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Tăng ${item.product.name}`} disabled={busy !== null} onClick={() => onQuantity(item.id, item.quantity + 1)}><Plus /></Button>
+              <Button size="icon-sm" className="min-h-target min-w-target" variant="destructive" aria-label={`Xóa ${item.product.name}`} disabled={busy !== null} onClick={() => onRemove(item.id)}><Trash2 /></Button>
+            </div>}
+            <div className="min-w-0 break-words text-right"><span className="block text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} / món</span><strong>{formatVnd(item.lineTotal.amount)}</strong></div>
+          </li>
+        })}
       </ul>}
       <div className="space-y-1 border-t pt-4"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Số lượng</span><span>{order.items.reduce((total, item) => total + item.quantity, 0).toLocaleString("vi-VN")}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Tổng trước điều chỉnh</span><span>{formatVnd(order.grossTotal.amount)}</span></div>{Number(order.loyaltyRedemption.amount) > 0 && <div className="flex items-center justify-between text-sm text-brand-clay"><span>Khách hàng thân thiết</span><span>−{formatVnd(order.loyaltyRedemption.amount)}</span></div>}<div className="flex items-center justify-between"><span className="font-medium">Tổng chính thức</span><strong className="numeric-data text-right text-xl [overflow-wrap:anywhere]">{formatVnd(order.total.amount)}</strong></div></div>
       {editable && <div className="grid grid-cols-2 gap-2">
