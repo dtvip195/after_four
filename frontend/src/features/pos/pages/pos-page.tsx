@@ -187,20 +187,24 @@ function PosPage() {
   const editable = order?.status === "draft"
 
   return (
-    <div className="space-y-5">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       <h1 className="sr-only">Bán hàng tại quầy</h1>
 
-      {!commandReady && (
-        <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Phiên khôi phục không có bằng chứng CSRF. Đăng xuất thành công rồi đăng nhập lại để gửi lệnh.</AlertDescription></Alert>
+      {(!commandReady || Boolean(commandError) || unknownOutcome || orderLoading || Boolean(orderError)) && (
+        <div className="max-h-[30dvh] shrink-0 space-y-3 overflow-y-auto">
+          {!commandReady && (
+            <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Phiên khôi phục không có bằng chứng CSRF. Đăng xuất thành công rồi đăng nhập lại để gửi lệnh.</AlertDescription></Alert>
+          )}
+          <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
+          {unknownOutcome && <p className="text-sm text-muted-foreground">Làm mới đơn chính thức trước. Chỉ thử lại đúng nút nếu trạng thái chưa thay đổi; hệ thống sẽ giữ cùng mã chống trùng lặp cho ý định này.</p>}
+          {orderLoading && <PageStatus label="Đang khôi phục đơn chính thức…" />}
+          <OperationFeedback error={orderError} />
+          {Boolean(orderError) && <Button variant="outline" className="min-h-target" onClick={() => setSearchParams({}, { replace: true })}>Bỏ liên kết đơn lỗi</Button>}
+        </div>
       )}
-      <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
-      {unknownOutcome && <p className="text-sm text-muted-foreground">Làm mới đơn chính thức trước. Chỉ thử lại đúng nút nếu trạng thái chưa thay đổi; hệ thống sẽ giữ cùng mã chống trùng lặp cho ý định này.</p>}
-      {orderLoading && <PageStatus label="Đang khôi phục đơn chính thức…" />}
-      <OperationFeedback error={orderError} />
-      {Boolean(orderError) && <Button variant="outline" className="min-h-target" onClick={() => setSearchParams({}, { replace: true })}>Bỏ liên kết đơn lỗi</Button>}
 
-      <div className="grid min-w-0 gap-5 lg:h-[calc(100svh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(22rem,38%)]">
-        <section className="max-h-[45svh] min-w-0 space-y-4 overflow-y-auto rounded-xl border bg-card p-4 lg:max-h-none lg:min-h-0" aria-label="Thực đơn thương mại">
+      <div className="grid min-h-0 min-w-0 flex-1 grid-rows-2 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,38%)] lg:grid-rows-1">
+        <section className="min-h-0 min-w-0 space-y-4 overflow-y-auto rounded-xl border bg-card p-4" aria-label="Thực đơn thương mại">
           <h2 className="text-xl font-semibold">Thực đơn</h2>
           <div className="relative max-w-lg">
             <Search aria-hidden="true" className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -236,7 +240,7 @@ function PosPage() {
           </div>
         </section>
 
-        <aside className="min-w-0 space-y-4 rounded-xl border bg-card p-4 lg:min-h-0 lg:overflow-y-auto" aria-label="Đơn hiện tại">
+        <aside className="min-h-0 min-w-0 space-y-4 overflow-y-auto rounded-xl border bg-card p-4" aria-label="Đơn hiện tại">
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" className="min-h-target" onClick={() => { setPendingChannel(channel); setChannelDialogOpen(true) }}>{channel === "takeaway" ? "Mang về" : "Ngồi tại bàn"}</Button>
             <Dialog open={channelDialogOpen} onOpenChange={setChannelDialogOpen}><DialogContent><DialogHeader><DialogTitle>Loại đơn</DialogTitle><DialogDescription>{orderId ? "Không thể đổi loại của đơn đã tạo." : "Chọn loại phục vụ trước khi tạo đơn nháp."}</DialogDescription></DialogHeader><fieldset className="space-y-3" disabled={Boolean(orderId)}><legend className="sr-only">Loại phục vụ</legend><label className="flex items-center gap-2"><input type="radio" name="pos-channel" checked={pendingChannel === "dine_in"} onChange={() => setPendingChannel("dine_in")} />Ngồi tại bàn</label><label className="flex items-center gap-2"><input type="radio" name="pos-channel" checked={pendingChannel === "takeaway"} onChange={() => setPendingChannel("takeaway")} />Mang về</label></fieldset><div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setChannelDialogOpen(false)}>Bỏ qua</Button><Button disabled={Boolean(orderId)} onClick={() => { setChannel(pendingChannel); if (pendingChannel !== "dine_in") setTableReference(""); setChannelDialogOpen(false) }}>Cập nhật</Button></div></DialogContent></Dialog>
@@ -256,7 +260,7 @@ function PosPage() {
             onCash={() => { void confirmCashCommand().catch(() => undefined) }} />
         </aside>
       </div>
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-4 text-xs text-muted-foreground"><span>{branch.name}</span><span>F3 · Tìm món</span></footer>
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2 text-xs text-muted-foreground"><span>{branch.name}</span><span>F3 · Tìm món</span></footer>
     </div>
   )
 }
