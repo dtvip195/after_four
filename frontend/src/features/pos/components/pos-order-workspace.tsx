@@ -32,6 +32,7 @@ type OrderChannel = "takeaway" | "dine_in"
 type Workspace = { key: string; orderId: string | null; channel: OrderChannel; startDraft?: boolean; createAttempted?: boolean }
 type WorkspaceHandler = { pick: (item: CommercialMenuItem) => void; refresh: () => Promise<void> }
 const QUICK_TABLES = Array.from({ length: 12 }, (_, index) => `Bàn ${index + 1}`)
+const QUICK_CASH_AMOUNTS = ["50000", "100000", "200000", "500000"] as const
 
 function PosOrderWorkspace({ workspace, branch, active, commandReady, customize, queues, onPersist, onPatch, onState, register }: {
   workspace: Workspace
@@ -413,6 +414,18 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
       onRemove={(itemId) => { if (order) void removeItemCommand(order, itemId).catch(() => undefined) }}
       onReprice={() => { if (order) void repriceCommand(order).catch(() => undefined) }}
       onConfirm={() => { if (order) void confirmOrderCommand(order).catch(() => undefined) }}
+      onConfirmAndCash={() => {
+        if (!order) return
+        void (async () => {
+          try {
+            const confirmed = await confirmOrderCommand(order)
+            const result = await confirmCashCommand(confirmed)
+            setSettlement(result)
+          } catch {
+            // Command feedback surfaces whichever step failed; if confirm succeeded, retry cash directly.
+          }
+        })()
+      }}
       onCash={() => { if (order) void confirmCashCommand(order).then(setSettlement).catch(() => undefined) }} />}
   </div>
 }
@@ -450,7 +463,7 @@ function ProductConfiguration({ item, selections, onSelections, note, onNote, on
   </Card>
 }
 
-function OrderPanel({ order, payment, settlement, busy, commandReady, onQuantity, onRemove, onReprice, onConfirm, onCash }: {
+function OrderPanel({ order, payment, settlement, busy, commandReady, onQuantity, onRemove, onReprice, onConfirm, onConfirmAndCash, onCash }: {
   order: OrderOperation | null
   payment: PaymentStatus | null
   settlement: Settlement | null
@@ -460,6 +473,7 @@ function OrderPanel({ order, payment, settlement, busy, commandReady, onQuantity
   onRemove: (itemId: string) => void
   onReprice: () => void
   onConfirm: () => void
+  onConfirmAndCash: () => void
   onCash: () => void
 }) {
   const cashReceivedId = useId()
@@ -470,7 +484,43 @@ function OrderPanel({ order, payment, settlement, busy, commandReady, onQuantity
   const cashReceivedParsed = parseWholeVnd(cashReceived)
   const cashReceivedBigInt = cashReceivedParsed !== null ? BigInt(cashReceivedParsed) : null
   const cashDelta = cashReceivedBigInt !== null ? cashReceivedBigInt - totalAmount : null
+  const cashInsufficient = cashDelta !== null && cashDelta < 0n
   const isSettled = Boolean(settlement || payment?.fullySettledAt)
+  const showCashTender = (editable && order.items.length > 0) || (order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid")
+  const cashTenderBlock = (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={cashReceivedId}>Tiền khách đưa (VND)</Label>
+        <Button type="button" size="sm" variant="ghost" className="h-auto px-2 py-0.5 text-xs" onClick={() => setCashReceived(parseWholeVnd(order.total.amount) ?? "")}>Đúng số tiền</Button>
+      </div>
+      <Input
+        id={cashReceivedId}
+        inputMode="numeric"
+        placeholder={`Tối thiểu ${formatVnd(order.total.amount)}`}
+        value={cashReceived}
+        onChange={(event) => setCashReceived(event.target.value)}
+      />
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Gợi ý mệnh giá nhanh">
+        {QUICK_CASH_AMOUNTS.map((value) => (
+          <Button
+            key={value}
+            type="button"
+            size="sm"
+            variant={cashReceivedParsed === value ? "default" : "outline"}
+            className="h-8 px-2.5 text-xs"
+            onClick={() => setCashReceived(value)}
+          >{formatVnd(value)}</Button>
+        ))}
+      </div>
+      {cashDelta !== null && (
+        <p className={cashDelta >= 0n ? "text-sm font-medium text-emerald-700 dark:text-emerald-400" : "text-sm font-medium text-destructive"}>
+          {cashDelta >= 0n
+            ? `Tiền thối lại: ${formatVnd(cashDelta.toString())}`
+            : `Còn thiếu: ${formatVnd((-cashDelta).toString())}`}
+        </p>
+      )}
+    </div>
+  )
   return <Card>
     <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Phiên bản {order.version} · {order.channel === "takeaway" ? "Mang đi" : order.channel === "dine_in" ? "Tại quán" : "Kênh phục vụ không xác định"}{order.tableReference ? ` · ${order.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
     <CardContent className="space-y-4">
@@ -490,41 +540,32 @@ function OrderPanel({ order, payment, settlement, busy, commandReady, onQuantity
         })}
       </ul>}
       <div className="space-y-1 border-t pt-4"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Số lượng</span><span>{order.items.reduce((total, item) => total + item.quantity, 0).toLocaleString("vi-VN")}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Tổng trước điều chỉnh</span><span>{formatVnd(order.grossTotal.amount)}</span></div>{Number(order.loyaltyRedemption.amount) > 0 && <div className="flex items-center justify-between text-sm text-brand-clay"><span>Khách hàng thân thiết</span><span>−{formatVnd(order.loyaltyRedemption.amount)}</span></div>}<div className="flex items-center justify-between"><span className="font-medium">Tổng chính thức</span><strong className="numeric-data text-right text-xl [overflow-wrap:anywhere]">{formatVnd(order.total.amount)}</strong></div></div>
-      {editable && <div className="grid grid-cols-2 gap-2">
-        <Button variant="outline" className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw />Định giá lại</Button>
-        <ConfirmCommandButton
-          className="min-h-target"
-          disabled={!commandReady || busy !== null || order.items.length === 0}
-          title="Xác nhận đơn và khóa điều khoản?"
-          description={`Đơn ${order.orderNumber} sẽ được xác nhận. Sau bước này không thể sửa món trong giao diện hiện tại.`}
-          confirmLabel="Xác nhận đơn"
-          onConfirm={onConfirm}
-        ><Check />Xác nhận đơn</ConfirmCommandButton>
+      {editable && <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw />Định giá lại</Button>
+          <ConfirmCommandButton
+            className="min-h-target"
+            disabled={!commandReady || busy !== null || order.items.length === 0}
+            title="Xác nhận đơn và khóa điều khoản?"
+            description={`Đơn ${order.orderNumber} sẽ được xác nhận. Sau bước này không thể sửa món trong giao diện hiện tại.`}
+            confirmLabel="Xác nhận đơn"
+            onConfirm={onConfirm}
+          ><Check />Xác nhận đơn</ConfirmCommandButton>
+        </div>
+        {showCashTender && <div className="space-y-3 border-t pt-4">
+          {cashTenderBlock}
+          <Button
+            className="min-h-target w-full"
+            disabled={!commandReady || busy !== null || order.items.length === 0 || cashInsufficient}
+            onClick={onConfirmAndCash}
+          ><Check />Xác nhận & Thu tiền mặt</Button>
+        </div>}
       </div>}
       {order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid" && <div className="space-y-3 border-t pt-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <Label htmlFor={cashReceivedId}>Tiền khách đưa (VND)</Label>
-            <Button type="button" size="sm" variant="ghost" className="h-auto px-2 py-0.5 text-xs" onClick={() => setCashReceived(parseWholeVnd(order.total.amount) ?? "")}>Đúng số tiền</Button>
-          </div>
-          <Input
-            id={cashReceivedId}
-            inputMode="numeric"
-            placeholder={`Tối thiểu ${formatVnd(order.total.amount)}`}
-            value={cashReceived}
-            onChange={(event) => setCashReceived(event.target.value)}
-          />
-          {cashDelta !== null && (
-            <p className={cashDelta >= 0n ? "text-sm font-medium text-emerald-700 dark:text-emerald-400" : "text-sm font-medium text-destructive"}>
-              {cashDelta >= 0n
-                ? `Tiền thối lại: ${formatVnd(cashDelta.toString())}`
-                : `Còn thiếu: ${formatVnd((-cashDelta).toString())}`}
-            </p>
-          )}
-        </div>
+        {cashTenderBlock}
         <ConfirmCommandButton
           className="min-h-target w-full"
-          disabled={!commandReady || busy !== null || (cashDelta !== null && cashDelta < 0n)}
+          disabled={!commandReady || busy !== null || cashInsufficient}
           title="Xác nhận đã nhận đủ tiền mặt?"
           description={cashDelta !== null && cashDelta > 0n
             ? `Khách đưa ${formatVnd(cashReceivedBigInt!.toString())} · Thối lại ${formatVnd(cashDelta.toString())}. Xác nhận ghi nhận ${formatVnd(order.total.amount)}.`
