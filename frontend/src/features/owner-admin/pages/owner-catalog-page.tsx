@@ -15,7 +15,7 @@ import { CatalogMasterDataPanel } from "@/features/catalog/components/catalog-ma
 import { CatalogModifierPanel } from "@/features/catalog/components/catalog-modifier-panel"
 import { LifecycleBadge } from "@/features/catalog/components/lifecycle-badge"
 import { useCatalogAdministrationMutations } from "@/features/catalog/hooks/use-catalog-administration-mutations"
-import { OwnerCatalogCreateDialog, type CatalogCreateChoice } from "@/features/owner-admin/components/owner-catalog-create-dialog"
+import { OwnerCatalogCreateDialog } from "@/features/owner-admin/components/owner-catalog-create-dialog"
 import { OwnerPlatformShell, useOwnerPlatformContext } from "@/features/owner-admin/components/owner-platform-shell"
 import { readOwnerBranchMenu, readOwnerCatalogAdministration } from "@/features/owner-admin/owner-catalog-api"
 import { useOwnerAuth } from "@/features/owner-admin/owner-auth-context"
@@ -23,7 +23,7 @@ import { ownerRequest } from "@/features/owner-admin/owner-api"
 import { ownerErrorMessage } from "@/features/owner-admin/lib/owner-error"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
 
-import type { BranchCommercialMenu, CatalogAdministrationSnapshot, LifecycleStatus } from "@/features/catalog/types/catalog"
+import type { BranchCommercialMenu, CatalogAdministrationSnapshot, CatalogProductDraftInput, LifecycleStatus, ProductRecord } from "@/features/catalog/types/catalog"
 
 const pageSize = 20
 
@@ -48,7 +48,7 @@ function OwnerCatalogPage() {
 
 function OwnerCatalogContent() {
   const { session } = useOwnerAuth()
-  const { brandName, selectedBranchId, selectedBranchName, contextLoading, registerRefresh } = useOwnerPlatformContext()
+  const { brandName, branches, selectedBranchId, selectedBranchName, contextLoading, registerRefresh } = useOwnerPlatformContext()
   const brandId = session?.brandId ?? ""
   const branchId = selectedBranchId ?? ""
   const [snapshot, setSnapshot] = useState<CatalogAdministrationSnapshot | null>(null)
@@ -63,6 +63,7 @@ function OwnerCatalogContent() {
   const [tab, setTab] = useState("overview")
   const [page, setPage] = useState(1)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
+  const [editingDraft, setEditingDraft] = useState<CatalogProductDraftInput | null>(null)
 
   const reload = useCallback(async () => {
     if (!brandId || !branchId) return
@@ -92,8 +93,10 @@ function OwnerCatalogContent() {
       await action()
       setSuccess(message)
       await reload()
+      return true
     } catch (caught: unknown) {
       setError(ownerErrorMessage(caught, "Không thể lưu thay đổi danh mục. Vui lòng kiểm tra lại dữ liệu."))
+      return false
     } finally {
       setBusy(false)
     }
@@ -142,16 +145,50 @@ function OwnerCatalogContent() {
     return variant.lifecycle_status === "active" && assortment?.included && assortment.available && publishedPrice
   }) ?? []
 
-  function continueCreation(choice: CatalogCreateChoice) {
-    setTab("configuration")
-    setSuccess(choice === "product" ? "Đã mở form tạo món mới." : "Đã mở khu vực tạo topping và phụ thêm.")
-    window.requestAnimationFrame(() => document.getElementById("catalog-configuration")?.scrollIntoView({ behavior: "smooth", block: "start" }))
-  }
+  const openCreateDialog = useCallback(() => {
+    setEditingDraft(null)
+    setCreateDialogOpen(true)
+  }, [])
 
-  function editProduct() {
-    setTab("configuration")
-    window.requestAnimationFrame(() => document.getElementById("catalog-configuration")?.scrollIntoView({ behavior: "smooth", block: "start" }))
-  }
+  const editProduct = useCallback((product: ProductRecord) => {
+    if (!snapshot) return
+    const variant = snapshot.variants.find((item) => item.product_id === product.id)
+    const price = variant ? snapshot.price_versions.find((item) => item.variant_id === variant.id && item.lifecycle_status !== "cancelled") : undefined
+    const assortment = variant ? snapshot.branch_assortment.find((item) => item.variant_id === variant.id) : undefined
+    setEditingDraft({
+      productId: product.id,
+      productVersion: product.lock_version,
+      categoryId: product.category_id,
+      productCode: product.code,
+      productName: product.name,
+      description: product.description ?? "",
+      variantId: variant?.id,
+      variantVersion: variant?.lock_version,
+      variantCode: variant?.code ?? `${product.code}-STD`,
+      variantName: variant?.name ?? "Mặc định",
+      amountMinor: price?.amount_minor ?? "",
+      priceVersionId: price?.id,
+      priceVersion: price?.lock_version,
+      assortmentVersion: assortment?.lock_version,
+      assortmentDirty: false,
+      included: assortment?.included ?? true,
+      available: assortment?.available ?? true,
+      modifierGroupIds: snapshot.modifier_applications
+        .filter((application) => application.product_id === product.id && application.enabled)
+        .map((application) => application.modifier_group_id),
+    })
+    setCreateDialogOpen(true)
+  }, [snapshot])
+
+  const saveProduct = useCallback(async (input: CatalogProductDraftInput) => {
+    const result = input.productId ? await mutations.updateProductDraft(input) : await mutations.createProductDraft(input)
+    return result === true
+  }, [mutations])
+
+  const saveModifier = useCallback(async (input: { groupCode: string; groupName: string; optionCode: string; optionName: string }) => {
+    const result = await mutations.createModifierDraft(input)
+    return result === true
+  }, [mutations])
 
   return (
     <div className="space-y-5">
@@ -168,7 +205,7 @@ function OwnerCatalogContent() {
           <Button type="button" variant="outline" onClick={() => void reload()} disabled={loading || contextLoading}>
             <RefreshCw aria-hidden="true" className={loading ? "animate-spin" : ""} /> Làm mới
           </Button>
-          <Button type="button" onClick={() => setCreateDialogOpen(true)} disabled={!snapshot}>
+          <Button type="button" onClick={openCreateDialog} disabled={!snapshot}>
             <Plus aria-hidden="true" /> Món mới
           </Button>
         </div>
@@ -200,7 +237,7 @@ function OwnerCatalogContent() {
                 onStatusChange={(value) => { setStatusFilter(value); setPage(1) }}
                 onCategoryChange={(value) => { setCategoryFilter(value); setPage(1) }}
                 onPageChange={setPage}
-                onCreate={() => setCreateDialogOpen(true)}
+                onCreate={openCreateDialog}
                 onEdit={editProduct}
               />
             </TabsContent>
@@ -222,7 +259,18 @@ function OwnerCatalogContent() {
         <Card><CardContent className="py-12 text-center text-muted-foreground">Chưa có dữ liệu danh mục trong phạm vi này.</CardContent></Card>
       )}
 
-      <OwnerCatalogCreateDialog open={createDialogOpen} onOpenChange={setCreateDialogOpen} onContinue={continueCreation} />
+      {snapshot && createDialogOpen && <OwnerCatalogCreateDialog
+        open={createDialogOpen}
+        onOpenChange={(open) => { setCreateDialogOpen(open); if (!open) setEditingDraft(null) }}
+        snapshot={snapshot}
+        branches={branches}
+        selectedBranchId={branchId || null}
+        selectedBranchName={selectedBranchName}
+        initialDraft={editingDraft}
+        busy={busy}
+        onSaveProduct={saveProduct}
+        onSaveModifier={saveModifier}
+      />}
     </div>
   )
 }
@@ -251,7 +299,7 @@ function CatalogOverview({ snapshot, products, totalProducts, page, pageCount, q
   onCategoryChange: (value: string) => void
   onPageChange: (value: number) => void
   onCreate: () => void
-  onEdit: () => void
+  onEdit: (product: CatalogAdministrationSnapshot["products"][number]) => void
 }) {
   return <Card>
     <CardHeader className="gap-4 border-b border-border/70 pb-4">
@@ -267,8 +315,8 @@ function CatalogOverview({ snapshot, products, totalProducts, page, pageCount, q
     </CardHeader>
     <CardContent className="p-0">
       {products.length === 0 ? <div className="px-6 py-12 text-center"><p className="font-medium">Không có món phù hợp</p><p className="mt-1 text-sm text-muted-foreground">Thử xóa bộ lọc hoặc tạo món mới trong phần cấu hình.</p><Button type="button" variant="outline" className="mt-4" onClick={onCreate}><Plus aria-hidden="true" /> Món mới</Button></div> : <>
-        <div className="hidden lg:block"><Table><TableHeader><TableRow><TableHead>Mã món</TableHead><TableHead>Tên món</TableHead><TableHead>Danh mục</TableHead><TableHead>Phiên bản</TableHead><TableHead>Trạng thái bán</TableHead><TableHead className="text-right">Giá đang công bố</TableHead><TableHead className="text-right">Thao tác</TableHead></TableRow></TableHeader><TableBody>{products.map((product) => <CatalogProductRow key={product.id} product={product} snapshot={snapshot} onEdit={onEdit} />)}</TableBody></Table></div>
-        <div className="grid gap-3 p-4 lg:hidden">{products.map((product) => <CatalogProductCard key={product.id} product={product} snapshot={snapshot} onEdit={onEdit} />)}</div>
+        <div className="hidden lg:block"><Table><TableHeader><TableRow><TableHead>Mã món</TableHead><TableHead>Tên món</TableHead><TableHead>Danh mục</TableHead><TableHead>Phiên bản</TableHead><TableHead>Trạng thái bán</TableHead><TableHead className="text-right">Giá đang công bố</TableHead><TableHead className="text-right">Thao tác</TableHead></TableRow></TableHeader><TableBody>{products.map((product) => <CatalogProductRow key={product.id} product={product} snapshot={snapshot} onEdit={() => onEdit(product)} />)}</TableBody></Table></div>
+        <div className="grid gap-3 p-4 lg:hidden">{products.map((product) => <CatalogProductCard key={product.id} product={product} snapshot={snapshot} onEdit={() => onEdit(product)} />)}</div>
         <div className="flex flex-col gap-3 border-t border-border/70 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
           <p className="text-muted-foreground">Trang {page} / {pageCount}</p>
           <div className="flex gap-2"><Button type="button" variant="outline" size="sm" onClick={() => onPageChange(Math.max(1, page - 1))} disabled={page <= 1}><ArrowLeft aria-hidden="true" /> Trước</Button><Button type="button" variant="outline" size="sm" onClick={() => onPageChange(Math.min(pageCount, page + 1))} disabled={page >= pageCount}>Sau <ArrowRight aria-hidden="true" /></Button></div>

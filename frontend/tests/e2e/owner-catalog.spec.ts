@@ -27,27 +27,47 @@ test("Owner xem danh mục theo Brand/Branch và lọc món bằng dữ liệu t
 })
 
 test("Owner tạo món nháp qua API Owner và không giả lập trạng thái bán", async ({ page }) => {
-  let createdProduct: Record<string, unknown> | null = null
+  const mutations: Array<{ path: string; method: string; attributes: Record<string, unknown> }> = []
   await mockOwnerCatalog(page, {
-    onProductCreate: (attributes) => { createdProduct = attributes },
+    onMutation: (mutation) => { mutations.push(mutation) },
   })
   await page.goto("/owner/menu")
   await page.getByRole("button", { name: "Món mới" }).first().click()
   await expect(page.getByRole("dialog")).toBeVisible()
   await page.getByRole("dialog").getByRole("radio", { name: /Món mới/ }).click()
-  await page.getByRole("dialog").getByRole("button", { name: "Tiếp tục" }).click()
-
-  const productSection = page.getByRole("region", { name: "Sản phẩm", exact: true })
-  const productForm = productSection.locator("form").first()
-  await productForm.getByRole("combobox", { name: "Danh mục" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("Tên món").fill("Trà đào cam sả")
+  await dialog.getByLabel("Mã món").fill("TRA-DAO-CAM-SA")
+  await dialog.getByRole("combobox", { name: "Nhóm món" }).click()
   await page.getByRole("option", { name: "Nước uống" }).click()
-  await productForm.getByLabel("Mã").fill("TRA-DAO-CAM-SA")
-  await productForm.getByLabel("Tên").fill("Trà đào cam sả")
-  await productForm.getByRole("button", { name: "Tạo sản phẩm" }).click()
+  await dialog.getByRole("tab", { name: "Giá và phạm vi bán" }).click()
+  await dialog.getByLabel("Giá bán (VND)").fill("45000")
+  await dialog.getByLabel("Mã phiên bản").fill("TRA-DAO-CAM-SA-STD")
+  await dialog.getByRole("button", { name: "Lưu", exact: true }).click()
 
-  await expect.poll(() => createdProduct).toEqual({ category_id: categoryId, code: "TRA-DAO-CAM-SA", name: "Trà đào cam sả" })
-  await expect(page.getByText("Đã tạo sản phẩm ở trạng thái nháp.", { exact: true })).toBeVisible()
-  await expect(page.getByRole("group", { name: "Trà đào cam sả TRA-DAO-CAM-SA" }).getByText("Vòng đời sản phẩm đang chờ chính sách của Chủ sở hữu", { exact: false })).toBeVisible()
+  await expect(page.getByText("Đã tạo món, giá nháp và phạm vi chi nhánh.", { exact: false })).toBeVisible()
+  await expect.poll(() => mutations.filter(({ method }) => method === "POST").length).toBe(3)
+  expect(mutations.find(({ path, method }) => path.endsWith("/catalog/products") && method === "POST")?.attributes).toEqual({
+    category_id: categoryId,
+    code: "TRA-DAO-CAM-SA",
+    name: "Trà đào cam sả",
+  })
+  expect(mutations.find(({ path, method }) => path.endsWith("/catalog/variants") && method === "POST")?.attributes).toEqual({
+    product_id: "new-product",
+    code: "TRA-DAO-CAM-SA-STD",
+    name: "Mặc định",
+    customer_visible: true,
+  })
+  expect(mutations.find(({ path, method }) => path.includes("/price-versions") && method === "POST")?.attributes).toMatchObject({ variant_id: "new-variant", amount_minor: "45000" })
+  expect(mutations.find(({ path, method }) => path.endsWith("/catalog/assortment") && method === "PUT")?.attributes).toEqual({ variant_id: "new-variant", included: true, available: true, position: 0 })
+  await expect(page.getByText("Trà đào cam sả", { exact: true }).first()).toBeVisible()
+
+  await page.getByRole("button", { name: "Món mới" }).first().click()
+  const validationDialog = page.getByRole("dialog")
+  await validationDialog.getByRole("radio", { name: /Món mới/ }).click()
+  await validationDialog.getByRole("button", { name: "Lưu", exact: true }).click()
+  await expect(validationDialog.getByText("Tên món là bắt buộc.", { exact: true })).toBeVisible()
+  await expect(validationDialog.getByText("Mã món là bắt buộc.", { exact: true })).toBeVisible()
 })
 
 test("Owner Catalog có loading, lỗi tiếng Việt và responsive không tràn ngang", async ({ page }) => {
@@ -79,7 +99,7 @@ test("Owner Catalog có loading, lỗi tiếng Việt và responsive không trà
 })
 
 type CatalogOptions = {
-  onProductCreate?: (attributes: Record<string, unknown>) => void
+  onMutation?: (mutation: { path: string; method: string; attributes: Record<string, unknown> }) => void
   catalogGate?: Promise<void>
   catalogError?: boolean
 }
@@ -89,6 +109,9 @@ async function mockOwnerCatalog(page: Page, options: CatalogOptions = {}) {
     { id: productId, brand_id: brandId, category_id: categoryId, code: "TRA-DAO", name: "Trà đào cam sả", description: "", lifecycle_status: "draft", lock_version: 0 },
     { id: "00000000-0000-4000-8000-00000000000e", brand_id: brandId, category_id: categoryId, code: "CA-PHE-SUA", name: "Cà phê sữa", description: "", lifecycle_status: "draft", lock_version: 0 },
   ]
+  let variants: unknown[] = []
+  let priceVersions: unknown[] = []
+  let branchAssortment: unknown[] = []
   await page.addInitScript(() => sessionStorage.setItem("after-four.owner-csrf-token", "owner-catalog-csrf"))
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request()
@@ -99,31 +122,52 @@ async function mockOwnerCatalog(page: Page, options: CatalogOptions = {}) {
     if (path.includes("/catalog-administration")) {
       if (options.catalogGate) await options.catalogGate
       if (options.catalogError) return json(route, { error: { code: "catalog_unavailable", message: "Không thể tải danh mục." } }, 503)
-      return json(route, catalogPayload(products))
+      return json(route, catalogPayload(products, variants, priceVersions, branchAssortment))
     }
     if (path.endsWith("/catalog/products") && request.method() === "POST") {
       const body = request.postDataJSON() as { data?: Record<string, unknown> }
       const attributes = body.data ?? {}
-      options.onProductCreate?.(attributes)
-      products = [...products, { id: "00000000-0000-4000-8000-00000000000f", brand_id: brandId, category_id: categoryId, code: String(attributes.code), name: String(attributes.name), description: null, lifecycle_status: "draft", lock_version: 0 }]
-      return json(route, { data: { type: "catalog_product", id: "new-product", attributes } }, 201)
+      options.onMutation?.({ path, method: request.method(), attributes })
+      products = [...products, { id: "new-product", brand_id: brandId, category_id: categoryId, code: String(attributes.code), name: String(attributes.name), description: null, lifecycle_status: "draft", lock_version: 0 }]
+      return json(route, { data: { type: "catalog_product", id: "new-product", attributes: { ...attributes, lock_version: 0 } } }, 201)
+    }
+    if (path.endsWith("/catalog/variants") && request.method() === "POST") {
+      const body = request.postDataJSON() as { data?: Record<string, unknown> }
+      const attributes = body.data ?? {}
+      options.onMutation?.({ path, method: request.method(), attributes })
+      variants = [...variants, { id: "new-variant", brand_id: brandId, product_id: "new-product", code: String(attributes.code), name: String(attributes.name), position: 0, lifecycle_status: "draft", customer_visible: true, lock_version: 0 }]
+      return json(route, { data: { type: "catalog_variant", id: "new-variant", attributes: { ...attributes, lock_version: 0 } } }, 201)
+    }
+    if (path.includes("/price-versions") && request.method() === "POST") {
+      const body = request.postDataJSON() as { data?: Record<string, unknown> }
+      const attributes = body.data ?? {}
+      options.onMutation?.({ path, method: request.method(), attributes })
+      priceVersions = [...priceVersions, { id: "new-price", brand_id: brandId, branch_id: branchId, variant_id: String(attributes.variant_id), created_by_actor_id: null, creation_request_id: "request-new-price", creation_provenance_status: "future_actor_bound", amount_minor: String(attributes.amount_minor), currency_code: "VND", lifecycle_status: "draft", effective_from: String(attributes.effective_from), effective_until: null, submitted_at: null, published_at: null, cancelled_at: null, publication_decision_reference: null, lock_version: 0 }]
+      return json(route, { data: { type: "catalog_price_version", id: "new-price", attributes: { ...attributes, lock_version: 0 } } }, 201)
+    }
+    if (path.endsWith("/catalog/assortment") && request.method() === "PUT") {
+      const body = request.postDataJSON() as { data?: Record<string, unknown> }
+      const attributes = body.data ?? {}
+      options.onMutation?.({ path, method: request.method(), attributes })
+      branchAssortment = [...branchAssortment, { id: "new-assortment", brand_id: brandId, branch_id: branchId, variant_id: String(attributes.variant_id), included: true, available: true, position: 0, lock_version: 0 }]
+      return json(route, { data: { type: "catalog_assortment", id: "new-assortment", attributes: { ...attributes, lock_version: 0 } } }, 200)
     }
     if (path === "/api/v1/auth/session" || path === "/api/v1/platform/root/session") return json(route, { error: { code: "authentication_required" } }, 401)
     return json(route, { error: { code: "not_found" } }, 404)
   })
 }
 
-function catalogPayload(products: unknown[]) {
+function catalogPayload(products: unknown[], variants: unknown[] = [], priceVersions: unknown[] = [], branchAssortment: unknown[] = []) {
   return { data: { type: "catalog_administration", id: brandId, attributes: {
     brand_id: brandId,
     branch_id: branchId,
     categories: [{ id: categoryId, brand_id: brandId, code: "NUOC-UONG", name: "Nước uống", position: 1, lifecycle_status: "active", lock_version: 0 }],
     products,
-    variants: [],
+    variants,
     modifier_groups: [],
     modifier_applications: [],
-    price_versions: [],
-    branch_assortment: [],
+    price_versions: priceVersions,
+    branch_assortment: branchAssortment,
     branch_menu: null,
     collection_bounds: { limits: {}, truncated: [] },
     policy_gates: { price_publication: "owner_decision_required", price_publication_decision: "CATALOG_EXACT_PRICE_PUBLICATION_AUTHORITY" },
