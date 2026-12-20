@@ -227,6 +227,7 @@ test("a connection failure preserves the create intent and blocks retry while it
   await refreshPosAuthorization(page)
   await page.goto("/pos")
   await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
+  await expect(page.getByRole("button").filter({ hasText: "Paginated Product 001" })).toBeVisible()
 
   try {
     await context.setOffline(true)
