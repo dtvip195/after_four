@@ -20,6 +20,35 @@ RSpec.describe "Identity sessions", type: :request do
     { "Origin" => "http://localhost:5173", "REMOTE_ADDR" => client_ip }
   end
 
+  it "discovers no session without changing protected endpoint authorization" do
+    get "/api/v1/auth/session-availability"
+    expect(response).to have_http_status(:no_content)
+    expect(response.headers["Cache-Control"]).to include("no-store")
+    expect(response.headers["Vary"]).to include("Cookie")
+    get "/api/v1/auth/session"
+    expect(response).to have_http_status(:unauthorized)
+    get "/api/v1/owner/session"
+    expect(response).to have_http_status(:unauthorized)
+  end
+
+  it "discovers a verified workforce session without exposing its identity" do
+    post "/api/v1/auth/session",
+      params: { brand_id: brand.id, username: user.username, password: password },
+      headers: origin_headers
+    expect(response).to have_http_status(:created)
+    get "/api/v1/auth/session-availability"
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body).to eq("kind" => "workforce")
+  end
+
+  it "does not treat a malformed cookie as an operational session" do
+    cookies[Rails.configuration.x.identity.session_cookie_name] = "invalid-test-cookie"
+    get "/api/v1/auth/session-availability"
+    expect(response).to have_http_status(:no_content)
+    get "/api/v1/auth/session"
+    expect(response).to have_http_status(:unauthorized)
+  end
+
   it "logs in with a generic safe response and an opaque protected cookie" do
     post "/api/v1/auth/session",
       params: {

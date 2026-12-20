@@ -5,6 +5,9 @@ version: 1
 # `api_authorization_route_evidence.yml`; a controller-wide suite is never
 # accepted as route-level proof.
 evidence:
+  operational_session_discovery:
+    spec: spec/requests/identity_sessions_spec.rb
+    identifier: discovers no session without changing protected endpoint authorization
   policy_action_matrix:
     spec: spec/policies/api/v1/authorization_policies_spec.rb
     identifier: binds every protected policy action to its declared authority contract and capability
@@ -93,6 +96,9 @@ controller_suites:
   api/v1/errors: { spec: spec/requests/api_error_response_spec.rb, identifier: API error responses }
 
 public_security_models:
+  session_discovery:
+    controls: verified session type only, no identities or authority, no-store response
+    evidence: [operational_session_discovery]
   public_credentials:
     controls: password verification, exact tenant identifier, failure throttling, no-store response
     evidence: [password_authentication, mobile_authentication]

@@ -93,6 +93,7 @@ async function mockOwnerPlatform(page: Page) {
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    if (path === "/api/v1/auth/session-availability") return sessionActive ? json(route, { kind: "owner" }) : route.fulfill({ status: 204 })
     if (path === "/api/v1/owner/session" && request.method() === "DELETE") {
       sessionActive = false
       return json(route, undefined, 204)

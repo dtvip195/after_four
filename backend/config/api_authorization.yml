@@ -2,6 +2,7 @@ version: 1
 
 authority_contracts:
   public_credentials: unauthenticated credential verification ingress
+  session_discovery: anonymous-safe operational session discovery without resource authority
   platform_root_ceremony: private managed-device Platform Root ceremony ingress
   invitation_token: expiring single-use tenant-bound invitation
   recovery_token: expiring single-use recovery token
@@ -26,6 +27,7 @@ controllers:
     isolation: authenticated actor and own opaque session
     actions:
       create: { authentication: public_credentials, public_reason: password sign-in ingress }
+      availability: { authentication: session_discovery, public_reason: anonymous-safe session type discovery }
       show: { authentication: identity_session, scope: false }
       destroy: { authentication: identity_session, scope: false }
 

@@ -40,6 +40,15 @@ RSpec.describe "Owner POS authorization", type: :request do
     @csrf = response.parsed_body.dig("session", "csrf_token")
   end
 
+  it "discovers an authenticated Owner session without exposing identity" do
+    get "/api/v1/auth/session-availability"
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body).to eq("kind" => "owner")
+    expect(response.headers["Cache-Control"]).to include("no-store")
+    get "/api/v1/owner/session"
+    expect(response).to have_http_status(:ok)
+  end
+
   it "requires the server-selected Branch and gives ownership unrestricted history in that Branch" do
     get "/api/v1/owner/session/branches", as: :json
     expect(response).to have_http_status(:ok), response.body

@@ -8,6 +8,20 @@ test("Manager tạo và gắn khách hàng bằng số điện thoại trong ph�
   await refreshPosAuthorization(page)
   await page.goto("/pos")
   await page.getByRole("button", { name: "Tạo đơn nháp" }).click()
+  await page.getByLabel("Tìm món").fill("Paginated Product 001")
+  await page.getByRole("button").filter({ hasText: "Paginated Product 001" }).click()
+  let releaseQuote: (() => void) | undefined
+  const quoteGate = new Promise<void>((resolve) => { releaseQuote = resolve })
+  await page.route("**/catalog-quotes", async (route) => {
+    await quoteGate
+    await route.continue()
+  })
+  await page.getByRole("button", { name: "Xác minh & thêm món" }).click()
+  await expect(page.getByRole("button", { name: "Thêm khách hàng" })).toBeDisabled()
+  releaseQuote?.()
+  await expect(page.getByRole("button", { name: "Thêm khách hàng" })).toBeEnabled()
+  await page.unroute("**/catalog-quotes")
+  await page.getByLabel("Tìm món").clear()
   await page.getByRole("button", { name: "Thêm khách hàng" }).click()
   const dialog = page.getByRole("dialog", { name: "Thêm khách hàng" })
   await expect(dialog).toBeVisible()

@@ -114,6 +114,7 @@ test("Stage E workspaces remain keyboard reachable without horizontal overflow",
 
 async function mockBusinessSession(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("after-four.csrf-token", "stage-e-browser-csrf"))
+  await page.route("**/api/v1/auth/session-availability", (route) => json(route, { kind: "workforce" }))
   await page.route("**/api/v1/auth/session", (route) => json(route, {
     session: {
       user_id: "user-stage-e",
@@ -159,6 +160,7 @@ async function mockOwnerSession(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("after-four.owner-csrf-token", "stage-e-owner-csrf"))
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url())
+    if (url.pathname === "/api/v1/auth/session-availability") return json(route, { kind: "owner" })
     if (url.pathname === "/api/v1/owner/session") {
       return json(route, {
         session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: null },

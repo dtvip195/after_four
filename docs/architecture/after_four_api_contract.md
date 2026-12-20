@@ -29,6 +29,14 @@ truth. This document records stable conventions and route families; it does not 
 | Owner — Brand Operational Session | `/api/v1/owner/authentication/verification`, `/api/v1/owner/session`, `/api/v1/owner/step-up/*` | Brand derived from active assignment; shared ordinary browser cookie category |
 | Platform Root | `/api/v1/platform/root/*` | Isolated singleton Root policy |
 
+`GET /api/v1/auth/session-availability` is an anonymous-safe discovery hint for ordinary
+browser sessions. It returns `204` when no valid operational session is available, or
+`200` with only `{ "kind": "owner" }` or `{ "kind": "workforce" }` after server-side
+session validation. Responses are `no-store` and vary by cookie. The hint provides no
+identity, capabilities, CSRF token, or resource authority; clients must use the protected
+session read and each operation remains independently authorized. Protected session reads
+continue to return `401` when unauthenticated. This surface does not discover Root sessions.
+
 Root PIN reset and TOTP recovery use separate `/platform/root/recovery/pin-reset*` and
 `/platform/root/recovery/totp*` families. Root-only WebAuthn routes are explicitly under
 `/platform/root/migration/webauthn/*`.
