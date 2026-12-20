@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
-import { Check, Minus, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { Check, Minus, Plus, Printer, RefreshCw, Trash2 } from "lucide-react"
+import { Link } from "react-router"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { CustomerOrderPanel } from "@/features/customers/components/customer-order-panel"
@@ -19,7 +21,7 @@ import { formatVnd } from "@/features/pos/lib/format-vnd"
 import { modifierSummary } from "@/features/pos/lib/modifier-summary"
 import { commandOutcomeStore } from "@/features/pos/lib/command-outcome-store"
 import { reconcileCommand } from "@/features/pos/command-reconciliation-api"
-import { readOrder } from "@/features/pos/order-api"
+import { changeTableReference, readOrder } from "@/features/pos/order-api"
 import { readPaymentStatus } from "@/features/pos/payment-api"
 
 import type { CommercialMenuItem } from "@/features/catalog/types/catalog"
@@ -49,7 +51,10 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
   const draftOutcome = outcomes.find((outcome) => outcome.idempotencyKey === draftKey && outcome.branchId === branch.id)
   const [channelDialogOpen, setChannelDialogOpen] = useState(false)
   const [pendingChannel, setPendingChannel] = useState(workspace.channel)
+  const [tableReferenceInput, setTableReferenceInput] = useState("")
+  const [savingTable, setSavingTable] = useState(false)
   const channelName = useId()
+  const tableInputId = useId()
   const [initialOrderId] = useState(workspace.orderId)
   const [restoreCreate] = useState(Boolean(workspace.orderId === null && workspace.createAttempted && !workspace.startDraft))
   const [restoredUnknown, setRestoredUnknown] = useState(false)
@@ -231,11 +236,79 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
     target?.scrollIntoView({ block: "nearest" })
   }, [active, configuring, focusVersion])
 
+  const activeChannel = order?.channel ?? workspace.channel
+  const activeTableReference = order?.tableReference ?? tableReferenceInput.trim()
+
+  useEffect(() => {
+    if (order?.tableReference !== undefined) {
+      setTableReferenceInput(order.tableReference ?? "")
+    }
+  }, [order?.tableReference])
+
+  const saveTableReference = useCallback(async () => {
+    if (!order || order.status !== "draft" || busy || savingTable || !commandReady) return
+    const nextTable = tableReferenceInput.trim() || null
+    if (nextTable === order.tableReference) return
+    setSavingTable(true)
+    try {
+      await runOrderMutation({
+        slot: "table-reference",
+        orderId: order.id,
+        fingerprint: `${order.version}:${nextTable ?? ""}`,
+        commandLabel: "Cập nhật số bàn",
+        resourceReference: order.orderNumber,
+        reconciliation: { operation: "order.table_reference.change", target: { kind: "order", order_id: order.id } },
+        operation: ({ branchId, order: latest, idempotencyKey }) => {
+          if (!latest) throw new Error("Không tìm thấy đơn.")
+          return changeTableReference(branchId, latest, nextTable, null, { idempotencyKey })
+        },
+        orderFromResult: (result) => result,
+      })
+    } catch {
+      // Order feedback displays any server rejection.
+    } finally {
+      setSavingTable(false)
+    }
+  }, [busy, commandReady, order, runOrderMutation, savingTable, tableReferenceInput])
+
   return <div ref={root} hidden={!active} className="space-y-3" aria-label="Nội dung đơn đang chọn">
-    <Button variant="outline" className="min-h-target" onClick={() => {
-      setPendingChannel(workspace.channel)
-      setChannelDialogOpen(true)
-    }}>{(order?.channel ?? workspace.channel) === "dine_in" ? "Ngồi tại bàn" : "Mang về"}</Button>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="outline" className="min-h-target" onClick={() => {
+        setPendingChannel(workspace.channel)
+        setChannelDialogOpen(true)
+      }}>{activeChannel === "dine_in" ? "Ngồi tại bàn" : "Mang về"}</Button>
+      {activeChannel === "dine_in" && (
+        editable && order ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Label htmlFor={tableInputId} className="sr-only">Số bàn</Label>
+            <Input
+              id={tableInputId}
+              className="min-h-target max-w-44"
+              placeholder="Số bàn (VD: Bàn 4)"
+              maxLength={80}
+              value={tableReferenceInput}
+              disabled={busy || savingTable || !commandReady}
+              onChange={(event) => setTableReferenceInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault()
+                  void saveTableReference()
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-target"
+              disabled={busy || savingTable || !commandReady || (tableReferenceInput.trim() || null) === order.tableReference}
+              onClick={() => void saveTableReference()}
+            >Lưu bàn</Button>
+          </div>
+        ) : activeTableReference ? (
+          <span className="rounded-md border px-3 py-1.5 text-sm font-medium">{activeTableReference}</span>
+        ) : null
+      )}
+    </div>
     <Dialog open={channelDialogOpen && active} onOpenChange={setChannelDialogOpen}>
       <DialogContent>
         <DialogHeader>
@@ -329,10 +402,17 @@ function OrderPanel({ order, payment, settlement, busy, commandReady, onQuantity
   onConfirm: () => void
   onCash: () => void
 }) {
+  const cashReceivedId = useId()
+  const [cashReceived, setCashReceived] = useState("")
   if (!order) return <p className="rounded-xl border p-4 text-sm text-muted-foreground">Chọn món trong thực đơn để bắt đầu.</p>
   const editable = order.status === "draft"
+  const totalAmount = BigInt(parseWholeVnd(order.total.amount) ?? "0")
+  const cashReceivedParsed = parseWholeVnd(cashReceived)
+  const cashReceivedBigInt = cashReceivedParsed !== null ? BigInt(cashReceivedParsed) : null
+  const cashDelta = cashReceivedBigInt !== null ? cashReceivedBigInt - totalAmount : null
+  const isSettled = Boolean(settlement || payment?.fullySettledAt)
   return <Card>
-    <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Phiên bản {order.version} · {order.channel === "takeaway" ? "Mang đi" : order.channel === "dine_in" ? "Tại quán" : "Kênh phục vụ không xác định"}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
+    <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Phiên bản {order.version} · {order.channel === "takeaway" ? "Mang đi" : order.channel === "dine_in" ? "Tại quán" : "Kênh phục vụ không xác định"}{order.tableReference ? ` · ${order.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
     <CardContent className="space-y-4">
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y">
         {order.items.map((item) => {
@@ -361,18 +441,52 @@ function OrderPanel({ order, payment, settlement, busy, commandReady, onQuantity
           onConfirm={onConfirm}
         ><Check />Xác nhận đơn</ConfirmCommandButton>
       </div>}
-      {order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid" && <ConfirmCommandButton
-        className="min-h-target w-full"
-        disabled={!commandReady || busy !== null}
-        title="Xác nhận đã nhận đủ tiền mặt?"
-        description={`Hành động này ghi nhận ${formatVnd(order.total.amount)} đã được thu và có thể cho phép chuyển đơn sang pha chế.`}
-        confirmLabel="Xác nhận đã thu tiền"
-        onConfirm={onCash}
-      ><Check />Xác nhận đủ tiền mặt</ConfirmCommandButton>}
+      {order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid" && <div className="space-y-3 border-t pt-4">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor={cashReceivedId}>Tiền khách đưa (VND)</Label>
+            <Button type="button" size="sm" variant="ghost" className="h-auto px-2 py-0.5 text-xs" onClick={() => setCashReceived(parseWholeVnd(order.total.amount) ?? "")}>Đúng số tiền</Button>
+          </div>
+          <Input
+            id={cashReceivedId}
+            inputMode="numeric"
+            placeholder={`Tối thiểu ${formatVnd(order.total.amount)}`}
+            value={cashReceived}
+            onChange={(event) => setCashReceived(event.target.value)}
+          />
+          {cashDelta !== null && (
+            <p className={cashDelta >= 0n ? "text-sm font-medium text-emerald-700 dark:text-emerald-400" : "text-sm font-medium text-destructive"}>
+              {cashDelta >= 0n
+                ? `Tiền thối lại: ${formatVnd(cashDelta.toString())}`
+                : `Còn thiếu: ${formatVnd((-cashDelta).toString())}`}
+            </p>
+          )}
+        </div>
+        <ConfirmCommandButton
+          className="min-h-target w-full"
+          disabled={!commandReady || busy !== null || (cashDelta !== null && cashDelta < 0n)}
+          title="Xác nhận đã nhận đủ tiền mặt?"
+          description={cashDelta !== null && cashDelta > 0n
+            ? `Khách đưa ${formatVnd(cashReceivedBigInt!.toString())} · Thối lại ${formatVnd(cashDelta.toString())}. Xác nhận ghi nhận ${formatVnd(order.total.amount)}.`
+            : `Hành động này ghi nhận ${formatVnd(order.total.amount)} đã được thu và có thể cho phép chuyển đơn sang pha chế.`}
+          confirmLabel="Xác nhận đã thu tiền"
+          onConfirm={onCash}
+        ><Check />Xác nhận đủ tiền mặt</ConfirmCommandButton>
+      </div>}
       {!settlement && payment?.fullySettledAt && <Alert role="status"><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>Đã ghi nhận {formatVnd(payment.amounts.successful.amount)}.</AlertDescription></Alert>}
       {settlement && <Alert role="status"><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>{settlementMethodLabel(settlement.method)} · {formatVnd(settlement.amount.amount)} · Pha chế {settlement.preparationStatus ? <OperationalStatusBadge status={settlement.preparationStatus} className="ml-1" /> : "đang chờ"}</AlertDescription></Alert>}
+      {isSettled && <Link
+        className="inline-flex min-h-target w-full items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        to={`/service?source_kind=customer_receipt&source_id=${order.id}`}
+      ><Printer className="size-4" aria-hidden="true" />In hóa đơn</Link>}
     </CardContent>
   </Card>
+}
+
+function parseWholeVnd(value: string): string | null {
+  const normalized = value.replace(/[.,\s]/g, "")
+  if (!/^(?:0|[1-9]\d*)$/.test(normalized)) return null
+  return normalized
 }
 
 function settlementMethodLabel(method: string) {

@@ -64,7 +64,7 @@ function CashSessionPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [actual, setActual] = useState("2000000")
+  const [actual, setActual] = useState("")
   const [reason, setReason] = useState("")
   const [incomingActorId, setIncomingActorId] = useState("")
   const [classification, setClassification] = useState("count_confirmed")
@@ -147,7 +147,7 @@ function CashSessionPage() {
       <Card>
         <CardHeader><CardTitle>Kiểm đếm và vòng đời</CardTitle><CardDescription>Số tiền dùng đơn vị VND. Bắt buộc có lý do khi chênh lệch khác 0.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
-          <Field label="Số tiền thực đếm" id={cashFieldIds.actual} error={fieldErrors.actual}><Input id={cashFieldIds.actual} inputMode="numeric" value={actual} onChange={(event) => { setActual(event.target.value); clearFieldError("actual") }} aria-invalid={Boolean(fieldErrors.actual)} aria-describedby={fieldErrors.actual ? `${cashFieldIds.actual}-error` : undefined} /></Field>
+          <Field label="Số tiền thực đếm" id={cashFieldIds.actual} error={fieldErrors.actual}><Input id={cashFieldIds.actual} inputMode="numeric" placeholder="Nhập số tiền thực đếm (VND)" value={actual} onChange={(event) => { setActual(event.target.value); clearFieldError("actual") }} aria-invalid={Boolean(fieldErrors.actual)} aria-describedby={fieldErrors.actual ? `${cashFieldIds.actual}-error` : undefined} /></Field>
           <Field label="Lý do / ghi chú bằng chứng" id={cashFieldIds.reason} error={fieldErrors.reason}><Textarea id={cashFieldIds.reason} value={reason} onChange={(event) => { setReason(event.target.value); clearFieldError("reason") }} aria-invalid={Boolean(fieldErrors.reason)} aria-describedby={fieldErrors.reason ? `${cashFieldIds.reason}-error` : undefined} /></Field>
           <div className="flex flex-wrap gap-2">
             {!session && <Button disabled={loading} onClick={() => { if (validate(["actual"])) void run("Ca tiền mặt đã mở.", () => openCashSession(branch.id, actualAmount!, reason.trim() || null, { idempotencyKey: idempotencyKey("cash-open") })) }}>Mở ca</Button>}
@@ -167,7 +167,7 @@ function CashSessionPage() {
       <Card>
         <CardHeader><CardTitle>Bàn giao quyền giữ quỹ</CardTitle><CardDescription>Người giữ quỹ hiện tại yêu cầu; chính người nhận mới phải chấp nhận.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
-          <Field label="UUID người nhận" id={cashFieldIds.incomingActor} error={fieldErrors.incomingActor}><Input id={cashFieldIds.incomingActor} value={incomingActorId} onChange={(event) => { setIncomingActorId(event.target.value); clearFieldError("incomingActor") }} aria-invalid={Boolean(fieldErrors.incomingActor)} aria-describedby={fieldErrors.incomingActor ? `${cashFieldIds.incomingActor}-error` : undefined} /></Field>
+          <Field label="Người nhận bàn giao" id={cashFieldIds.incomingActor} error={fieldErrors.incomingActor}><Input id={cashFieldIds.incomingActor} placeholder="Nhập mã nhân sự nhận bàn giao" value={incomingActorId} onChange={(event) => { setIncomingActorId(event.target.value); clearFieldError("incomingActor") }} aria-invalid={Boolean(fieldErrors.incomingActor)} aria-describedby={fieldErrors.incomingActor ? `${cashFieldIds.incomingActor}-error` : undefined} /><p className="text-xs text-muted-foreground">Chưa có API danh sách nhân sự theo chi nhánh; tạm nhập mã người nhận được cấp.</p></Field>
           <div className="flex flex-wrap gap-2">
             <Button disabled={loading} onClick={() => { if (validate(["actual", "incomingActor"])) void run("Đang chờ người nhận bàn giao.", () => requestCashHandover(branch.id, incomingActorId.trim(), actualAmount!, reason.trim() || null, { idempotencyKey: idempotencyKey("cash-handover") })) }}>Yêu cầu bàn giao</Button>
             {session?.pendingHandover && <Button variant="secondary" disabled={loading} onClick={() => void run("Bàn giao quyền giữ quỹ đã được chấp nhận.", () => acceptCashHandover(branch.id, session.pendingHandover!.id, { idempotencyKey: idempotencyKey("cash-handover-accept") }))}>Chấp nhận bàn giao</Button>}
@@ -183,7 +183,7 @@ function CashSessionPage() {
             <Field label="Hướng" id="movement-direction"><Select value={direction} onValueChange={(value) => setDirection(value as typeof direction)}><SelectTrigger id="movement-direction"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="1">+ tiền vào</SelectItem><SelectItem value="-1">− tiền ra</SelectItem></SelectContent></Select></Field>
           </div>
           <Field label="Phân loại nguồn" id={cashFieldIds.sourceClassification} error={fieldErrors.sourceClassification}><Input id={cashFieldIds.sourceClassification} value={sourceClassification} onChange={(event) => { setSourceClassification(event.target.value); clearFieldError("sourceClassification") }} aria-invalid={Boolean(fieldErrors.sourceClassification)} aria-describedby={fieldErrors.sourceClassification ? `${cashFieldIds.sourceClassification}-error` : undefined} /></Field>
-          {movementType === "correction" && <Field label="UUID chênh lệch liên kết" id={cashFieldIds.discrepancyId} error={fieldErrors.discrepancyId}><Input id={cashFieldIds.discrepancyId} value={discrepancyId} onChange={(event) => { setDiscrepancyId(event.target.value); clearFieldError("discrepancyId") }} aria-invalid={Boolean(fieldErrors.discrepancyId)} aria-describedby={fieldErrors.discrepancyId ? `${cashFieldIds.discrepancyId}-error` : undefined} /></Field>}
+          {movementType === "correction" && <Field label="Mã chênh lệch liên kết" id={cashFieldIds.discrepancyId} error={fieldErrors.discrepancyId}><Input id={cashFieldIds.discrepancyId} placeholder="Nhập mã chênh lệch cần điều chỉnh" value={discrepancyId} onChange={(event) => { setDiscrepancyId(event.target.value); clearFieldError("discrepancyId") }} aria-invalid={Boolean(fieldErrors.discrepancyId)} aria-describedby={fieldErrors.discrepancyId ? `${cashFieldIds.discrepancyId}-error` : undefined} /><p className="text-xs text-muted-foreground">Chưa có API danh sách chênh lệch của chi nhánh; tạm nhập mã chênh lệch.</p></Field>}
           <Field label="Tham chiếu bằng chứng" id={cashFieldIds.evidence} error={fieldErrors.evidence}><Input id={cashFieldIds.evidence} value={evidenceReference} onChange={(event) => { setEvidenceReference(event.target.value); clearFieldError("evidence") }} autoComplete="off" aria-invalid={Boolean(fieldErrors.evidence)} aria-describedby={fieldErrors.evidence ? `${cashFieldIds.evidence}-error` : undefined} /></Field>
           <div className="flex flex-wrap gap-2">
             <Button disabled={loading} onClick={() => { const fields: CashField[] = ["actual", "reason", "sourceClassification", "evidence"]; if (movementType === "correction") fields.push("discrepancyId"); if (!validate(fields, true)) return; void (async () => {

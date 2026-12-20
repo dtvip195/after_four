@@ -5,7 +5,7 @@ module IdentityPasswordRateLimiting
 
   SECURITY_RATE_LIMIT_STORE = ::Platform::SecurityRateLimitStore.build
   PASSWORD_IDENTIFIER_FAILURE_LIMIT = 10
-  PASSWORD_IP_FAILURE_LIMIT = 30
+  PASSWORD_IP_FAILURE_LIMIT = 100
   PASSWORD_FAILURE_WINDOW = 5.minutes
 
   private
@@ -37,13 +37,16 @@ module IdentityPasswordRateLimiting
       1,
       expires_in: PASSWORD_FAILURE_WINDOW
     )
+    if identifier_failures > PASSWORD_IDENTIFIER_FAILURE_LIMIT
+      return true
+    end
+
     ip_failures = SECURITY_RATE_LIMIT_STORE.increment(
       password_ip_failure_key,
       1,
       expires_in: PASSWORD_FAILURE_WINDOW
     )
-    identifier_failures > PASSWORD_IDENTIFIER_FAILURE_LIMIT ||
-      ip_failures > PASSWORD_IP_FAILURE_LIMIT
+    ip_failures > PASSWORD_IP_FAILURE_LIMIT
   end
 
   def password_identifier_failure_key
