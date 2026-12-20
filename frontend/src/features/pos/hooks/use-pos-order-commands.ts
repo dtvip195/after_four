@@ -22,29 +22,31 @@ type OrderMutationRunner = <T>(options: OrderMutationOptions<T>) => Promise<T>
 type PosOrderCommandsInput = Readonly<{
   branch: Readonly<{ id: string; name: string }>
   channel: string
+  tableReference?: string | null
   draftKey: string
   runOrderMutation: OrderMutationRunner
 }>
 
-function usePosOrderCommands({ branch, channel, draftKey, runOrderMutation }: PosOrderCommandsInput) {
+function usePosOrderCommands({ branch, channel, tableReference = null, draftKey, runOrderMutation }: PosOrderCommandsInput) {
   const createDraftCommand = useCallback(() => {
+    const normalizedTable = channel === "dine_in" ? (tableReference?.trim() || null) : null
     return runOrderMutation({
       slot: "create",
       idempotencyKey: draftKey,
       orderId: null,
-      fingerprint: `${branch.id}:${channel}`,
+      fingerprint: `${branch.id}:${channel}:${normalizedTable ?? ""}`,
       commandLabel: "Tạo đơn nháp",
       resourceReference: branch.name,
       reconciliation: { operation: "order.create", target: { kind: "branch", branch_id: branch.id } },
       operation: ({ branchId, idempotencyKey }) => createDraft(
         branchId,
         channel,
-        null,
+        normalizedTable,
         { idempotencyKey },
       ),
       orderFromResult: (result) => result,
     })
-  }, [branch, channel, draftKey, runOrderMutation])
+  }, [branch, channel, draftKey, runOrderMutation, tableReference])
 
   const addItemCommand = useCallback((
     order: OrderOperation, item: CommercialMenuItem, selections: Record<string, string[]>, note: string,
