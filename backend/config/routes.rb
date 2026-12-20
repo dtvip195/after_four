@@ -29,6 +29,7 @@ Rails.application.routes.draw do
       if %w[runtime combined].include?(process_role)
         namespace :auth do
           resource :session, only: %i[show destroy]
+          get "session-availability", to: "sessions#availability"
         end
         get "auth/session/branches", to: "workforce_branch_sessions#index"
         patch "auth/session/branch", to: "workforce_branch_sessions#update"

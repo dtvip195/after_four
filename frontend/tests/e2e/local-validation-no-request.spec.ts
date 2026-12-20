@@ -5,6 +5,10 @@ test("authentication and Root ceremonies reject malformed local input without mu
   let mutationRequests = 0
   await page.route("**/api/v1/**", async (route) => {
     if (route.request().method() !== "GET") mutationRequests += 1
+    if (new URL(route.request().url()).pathname === "/api/v1/auth/session-availability") {
+      await route.fulfill({ status: 204 })
+      return
+    }
     await route.fulfill({ status: 401, json: { error: { code: "authentication_required" } } })
   })
 
@@ -51,6 +55,10 @@ test("invitation and recovery forms explain invalid input without mutation reque
   let mutationRequests = 0
   await page.route("**/api/v1/**", async (route) => {
     if (route.request().method() !== "GET") mutationRequests += 1
+    if (new URL(route.request().url()).pathname === "/api/v1/auth/session-availability") {
+      await route.fulfill({ status: 204 })
+      return
+    }
     await route.fulfill({ status: 422, json: { error: { code: "invalid_request", message: messages.common.errors.invalid_request } } })
   })
 

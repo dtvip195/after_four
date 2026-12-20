@@ -55,6 +55,27 @@ module Api
           head :forbidden
         end
 
+        # This is a discovery hint only. Protected session reads and operations
+        # still authenticate and authorize independently on every request.
+        def availability
+          response.headers["Vary"] = "Cookie"
+          workforce_cookie = cookies[identity_session_cookie_name].presence ||
+            cookies[Rails.configuration.x.identity.legacy_workforce_session_cookie_name].presence
+          owner_cookie = cookies[identity_session_cookie_name].presence ||
+            cookies[Rails.configuration.x.platform_auth.legacy_owner_session_cookie_name].presence
+
+          if workforce_cookie && IdentityComposition.validate_session_use_case.call(cookie_value: workforce_cookie)
+            return render json: { kind: "workforce" }
+          end
+          if owner_cookie && OwnerIdentityComposition.authentication_use_case.call(
+            operation: :authenticate_session, cookie_value: owner_cookie
+          ).success?
+            return render json: { kind: "owner" }
+          end
+
+          head :no_content
+        end
+
         def destroy
           IdentityComposition.sign_out_use_case.call(
             cookie_value: identity_session_value

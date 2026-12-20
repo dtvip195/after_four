@@ -20,6 +20,7 @@ test.beforeEach(async ({ page }) => {
     sessionStorage.setItem("after-four.csrf-token", "stage-c-browser-csrf")
     window.print = () => undefined
   })
+  await page.route("**/api/v1/auth/session-availability", (route) => json(route, { kind: "workforce" }))
   await page.route("**/api/v1/auth/session", (route) => json(route, {
     session: {
       user_id: "user-stage-c",

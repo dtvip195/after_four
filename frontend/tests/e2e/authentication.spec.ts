@@ -8,6 +8,27 @@ import {
   loadCatalogContext,
 } from "./catalog-test-support"
 
+test("anonymous sign-in loads without unnecessary session errors and restores a real session", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  const consoleErrors: string[] = []
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text())
+  })
+  await page.goto("/sign-in")
+  await expect(page.getByRole("heading", { name: "Đăng nhập vận hành" })).toBeVisible()
+  await page.waitForLoadState("networkidle")
+  expect(consoleErrors).toEqual([])
+
+  await signIn(page, fixture)
+  await loadCatalogContext(page)
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toBeVisible()
+  const newTab = await page.context().newPage()
+  await newTab.goto("/menu")
+  await expect(newTab.getByRole("heading", { name: "Thực đơn thương mại" })).toBeVisible()
+  await newTab.close()
+})
+
 test("the internal Design System requires an authenticated session", async ({ page }) => {
   const fixture = seedCatalogFixture()
 
@@ -82,6 +103,28 @@ test("a real authenticated session is rejected on its next protected request aft
   await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toHaveCount(0)
 })
 
+test("an expiry event invalidates an in-flight session discovery", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  let release: (() => void) | undefined
+  let captured: (() => void) | undefined
+  const ready = new Promise<void>((resolve) => { captured = resolve })
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  await page.route("**/api/v1/auth/session-availability", async (route) => {
+    const response = await route.fetch()
+    captured?.()
+    await gate
+    await route.fulfill({ response })
+  })
+  await page.goto("/menu")
+  await ready
+  await page.evaluate(() => window.dispatchEvent(new Event("after-four:session-expired")))
+  await expect(page).toHaveURL(/\/sign-in$/)
+  release?.()
+  await page.waitForLoadState("networkidle")
+  await expect(page).toHaveURL(/\/sign-in$/)
+})
+
 test("a session bootstrap response that started before sign-in cannot clear the new session", async ({ page }) => {
   const fixture = seedCatalogFixture()
   let holdBootstrap = true
@@ -90,7 +133,7 @@ test("a session bootstrap response that started before sign-in cannot clear the 
   const bootstrapResponseReady = new Promise<void>((resolve) => { capturedBootstrap = resolve })
   const bootstrapRelease = new Promise<void>((resolve) => { releaseBootstrap = resolve })
 
-  await page.route("**/api/v1/auth/session", async (route) => {
+  await page.route("**/api/v1/auth/session-availability", async (route) => {
     if (route.request().method() !== "GET" || !holdBootstrap || capturedBootstrap === undefined) {
       await route.continue()
       return

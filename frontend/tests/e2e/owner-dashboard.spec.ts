@@ -130,6 +130,7 @@ async function mockOwnerApi(page: Page, input: {
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    if (path === "/api/v1/auth/session-availability") return input.sessionActive() ? json(route, { kind: "owner" }) : route.fulfill({ status: 204 })
     if (path === "/api/v1/owner/session") {
       return json(route, input.sessionActive()
         ? { session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: null } }

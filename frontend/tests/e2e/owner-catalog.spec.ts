@@ -116,6 +116,7 @@ async function mockOwnerCatalog(page: Page, options: CatalogOptions = {}) {
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    if (path === "/api/v1/auth/session-availability") return route.fulfill({ json: { kind: "owner" } })
     if (path === "/api/v1/owner/session") return json(route, { session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: branchId } })
     if (path === "/api/v1/owner/dashboard") return json(route, { brand: { id: brandId, name: "After four", slug: "after-four", status: "active" }, branches: { total: 1, active: 1, suspended: 0, closed: 0, items: [{ id: branchId, name: "Hai Bà Trưng", timezone_name: "Asia/Ho_Chi_Minh", status: "active" }] }, workforce: { total: 0, managers: 0, staff: 0, active: 0, inactive: 0 }, permissions: { profiles: 0, published_profiles: 0, assigned_memberships: 0, unassigned_accounts: 0 } })
     if (path === "/api/v1/owner/session/branches") return json(route, { data: { type: "owner_branch_context", id: "owner-branch-context", attributes: { selected_branch_id: branchId, version: 1, role_key: "owner", capability_codes: [], branches: [{ id: branchId, name: "Hai Bà Trưng", timezone_name: "Asia/Ho_Chi_Minh" }] } } })

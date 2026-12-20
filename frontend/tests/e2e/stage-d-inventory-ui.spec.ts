@@ -9,6 +9,7 @@ const effectiveCapabilities = ["pos.inventory.read"]
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("after-four.csrf-token", "stage-d-browser-csrf"))
+  await page.route("**/api/v1/auth/session-availability", (route) => json(route, { kind: "workforce" }))
   await page.route("**/api/v1/auth/session", (route) => json(route, {
     session: {
       user_id: "user-stage-d",

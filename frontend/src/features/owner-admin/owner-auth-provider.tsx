@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { clearOwnerCsrf, hasOwnerCsrf, readOwnerSession, signInOwner, signOutOwner } from "@/features/owner-admin/owner-api"
 import { OwnerAuthContext } from "@/features/owner-admin/owner-auth-context"
 import { OperationEpoch } from "@/lib/operation-epoch"
+import { discoverOperationalSession, invalidateOperationalSessionDiscovery } from "@/lib/operational-session-discovery"
 
 import type { OwnerSession } from "@/features/owner-admin/owner-auth-context"
 import type { ReactNode } from "react"
@@ -25,7 +26,9 @@ function OwnerAuthProvider({ children }: { children: ReactNode }) {
     const requestEpoch = epoch.begin()
     const controller = new AbortController()
     restoreController.current = controller
-    void readOwnerSession({ signal: controller.signal })
+    void discoverOperationalSession()
+      .then((kind) => kind === "owner" && !controller.signal.aborted
+        ? readOwnerSession({ signal: controller.signal }) : null)
       .then((value) => { if (epoch.isCurrent(requestEpoch)) setSession(value) })
       .catch(() => {
         if (!controller.signal.aborted && epoch.isCurrent(requestEpoch)) setSession(null)
@@ -38,13 +41,21 @@ function OwnerAuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
   useEffect(() => {
-    const expire = () => { clearOwnerCsrf(); setSession(null) }
+    const expire = () => {
+      operationEpoch.current.invalidate()
+      invalidateOperationalSessionDiscovery()
+      restoreController.current?.abort()
+      clearOwnerCsrf()
+      setSession(null)
+      setLoading(false)
+    }
     window.addEventListener("after-four:owner-session-expired", expire)
     return () => window.removeEventListener("after-four:owner-session-expired", expire)
   }, [])
   const value = useMemo(() => ({ session, loading, commandReady: hasOwnerCsrf(),
     signIn: async (brandId: string, ownerId: string, password: string) => {
       const requestEpoch = operationEpoch.current.begin()
+      invalidateOperationalSessionDiscovery()
       restoreController.current?.abort()
       await enqueueCommand(async () => {
         const next = await signInOwner(brandId, ownerId, password)
@@ -56,6 +67,7 @@ function OwnerAuthProvider({ children }: { children: ReactNode }) {
     },
     signOut: async () => {
       const requestEpoch = operationEpoch.current.begin()
+      invalidateOperationalSessionDiscovery()
       restoreController.current?.abort()
       return enqueueCommand(async () => {
         await signOutOwner()

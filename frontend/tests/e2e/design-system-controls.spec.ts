@@ -52,6 +52,7 @@ async function renderedColors(control: Locator) {
 test("shared button variants remain visible, focusable, and responsive", async ({ page }) => {
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname
+    if (path === "/api/v1/auth/session-availability") return route.fulfill({ json: { kind: "workforce" } })
     if (path === "/api/v1/auth/session") {
       await route.fulfill({ json: { session: {
         user_id: "00000000-0000-4000-8000-000000000002",

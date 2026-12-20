@@ -4,6 +4,7 @@ import { ApiError, clearCsrfToken, hasCsrfToken } from "@/lib/api-client"
 import { readSession, signIn as requestSignIn, signOut as requestSignOut } from "@/features/auth/auth-api"
 import { AuthContext } from "@/features/auth/auth-context"
 import { OperationEpoch } from "@/lib/operation-epoch"
+import { discoverOperationalSession, invalidateOperationalSessionDiscovery } from "@/lib/operational-session-discovery"
 
 import type { AuthContextValue } from "@/features/auth/auth-context"
 import type { AuthSession } from "@/features/auth/types/auth"
@@ -27,7 +28,9 @@ function AuthProvider({ children }: { children: ReactNode }) {
     const requestEpoch = epoch.begin()
     const controller = new AbortController()
     restoreController.current = controller
-    void readSession({ signal: controller.signal })
+    void discoverOperationalSession()
+      .then((kind) => kind === "workforce" && !controller.signal.aborted
+        ? readSession({ signal: controller.signal }) : null)
       .then((value) => {
         if (epoch.isCurrent(requestEpoch)) setSession(value)
       })
@@ -50,8 +53,12 @@ function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const expire = () => {
+      operationEpoch.current.invalidate()
+      invalidateOperationalSessionDiscovery()
+      restoreController.current?.abort()
       clearCsrfToken()
       setSession(null)
+      setLoading(false)
     }
     window.addEventListener("after-four:session-expired", expire)
     return () => window.removeEventListener("after-four:session-expired", expire)
@@ -64,6 +71,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
       commandReady: hasCsrfToken(),
       signIn: async (input) => {
         const requestEpoch = operationEpoch.current.begin()
+        invalidateOperationalSessionDiscovery()
         restoreController.current?.abort()
         return enqueueCommand(async () => {
           const authenticatedSession = await requestSignIn(input)
@@ -76,6 +84,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
       },
       signOut: async () => {
         const requestEpoch = operationEpoch.current.begin()
+        invalidateOperationalSessionDiscovery()
         restoreController.current?.abort()
         return enqueueCommand(async () => {
           await requestSignOut()
