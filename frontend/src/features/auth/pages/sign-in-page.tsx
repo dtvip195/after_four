@@ -33,14 +33,14 @@ function SignInPage() {
   if (session) return <Navigate to={requestedDestination ?? "/start"} replace />
 
   return (
-    <main className="grid min-h-svh place-items-center bg-[radial-gradient(circle_at_top_left,var(--brand-beige),transparent_42%)] p-4 sm:p-8">
+    <main className="grid min-h-svh place-items-center bg-[radial-gradient(circle_at_top_left,var(--brand-sky),transparent_42%)] p-4 sm:p-8">
       <Card className="w-full max-w-md shadow-lg">
         <CardHeader className="space-y-4">
           <div className="flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
             <Coffee aria-hidden="true" />
           </div>
           <div>
-            <p className="text-meta font-bold tracking-label text-brand-clay">AFTER FOUR</p>
+            <p className="text-meta font-bold tracking-label text-primary">AFTER FOUR</p>
             <h1 className="mt-1 font-heading text-page font-medium">Đăng nhập vận hành</h1>
             <CardDescription>Dùng phiên danh tính hiện có; ứng dụng không tự suy diễn quyền.</CardDescription>
           </div>

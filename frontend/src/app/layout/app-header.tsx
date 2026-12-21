@@ -64,7 +64,7 @@ function AppHeader({ pageTitle, posWorkspace = false, operationalWorkspace = fal
           aria-label={`AFTER FOUR · ${pageTitle}`}
           className="flex w-[8.5rem] shrink-0 flex-col rounded-md px-1 py-1 outline-none transition-colors hover:bg-primary-foreground/10 focus-visible:ring-2 focus-visible:ring-primary-foreground/80 focus-visible:ring-offset-2 focus-visible:ring-offset-primary sm:w-[9.5rem]"
         >
-          <span className={operationalWorkspace ? "text-meta font-bold tracking-label text-primary-foreground" : "text-meta font-bold tracking-label text-brand-clay"}>
+          <span className={operationalWorkspace ? "text-meta font-bold tracking-label text-primary-foreground" : "text-meta font-bold tracking-label text-primary"}>
             AFTER FOUR
           </span>
           <span className="truncate text-sm font-semibold sm:text-base">{pageTitle}</span>

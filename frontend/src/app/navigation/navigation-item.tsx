@@ -37,7 +37,7 @@ function NavigationItem({ item, mode, onNavigate }: NavigationItemProps) {
             aria-hidden="true"
             className={cn(
               "absolute inset-y-2 left-0 w-0.5 rounded-full bg-transparent",
-              isActive && (mode === "top" ? "bg-primary-foreground" : "bg-brand-clay")
+              isActive && (mode === "top" ? "bg-primary-foreground" : "bg-primary")
             )}
           />
           <Icon aria-hidden="true" className="size-5 shrink-0" />

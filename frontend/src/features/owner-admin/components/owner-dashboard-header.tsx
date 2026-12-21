@@ -45,7 +45,7 @@ function OwnerDashboardHeader({
         <OwnerDashboardMobileNavigation />
 
         <div className="min-w-0 flex-1 xl:flex-none">
-          <p className="truncate text-[0.6875rem] font-bold tracking-[0.16em] text-brand-clay uppercase">AFTER FOUR</p>
+          <p className="truncate text-[0.6875rem] font-bold tracking-[0.16em] text-primary uppercase">AFTER FOUR</p>
           <p className="truncate text-sm font-semibold sm:mt-0.5 sm:text-base">Nền tảng chủ sở hữu</p>
         </div>
 

@@ -124,7 +124,7 @@ function CashSessionPage() {
 
   return <div className="space-y-6">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div><p className="text-meta font-bold tracking-label text-brand-clay">TIỀN MẶT · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Ca tiền mặt và quyền giữ ngăn kéo</h1><p className="mt-1 text-sm text-muted-foreground">Một ngăn kéo dùng chung, một người giữ quỹ tại một thời điểm. Mọi biến động và chênh lệch được giữ lại.</p></div>
+      <div><p className="text-meta font-bold tracking-label text-primary">TIỀN MẶT · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Ca tiền mặt và quyền giữ ngăn kéo</h1><p className="mt-1 text-sm text-muted-foreground">Một ngăn kéo dùng chung, một người giữ quỹ tại một thời điểm. Mọi biến động và chênh lệch được giữ lại.</p></div>
       <Button variant="outline" className="min-h-target self-start" disabled={loading} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>
     </header>
     <OperationFeedback error={error} />

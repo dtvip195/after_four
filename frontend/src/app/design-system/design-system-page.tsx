@@ -31,7 +31,7 @@ function DesignSystemPage() {
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-meta font-bold tracking-label text-brand-clay">
+                    <p className="text-meta font-bold tracking-label text-primary">
                       AFTER FOUR
                     </p>
                     <Badge variant="outline">Internal playground</Badge>

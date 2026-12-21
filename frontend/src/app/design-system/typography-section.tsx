@@ -41,7 +41,7 @@ function TypographySection() {
           >
             <div className="space-y-6 rounded-xl border bg-card p-5 sm:p-6">
               <div>
-                <p className="text-meta font-semibold tracking-label text-brand-clay">
+                <p className="text-meta font-semibold tracking-label text-primary">
                   DISPLAY · 32/40
                 </p>
                 <p className="mt-2 text-display font-bold tracking-heading">

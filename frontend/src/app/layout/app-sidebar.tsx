@@ -18,7 +18,7 @@ function AppSidebar() {
           <Coffee aria-hidden="true" className="size-5" />
         </span>
         <span className="hidden min-w-0 lg:block">
-          <span className="block text-meta font-bold tracking-label text-brand-clay">
+          <span className="block text-meta font-bold tracking-label text-primary">
             AFTER FOUR
           </span>
           <span className="mt-0.5 block truncate text-xs text-muted-foreground">

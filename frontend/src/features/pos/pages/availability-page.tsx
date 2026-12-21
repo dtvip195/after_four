@@ -85,7 +85,7 @@ function AvailabilityPage() {
 
   return <div className="space-y-5">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div><p className="text-meta font-bold tracking-label text-brand-clay">KHẢ DỤNG · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Tạm hết món nhanh</h1><p className="mt-1 text-sm text-muted-foreground">Trạng thái Chi nhánh là nguồn chính thức; không gỡ thực đơn đã công bố và không thay đổi các Đơn hàng đã nhận.</p></div>
+      <div><p className="text-meta font-bold tracking-label text-primary">KHẢ DỤNG · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Tạm hết món nhanh</h1><p className="mt-1 text-sm text-muted-foreground">Trạng thái Chi nhánh là nguồn chính thức; không gỡ thực đơn đã công bố và không thay đổi các Đơn hàng đã nhận.</p></div>
       <Button variant="outline" className="min-h-target" disabled={loading} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>
     </header>
     {!commandReady && <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để gửi lệnh. Khả năng xem hoặc thay đổi phụ thuộc Hồ sơ Quyền hạn tại Chi nhánh đang chọn.</AlertDescription></Alert>}

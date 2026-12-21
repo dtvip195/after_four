@@ -147,7 +147,7 @@ function KitchenPage() {
 
   return <div className="space-y-5">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div><p className="text-meta font-bold tracking-label text-brand-clay">PHA CHẾ · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Hàng đợi pha chế</h1><p className="mt-1 text-sm text-muted-foreground">Phiếu được tạo từ bàn giao sau thanh toán; màn hình không nhận quyền nhân sự nội bộ.</p></div>
+      <div><p className="text-meta font-bold tracking-label text-primary">PHA CHẾ · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Hàng đợi pha chế</h1><p className="mt-1 text-sm text-muted-foreground">Phiếu được tạo từ bàn giao sau thanh toán; màn hình không nhận quyền nhân sự nội bộ.</p></div>
       <div className="flex flex-wrap gap-2">
         <Select value={status} onValueChange={(value) => setStatus(value as typeof status)}><SelectTrigger className="min-h-target w-44" aria-label="Lọc phiếu"><SelectValue /></SelectTrigger><SelectContent>{statuses.map((value) => <SelectItem key={value} value={value}>{value === "all" ? "Tất cả trạng thái" : operationalStatusLabel(value)}</SelectItem>)}</SelectContent></Select>
         <Button variant="outline" className="min-h-target" disabled={loading} aria-busy={loading} onClick={() => { void reloadList(); if (ticket) void openTicket(ticket.id) }}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>
