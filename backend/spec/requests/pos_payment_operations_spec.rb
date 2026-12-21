@@ -1274,7 +1274,7 @@ RSpec.describe "POS Payment operations API", type: :request do
       params: { brand_id: brand.id, username: user.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    cookie = session_cookie_from(response)
     csrf = response.parsed_body.dig("session", "csrf_token")
     membership = user == owner ? workforce_membership : reviewer_workforce_membership
     select_permission_profile_branch(membership:, csrf_token: csrf, cookie:)

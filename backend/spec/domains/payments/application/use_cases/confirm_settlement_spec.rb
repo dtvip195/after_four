@@ -110,6 +110,16 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
     def complete(**); end
   end
 
+  class CommitRecordingUnitOfWork
+    attr_reader :committed
+
+    def call
+      result = yield(self)
+      @committed = true
+      result
+    end
+  end
+
   class RecordingLoyaltyGateway
     attr_reader :earning
 
@@ -162,6 +172,38 @@ RSpec.describe Payments::Application::UseCases::ConfirmSettlement do
       order: order, payment: payment, actor_id: order.created_by_actor_id,
       occurred_at: now + 60
     )
+  end
+
+  it "notifies intake only after the settlement unit of work has committed" do
+    now = Time.utc(2026, 11, 26, 9, 0, 0)
+    order = confirmed_order(now: now)
+    unit_of_work = CommitRecordingUnitOfWork.new
+    notified_after_commit = false
+    notifier = -> { notified_after_commit = unit_of_work.committed }
+
+    result = described_class.new(
+      order_gateway: InMemoryOrderGateway.new(order),
+      payment_repository: InMemoryPaymentRepository.new(unpaid_payment(order:, now:)),
+      preparation_gateway: InMemoryPreparationGateway.new,
+      review_case_gateway: InMemoryReviewCaseGateway.new,
+      audit_log: RecordingPaymentAuditLog.new,
+      unit_of_work:,
+      settlement_transition_boundary: InMemorySettlementTransitionBoundary.new,
+      loyalty_gateway: RecordingLoyaltyGateway.new,
+      id_generator: -> { SecureRandom.uuid },
+      clock: -> { now + 60 },
+      dispatch_intake_notifier: notifier
+    ).call(
+      method: "cash",
+      order_id: order.id.to_s,
+      actor_id: order.created_by_actor_id,
+      amount: 80_000,
+      currency_code: "VND",
+      idempotency_key: "application-cash-after-commit"
+    )
+
+    expect(result.preparation_dispatch).to be_present
+    expect(notified_after_commit).to be(true)
   end
 
   def confirmed_order(now:)

@@ -52,11 +52,12 @@ module Preparation
           @failure_reference_generator = failure_reference_generator
         end
 
-        def list(branch_reference:, status:, cursor:, limit:, visibility_scope:)
-          validate_list_input!(branch_reference, status, cursor, limit, visibility_scope)
+        def list(branch_reference:, status:, cursor:, limit:, visibility_scope:, updated_since: nil)
+          validate_list_input!(branch_reference, status, cursor, limit, visibility_scope, updated_since)
           relation = apply_visibility_scope(visible_operational_scope, visibility_scope)
             .where(preparation_tickets: { branch_id: branch_reference.value })
           relation = relation.where(preparation_tickets: { status: status }) if status
+          relation = relation.where("preparation_tickets.updated_at > ?", updated_since) if updated_since
           if cursor
             relation = relation.where(
               "preparation_tickets.created_at > :created_at OR " \
@@ -158,7 +159,7 @@ module Preparation
           )
         end
 
-        def validate_list_input!(branch_reference, status, cursor, limit, visibility_scope)
+        def validate_list_input!(branch_reference, status, cursor, limit, visibility_scope, updated_since)
           raise ArgumentError, "branch_reference must be typed" unless branch_reference.instance_of?(BranchReference)
           validate_visibility_scope!(visibility_scope, branch_reference)
           unless status.nil? || Domain::Aggregates::PreparationTicket::STATUSES.include?(status)
@@ -171,6 +172,7 @@ module Preparation
               limit.between?(1, Application::Contracts::PreparationTicketPageRequest::MAX_LIMIT + 1)
             raise ArgumentError, "limit is invalid"
           end
+          raise ArgumentError, "updated_since must be a timestamp" if updated_since && !updated_since.respond_to?(:iso8601)
         end
 
         def validate_find_input!(branch_reference, ticket_reference, visibility_scope)

@@ -793,7 +793,7 @@ RSpec.describe "POS Order read API", type: :request do
       },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    cookie = session_cookie_from(response)
     csrf = response.parsed_body.dig("session", "csrf_token")
     select_permission_profile_branch(membership:, csrf_token: csrf, cookie:)
     cookie

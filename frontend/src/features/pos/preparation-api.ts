@@ -60,11 +60,12 @@ function decodeTicket(value: unknown): PreparationTicket {
 
 async function readPreparationTickets(
   branchId: string,
-  input: { after?: string | null; status?: string; signal?: AbortSignal } = {}
+  input: { after?: string | null; status?: string; updatedSince?: string | null; signal?: AbortSignal } = {}
 ): Promise<Page<PreparationTicketSummary>> {
   const query = new URLSearchParams({ "page[limit]": "50" })
   if (input.after) query.set("page[after]", input.after)
   if (input.status) query.set("filter[status]", input.status)
+  if (input.updatedSince) query.set("filter[updated_since]", input.updatedSince)
   const root = envelope(await apiRequest(`/api/v1/branches/${branchId}/preparation-tickets?${query}`, { signal: input.signal }))
   return { items: array(root.data).map(decodeTicketSummaryResource), ...pageMeta(root.meta) }
 }

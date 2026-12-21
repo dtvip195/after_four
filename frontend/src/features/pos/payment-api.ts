@@ -1,7 +1,7 @@
 import { ApiRepresentationError, apiRequest } from "@/lib/api-client"
 import { array, boolean, envelope, optionalString, pageMeta, record, resource, string } from "@/lib/contract-decoder"
 import { decodeMoney } from "@/features/pos/lib/decode-money"
-import { sensitiveCommandHeaders } from "@/features/pos/lib/action-step-up"
+import { idempotencyHeaders } from "@/features/pos/lib/idempotency-headers"
 
 import type {
   BankTransferInstructions,
@@ -157,12 +157,7 @@ async function recordPaymentEvidence(
     observed_at: input.observedAt,
   }
   const headers = source === "bank-observations"
-    ? await sensitiveCommandHeaders(branchId, "pos.payments.bank.observe", {
-      resource_type: "order_payment",
-      resource_reference: orderId,
-      approval_decision: "observe",
-      attributes: data,
-    }, options.idempotencyKey)
+    ? idempotencyHeaders(options)
     : commandHeaders(options)
   return decodeReconciliation(await apiRequest(
     `/api/v1/branches/${branchId}/orders/${orderId}/payment-evidence/${source}`,
@@ -183,17 +178,7 @@ async function decideReconciliation(
   reasonCode: string | null,
   options: CommandOptions
 ) {
-  const approvalDecision = decision === "approvals"
-    ? "approve"
-    : decision === "rejections" ? "rejected" : "reopened"
-  const attributes: Record<string, string | null> = { order_id: orderId }
-  if (decision !== "approvals") attributes.reason_code = reasonCode
-  const headers = await sensitiveCommandHeaders(branchId, "pos.payments.reconciliation.approve", {
-    resource_type: "payment_reconciliation_case",
-    resource_reference: caseId,
-    approval_decision: approvalDecision,
-    attributes,
-  }, options.idempotencyKey)
+  const headers = idempotencyHeaders(options)
   return decodeReconciliation(await apiRequest(
     `/api/v1/branches/${branchId}/orders/${orderId}/payment-reconciliation-cases/${caseId}/${decision}`,
     {
@@ -244,12 +229,7 @@ function requestRefund(branchId: string, orderId: string, amount: string, option
 }
 
 async function approveRefund(branchId: string, orderId: string, refundId: string, options: CommandOptions) {
-  const headers = await sensitiveCommandHeaders(branchId, "pos.payments.refund.approve", {
-    resource_type: "payment_refund",
-    resource_reference: refundId,
-    approval_decision: "approve",
-    attributes: { order_id: orderId },
-  }, options.idempotencyKey)
+  const headers = idempotencyHeaders(options)
   return refundCommand(
     `/api/v1/branches/${branchId}/orders/${orderId}/refunds/${refundId}/approvals`,
     undefined,
@@ -262,12 +242,7 @@ async function executeRefund(branchId: string, orderId: string, refundId: string
     ...(input.evidenceDigest ? { evidence_digest: input.evidenceDigest } : {}),
     ...(input.externalReference ? { external_reference: input.externalReference } : {}),
   }
-  const headers = await sensitiveCommandHeaders(branchId, "pos.payments.refund.execute", {
-    resource_type: "payment_refund",
-    resource_reference: refundId,
-    approval_decision: "execute",
-    attributes: { order_id: orderId, ...data },
-  }, options.idempotencyKey)
+  const headers = idempotencyHeaders(options)
   return refundCommand(
     `/api/v1/branches/${branchId}/orders/${orderId}/refunds/${refundId}/executions`,
     { data },
@@ -276,12 +251,7 @@ async function executeRefund(branchId: string, orderId: string, refundId: string
 }
 
 async function beginRefundExecution(branchId: string, orderId: string, refundId: string, options: CommandOptions) {
-  const headers = await sensitiveCommandHeaders(branchId, "pos.payments.refund.execute", {
-    resource_type: "payment_refund",
-    resource_reference: refundId,
-    approval_decision: "execute",
-    attributes: { order_id: orderId },
-  }, options.idempotencyKey)
+  const headers = idempotencyHeaders(options)
   return refundCommand(
     `/api/v1/branches/${branchId}/orders/${orderId}/refunds/${refundId}/executions`,
     { data: {} },
@@ -290,12 +260,7 @@ async function beginRefundExecution(branchId: string, orderId: string, refundId:
 }
 
 async function failRefund(branchId: string, orderId: string, refundId: string, reasonCode: string, options: CommandOptions) {
-  const headers = await sensitiveCommandHeaders(branchId, "pos.payments.refund.execute", {
-    resource_type: "payment_refund",
-    resource_reference: refundId,
-    approval_decision: "record_failure",
-    attributes: { order_id: orderId, failure_reason: reasonCode },
-  }, options.idempotencyKey)
+  const headers = idempotencyHeaders(options)
   return refundCommand(
     `/api/v1/branches/${branchId}/orders/${orderId}/refunds/${refundId}/execution-failures`,
     { data: { reason_code: reasonCode } },

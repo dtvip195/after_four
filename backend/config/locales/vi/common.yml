@@ -27,6 +27,7 @@ vi:
       invalid_quantity: Số lượng không hợp lệ.
       invalid_state_transition: Không thể chuyển sang trạng thái yêu cầu.
       invalid_time: Thời gian không hợp lệ.
+      invalid_window: Khoảng thời gian báo cáo không hợp lệ.
       reason_required: Vui lòng nhập lý do.
       trusted_actor_required: Không thể xác minh tài khoản thực hiện thao tác.
       conflict: Thao tác xung đột với dữ liệu hiện tại. Vui lòng tải lại thông tin.

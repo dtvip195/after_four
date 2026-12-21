@@ -50,15 +50,7 @@ module Api
       def approve_reconciliation
         capability = Identity::Domain::ValueObjects::PosCapability::PAYMENTS_RECONCILIATION_APPROVE
         ensure_empty_data!
-        authorization = financial_authorization(
-          capability,
-          action_intent: payment_intent(
-            resource_type: "payment_reconciliation_case",
-            resource_reference: params[:case_id],
-            decision: "approve",
-            attributes: { "order_id" => params[:order_id] }
-          )
-        )
+        authorization = financial_authorization(capability)
         return unless authorization
 
         result = PaymentComposition.approve_reconciliation(
@@ -104,13 +96,7 @@ module Api
       def approve_refund
         ensure_empty_data!
         authorization = financial_authorization(
-          Identity::Domain::ValueObjects::PosCapability::PAYMENTS_REFUND_APPROVE,
-          action_intent: payment_intent(
-            resource_type: "payment_refund",
-            resource_reference: params[:refund_id],
-            decision: "approve",
-            attributes: { "order_id" => params[:order_id] }
-          )
+          Identity::Domain::ValueObjects::PosCapability::PAYMENTS_REFUND_APPROVE
         )
         return unless authorization
 
@@ -198,15 +184,7 @@ module Api
 
       def record_reconciliation_evidence(source_type:, capability:)
         attributes = evidence_attributes
-        action_intent = if source_type == "bank_observation"
-          payment_intent(
-            resource_type: "order_payment",
-            resource_reference: params[:order_id],
-            decision: "observe",
-            attributes:
-          )
-        end
-        authorization = financial_authorization(capability, action_intent:)
+        authorization = financial_authorization(capability)
         return unless authorization
 
         result = PaymentComposition.record_reconciliation_evidence(
@@ -230,13 +208,12 @@ module Api
         raise invalid_request
       end
 
-      def financial_authorization(capability, action_intent: nil)
+      def financial_authorization(capability)
         branch_reference = Identity::Application::Contracts::IdentityBranchReference.new(params[:branch_id])
         return unless authorize_pos_business!(
           capability: capability,
           branch_reference: branch_reference,
-          resource_branch_reference: branch_reference,
-          action_intent:
+          resource_branch_reference: branch_reference
         )
 
         PaymentFinancialAuthorizationAdapter.new(capability: capability).call(
@@ -250,15 +227,7 @@ module Api
       def decide_reconciliation(decision)
         capability = Identity::Domain::ValueObjects::PosCapability::PAYMENTS_RECONCILIATION_APPROVE
         attributes = reconciliation_decision_attributes
-        authorization = financial_authorization(
-          capability,
-          action_intent: payment_intent(
-            resource_type: "payment_reconciliation_case",
-            resource_reference: params[:case_id],
-            decision:,
-            attributes: { "order_id" => params[:order_id], "reason_code" => attributes.fetch("reason_code") }
-          )
-        )
+        authorization = financial_authorization(capability)
         return unless authorization
 
         result = PaymentComposition.decide_reconciliation(
@@ -315,13 +284,7 @@ module Api
       def execute_refund_operation(attributes)
         decision = attributes.key?("failure_reason") ? "record_failure" : "execute"
         authorization = financial_authorization(
-          Identity::Domain::ValueObjects::PosCapability::PAYMENTS_REFUND_EXECUTE,
-          action_intent: payment_intent(
-            resource_type: "payment_refund",
-            resource_reference: params[:refund_id],
-            decision:,
-            attributes: { "order_id" => params[:order_id] }.merge(attributes)
-          )
+          Identity::Domain::ValueObjects::PosCapability::PAYMENTS_REFUND_EXECUTE
         )
         return unless authorization
 
@@ -336,15 +299,6 @@ module Api
           failure_reason: attributes["failure_reason"]
         )
         render_refund_result(result)
-      end
-
-      def payment_intent(resource_type:, resource_reference:, decision:, attributes:)
-        Identity::Application::Contracts::BusinessActionIntent.new(
-          resource_type:,
-          resource_reference:,
-          approval_decision: decision,
-          attributes:
-        )
       end
 
       def render_refund_result(result)

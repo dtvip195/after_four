@@ -232,6 +232,7 @@ Rails.application.routes.draw do
           get "catalog/availability", to: "branch_availability#index"
           get "inventory", to: "inventory#index"
           get "inventory/cost-report", to: "inventory#cost_report"
+          get "operational-anomalies", to: "operational_anomalies#show"
           post "inventory/materials", to: "inventory#create_material"
           post "inventory/suppliers", to: "inventory#create_supplier"
           post "inventory/recipes", to: "inventory#create_recipe"
@@ -329,6 +330,7 @@ Rails.application.routes.draw do
           get "orders/:order_id/payment-activity", to: "payment_operations#activity"
           get "orders/:order_id/payment-recovery", to: "payment_operations#recovery"
           get "orders/:order_id/preparation", to: "preparation_dispatches#show"
+          get "operational-stream", to: "operational_streams#show"
           resources :preparation_tickets, path: "preparation-tickets", only: %i[index show]
           get "preparation-handoffs", to: "preparation_handoffs#index"
           post "preparation-tickets/:ticket_id/readiness-confirmations",

@@ -22,11 +22,12 @@ import { modifierSummary } from "@/features/pos/lib/modifier-summary"
 import { commandOutcomeStore } from "@/features/pos/lib/command-outcome-store"
 import { reconcileCommand } from "@/features/pos/command-reconciliation-api"
 import { changeTableReference, readOrder } from "@/features/pos/order-api"
+import { createPrintJob, readPrintJobs, recordPrintEvent } from "@/features/pos/frontline-api"
 import { readPaymentStatus } from "@/features/pos/payment-api"
 
 import type { CommercialMenuItem } from "@/features/catalog/types/catalog"
 import type { OrderTaskQueues } from "@/features/pos/lib/order-task-queues"
-import type { OrderOperation, PaymentStatus, Settlement } from "@/features/pos/types/operations"
+import type { OrderOperation, PaymentStatus, PrintJob, Settlement } from "@/features/pos/types/operations"
 
 type OrderChannel = "takeaway" | "dine_in"
 type Workspace = { key: string; orderId: string | null; channel: OrderChannel; startDraft?: boolean; createAttempted?: boolean }
@@ -186,7 +187,13 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
     try {
       const result = await readPaymentStatus(branch.id, orderId)
       if (valid() && result.orderId === orderId) {
-        setPayment((previous) => !previous || result.updatedAt >= previous.updatedAt ? result : previous)
+        setPayment((previous) => {
+          if (!previous) return result
+          const nextTimestamp = Date.parse(result.updatedAt)
+          const previousTimestamp = Date.parse(previous.updatedAt)
+          if (!Number.isFinite(nextTimestamp) || !Number.isFinite(previousTimestamp)) return previous
+          return nextTimestamp >= previousTimestamp ? result : previous
+        })
         setPaymentError(null)
       }
     } catch (error: unknown) {
@@ -409,7 +416,7 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
       onSelections={(selections) => setConfiguration((value) => value && { ...value, selections })}
       onNote={(note) => setConfiguration((value) => value && { ...value, note })}
       disabled={busy} onAdd={() => void add(configuration.item, configuration.selections, configuration.note)} />}
-    {!loading && !loadError && <OrderPanel order={order} payment={payment} settlement={settlement} busy={busy ? "pending" : null} commandReady={commandReady}
+    {!loading && !loadError && <OrderPanel branchId={branch.id} order={order} payment={payment} settlement={settlement} busy={busy ? "pending" : null} commandReady={commandReady}
       onQuantity={(itemId, quantity) => { if (order) void changeQuantityCommand(order, itemId, quantity).catch(() => undefined) }}
       onRemove={(itemId) => { if (order) void removeItemCommand(order, itemId).catch(() => undefined) }}
       onReprice={() => { if (order) void repriceCommand(order).catch(() => undefined) }}
@@ -463,7 +470,8 @@ function ProductConfiguration({ item, selections, onSelections, note, onNote, on
   </Card>
 }
 
-function OrderPanel({ order, payment, settlement, busy, commandReady, onQuantity, onRemove, onReprice, onConfirm, onConfirmAndCash, onCash }: {
+function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, onQuantity, onRemove, onReprice, onConfirm, onConfirmAndCash, onCash }: {
+  branchId: string
   order: OrderOperation | null
   payment: PaymentStatus | null
   settlement: Settlement | null
@@ -576,12 +584,117 @@ function OrderPanel({ order, payment, settlement, busy, commandReady, onQuantity
       </div>}
       {!settlement && payment?.fullySettledAt && <Alert role="status"><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>Đã ghi nhận {formatVnd(payment.amounts.successful.amount)}.</AlertDescription></Alert>}
       {settlement && <Alert role="status"><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>{settlementMethodLabel(settlement.method)} · {formatVnd(settlement.amount.amount)} · Pha chế {settlement.preparationStatus ? <OperationalStatusBadge status={settlement.preparationStatus} className="ml-1" /> : "đang chờ"}</AlertDescription></Alert>}
+      {isSettled && <PrintStatusWidget branchId={branchId} orderId={order.id} commandReady={commandReady} />}
       {isSettled && <Link
         className="inline-flex min-h-target w-full items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
         to={`/service?source_kind=customer_receipt&source_id=${order.id}`}
-      ><Printer className="size-4" aria-hidden="true" />In hóa đơn</Link>}
+      ><Printer className="size-4" aria-hidden="true" />Mở trung tâm in</Link>}
     </CardContent>
   </Card>
+}
+
+function PrintStatusWidget({ branchId, orderId, commandReady }: { branchId: string; orderId: string; commandReady: boolean }) {
+  const [job, setJob] = useState<PrintJob | null>(null)
+  const [reason, setReason] = useState("")
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+
+  const reload = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const jobs = await readPrintJobs(branchId)
+      setJob(jobs.findLast((item) => item.sourceKind === "customer_receipt" && item.sourceId === orderId) ?? null)
+    } catch (caught: unknown) {
+      setError(caught)
+    } finally {
+      setLoading(false)
+    }
+  }, [branchId, orderId])
+
+  useEffect(() => { void reload() }, [reload])
+
+  const command = useCallback(async (action: "submit" | "confirm" | "failed" | "fallback", current: PrintJob) => {
+    if (!commandReady || busy) return
+    if (["failed", "fallback"].includes(action) && !reason.trim()) {
+      setError(new Error("Nhập lý do xử lý lần in."))
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const next = await recordPrintEvent(branchId, current, action === "failed" ? "failed" : action === "fallback" ? "fallback_used" : action === "submit" ? "submitted_to_browser" : "operator_confirmed", action === "failed" || action === "fallback" ? reason.trim() : null, { idempotencyKey: `web-print-${crypto.randomUUID()}` })
+      setJob(next)
+      setReason("")
+      if (action === "submit") window.requestAnimationFrame(() => window.print())
+    } catch (caught: unknown) {
+      setError(caught)
+    } finally {
+      setBusy(false)
+    }
+  }, [branchId, busy, commandReady, reason])
+
+  const create = useCallback(async () => {
+    if (!commandReady || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const next = await createPrintJob(branchId, { sourceKind: "customer_receipt", sourceId: orderId }, { idempotencyKey: `web-print-create-${crypto.randomUUID()}` })
+      setJob(next)
+    } catch (caught: unknown) {
+      setError(caught)
+    } finally {
+      setBusy(false)
+    }
+  }, [branchId, busy, commandReady, orderId])
+
+  const reprint = useCallback(async () => {
+    if (!job || !commandReady || busy) return
+    if (!reason.trim()) {
+      setError(new Error("Nhập lý do in lại."))
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const next = await createPrintJob(branchId, {
+        sourceKind: "customer_receipt",
+        sourceId: orderId,
+        originalPrintJobId: job.id,
+        reprintReason: reason.trim(),
+      }, { idempotencyKey: `web-print-reprint-${crypto.randomUUID()}` })
+      setJob(next)
+      setReason("")
+    } catch (caught: unknown) {
+      setError(caught)
+    } finally {
+      setBusy(false)
+    }
+  }, [branchId, busy, commandReady, job, orderId, reason])
+
+  const status = job ? printStatusLabel(job.status) : "Chưa tạo phiếu"
+  return <Card className="border-dashed" aria-label="Trạng thái in hóa đơn">
+    <CardHeader className="pb-3"><CardTitle className="text-base">Trạng thái in</CardTitle><CardDescription>{loading ? "Đang kiểm tra lần in gần nhất…" : status}</CardDescription></CardHeader>
+    <CardContent className="space-y-2">
+      {Boolean(error) && <p role="alert" className="text-sm text-destructive">Không thể cập nhật trạng thái in. Hãy thử lại hoặc dùng phiếu tay có lý do.</p>}
+      {!job && !loading && <Button className="min-h-target w-full" disabled={!commandReady || busy} onClick={() => void create()}><Printer />Tạo lần in</Button>}
+      {job && <>
+        {job.status === "requested" && <Button className="min-h-target w-full" disabled={!commandReady || busy} onClick={() => void command("submit", job)}><Printer />Mở hộp thoại in</Button>}
+        {job.status === "submitted_to_browser" && <div className="grid gap-2 sm:grid-cols-2"><Button className="min-h-target" disabled={!commandReady || busy} onClick={() => void command("confirm", job)}>Đã in</Button><Button variant="outline" className="min-h-target" disabled={!commandReady || busy} onClick={() => void command("failed", job)}>In lỗi</Button></div>}
+        {["failed", "unknown"].includes(job.status) && <Button className="min-h-target w-full" disabled={!commandReady || busy || !reason.trim()} onClick={() => void reprint()}><Printer />Tạo lần in lại</Button>}
+        {job.status !== "operator_confirmed" && <div className="space-y-2"><Label htmlFor={`print-reason-${orderId}`}>Lý do in lỗi hoặc dùng phiếu tay</Label><Input id={`print-reason-${orderId}`} value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} placeholder="Ví dụ: máy in hết giấy" /><Button variant="outline" className="min-h-target w-full" disabled={!commandReady || busy} onClick={() => void command("fallback", job)}>Dùng phiếu tay có đánh số</Button></div>}
+      </>}
+      <p className="text-xs text-muted-foreground">Hộp thoại trình duyệt không xác nhận máy in vật lý. Chỉ đánh dấu “Đã in” sau khi kiểm tra giấy.</p>
+    </CardContent>
+  </Card>
+}
+
+function printStatusLabel(value: PrintJob["status"]) {
+  return value === "requested" ? "Đang chờ mở hộp thoại in" :
+    value === "submitted_to_browser" ? "Đã gửi tới trình duyệt, chờ xác nhận" :
+    value === "operator_confirmed" ? "Đã được nhân viên xác nhận" :
+    value === "failed" ? "In lỗi" : value === "unknown" ? "Chưa xác định kết quả" : "Đã dùng phiếu tay"
 }
 
 function parseWholeVnd(value: string): string | null {

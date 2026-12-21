@@ -25,8 +25,10 @@ import { apiRequest, hasCsrfToken } from "@/lib/api-client"
 import { hasOwnerCsrfToken } from "@/lib/api-client"
 import { usePosRefresh } from "@/features/pos/pos-refresh-context"
 
-const ownerNotifications = createNotificationClient("/api/v1/owner/notifications", ownerRequest, hasOwnerCsrfToken)
-const workforceNotifications = createNotificationClient("/api/v1/workforce/notifications", apiRequest, hasCsrfToken)
+// The badge is an optional read model. A missing inbox must surface in the
+// panel without logging the operator out of an otherwise valid session.
+const ownerNotifications = createNotificationClient("/api/v1/owner/notifications", ownerRequest, hasOwnerCsrfToken, false)
+const workforceNotifications = createNotificationClient("/api/v1/workforce/notifications", apiRequest, hasCsrfToken, false)
 
 type AppHeaderProps = {
   pageTitle: string

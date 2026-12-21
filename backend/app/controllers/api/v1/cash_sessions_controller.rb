@@ -53,13 +53,7 @@ module Api
 
       def force_close
         data = exact_data!(required: %w[actual_amount reason])
-        authorization = cash_authorization(
-          :force_close,
-          action_intent: cash_intent(
-            decision: "force_close",
-            attributes: data
-          )
-        )
+        authorization = cash_authorization(:force_close)
         return unless authorization
         snapshot = service.force_close(
           authorization: authorization,
@@ -72,13 +66,7 @@ module Api
 
       def dispose
         data = exact_data!(required: %w[classification reason])
-        authorization = cash_authorization(
-          :dispose,
-          action_intent: cash_intent(
-            decision: data.fetch("classification"),
-            attributes: { "reason" => data.fetch("reason") }
-          )
-        )
+        authorization = cash_authorization(:dispose)
         return unless authorization
         snapshot = service.dispose(
           authorization: authorization,
@@ -120,10 +108,7 @@ module Api
           required: %w[movement_type direction amount source_classification reason evidence_digest],
           optional: %w[discrepancy_id]
         )
-        authorization = cash_authorization(
-          :authorize_movement,
-          action_intent: cash_intent(decision: "authorize", attributes: data)
-        )
+        authorization = cash_authorization(:authorize_movement)
         return unless authorization
         snapshot = service.authorize_movement(
           authorization: authorization,
@@ -162,14 +147,13 @@ module Api
         CashManagementComposition.service
       end
 
-      def cash_authorization(operation, action_intent: nil)
+      def cash_authorization(operation)
         branch_reference = Identity::Application::Contracts::IdentityBranchReference.new(params[:branch_id])
         capability = CashOperationAuthorizationAdapter::CAPABILITIES.fetch(operation)
         return unless authorize_pos_business!(
           capability: capability,
           branch_reference: branch_reference,
-          resource_branch_reference: branch_reference,
-          action_intent:
+          resource_branch_reference: branch_reference
         )
 
         CashOperationAuthorizationAdapter.new.call(
@@ -179,15 +163,6 @@ module Api
       rescue ArgumentError, KeyError
         render_resource_not_found
         nil
-      end
-
-      def cash_intent(decision:, attributes:)
-        Identity::Application::Contracts::BusinessActionIntent.new(
-          resource_type: "cash_drawer",
-          resource_reference: params[:branch_id],
-          approval_decision: decision,
-          attributes:
-        )
       end
 
       def exact_data!(required:, optional: [])

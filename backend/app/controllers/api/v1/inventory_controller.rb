@@ -70,13 +70,7 @@ module Api
 
       def post_stocktake
         data = exact_data!(%w[reason])
-        intent = action_intent(
-          resource_type: "inventory_stocktake",
-          resource_reference: params[:id],
-          decision: "post",
-          attributes: { "reason" => data.fetch("reason") }
-        )
-        authorization = inventory_authorization(:approve, action_intent: intent)
+        authorization = inventory_authorization(:approve)
         return unless authorization
 
         result = service.post_stocktake(
@@ -112,15 +106,7 @@ module Api
 
       def transition_recipe(transition, operation)
         data = transition == :activate ? exact_data!(%w[effective_at]) : exact_data!([])
-        intent = if operation == :approve
-          action_intent(
-            resource_type: "inventory_recipe_version",
-            resource_reference: params[:id],
-            decision: transition.to_s,
-            attributes: data
-          )
-        end
-        authorization = inventory_authorization(operation, action_intent: intent)
+        authorization = inventory_authorization(operation)
         return unless authorization
 
         result = service.transition_recipe(
@@ -134,14 +120,13 @@ module Api
         render_command(result, "inventory_recipe_version")
       end
 
-      def inventory_authorization(operation, action_intent: nil)
+      def inventory_authorization(operation)
         branch = Identity::Application::Contracts::IdentityBranchReference.new(params[:branch_id])
         capability = InventoryAuthorizationAdapter::CAPABILITIES.fetch(operation)
         return unless authorize_pos_business!(
           capability: capability,
           branch_reference: branch,
-          resource_branch_reference: branch,
-          action_intent: action_intent
+          resource_branch_reference: branch
         )
 
         InventoryAuthorizationAdapter.new.call(
@@ -151,15 +136,6 @@ module Api
       rescue ArgumentError, KeyError
         render_resource_not_found
         nil
-      end
-
-      def action_intent(resource_type:, resource_reference:, decision:, attributes:)
-        Identity::Application::Contracts::BusinessActionIntent.new(
-          resource_type: resource_type,
-          resource_reference: resource_reference,
-          approval_decision: decision,
-          attributes: attributes
-        )
       end
 
       def material_data

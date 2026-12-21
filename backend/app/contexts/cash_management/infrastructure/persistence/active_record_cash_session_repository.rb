@@ -202,10 +202,21 @@ module CashManagement
               now:
             )
             unless aggregate.variance_amount.zero?
-              append_discrepancy!(
-                record:, count:, kind: "forced_close", variance: aggregate.variance_amount,
-                reason: aggregate.count_reason, now:
-              )
+              open_discrepancy = record.cash_discrepancy_records.lock.find_by(status: "open")
+              if open_discrepancy
+                open_discrepancy.update!(
+                  cash_count_id: count.id,
+                  kind: "forced_close",
+                  variance_amount: aggregate.variance_amount,
+                  reason: aggregate.count_reason,
+                  updated_at: now
+                )
+              else
+                append_discrepancy!(
+                  record:, count:, kind: "forced_close", variance: aggregate.variance_amount,
+                  reason: aggregate.count_reason, now:
+                )
+              end
             end
             record.update!(
               status: aggregate.status,

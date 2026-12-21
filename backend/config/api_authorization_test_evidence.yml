@@ -93,6 +93,8 @@ controller_suites:
   api/v1/preparation_tickets: { spec: spec/requests/preparation_ticket_reads_spec.rb, identifier: POS Preparation Ticket read API }
   api/v1/preparation_handoffs: { spec: spec/requests/preparation_ticket_reads_spec.rb, identifier: POS Preparation Ticket read API }
   api/v1/preparation_execution: { spec: spec/requests/preparation_ticket_reads_spec.rb, identifier: POS Preparation Ticket read API }
+  api/v1/operational_streams: { spec: spec/requests/operational_event_stream_spec.rb, identifier: Branch-scoped operational event stream API }
+  api/v1/operational_anomalies: { spec: spec/requests/operational_anomalies_spec.rb, identifier: Bounded operational anomaly API }
   api/v1/errors: { spec: spec/requests/api_error_response_spec.rb, identifier: API error responses }
 
 public_security_models:

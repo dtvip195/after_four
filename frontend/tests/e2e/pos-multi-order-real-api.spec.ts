@@ -26,7 +26,11 @@ test("POS keeps real drafts and in-flight operations independent across order ta
   const openCash = page.getByRole("button", { name: "Mở ca" })
   const countCash = page.getByRole("button", { name: "Ghi kiểm đếm" })
   await expect(openCash.or(countCash)).toBeEnabled()
-  if (!(await countCash.isVisible())) await openCash.click()
+  if (!(await countCash.isVisible().catch(() => false))) {
+    await page.getByLabel("Số tiền thực đếm").fill("0")
+    await page.getByLabel("Lý do / ghi chú bằng chứng").fill("Mở ca tiền mặt cho bài kiểm tra nhiều đơn")
+    await openCash.click()
+  }
   await expect(countCash).toBeVisible()
   await page.goto("/pos")
   const tabs = page.getByRole("group", { name: "Các đơn đang mở" })

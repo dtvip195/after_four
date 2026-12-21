@@ -99,11 +99,13 @@ module Api
 
         page = nested_query_params(:page, %w[after limit])
         return render_invalid_filter unless page
-        filter = nested_query_params(:filter, %w[status])
+        filter = nested_query_params(:filter, %w[status updated_since])
         return render_invalid_filter unless filter
 
         status = normalize_status(filter[:status])
         return render_invalid_filter if filter[:status].present? && status.nil?
+        updated_since = normalize_updated_since(filter[:updated_since])
+        return render_invalid_filter if filter[:updated_since].present? && updated_since.nil?
         limit = if page[:limit].nil?
           Preparation::Application::Contracts::PreparationTicketPageRequest::DEFAULT_LIMIT
         else
@@ -124,7 +126,8 @@ module Api
         Preparation::Application::Contracts::PreparationTicketPageRequest.new(
           cursor: cursor,
           limit: limit,
-          status: status
+          status: status,
+          updated_since: updated_since
         )
       rescue ArgumentError
         render_invalid_filter
@@ -150,6 +153,14 @@ module Api
         return unless Preparation::Domain::Aggregates::PreparationTicket::STATUSES.include?(normalized)
 
         normalized
+      end
+
+      def normalize_updated_since(value)
+        return if value.blank? || !value.is_a?(String)
+
+        Time.iso8601(value)
+      rescue ArgumentError
+        nil
       end
 
       def cursor_codec

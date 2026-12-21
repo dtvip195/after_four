@@ -53,6 +53,10 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/v1/platform/root/session", (route) => json(route, {
     error: { code: "unauthorized", message: "Unauthorized" },
   }, 401))
+  await page.route(`**/api/v1/branches/${branchId}/orders**`, (route) => json(route, {
+    data: [],
+    meta: { page: { next_cursor: null, has_more: false } },
+  }))
   await page.route("**/api/v1/pos/catalog-contexts", (route) => json(route, {
     data: {
       type: "pos_catalog_context_directory",
@@ -73,7 +77,7 @@ test("frontline handoff and print evidence remain explicit across reload and bro
   let handedOver = false
   let printStatus = "requested"
   await page.route(`**/api/v1/branches/${branchId}/preparation-handoffs`, (route) => json(route, {
-    data: handedOver ? [handoff("preparing", null)] : [handoff("preparing", null), handoff("ready", 0)],
+    data: handedOver ? [handoff("preparing", null), handoff("handed_over", 1)] : [handoff("preparing", null), handoff("ready", 0)],
   }))
   await page.route(`**/api/v1/branches/${branchId}/print-jobs`, async (route) => {
     if (route.request().method() === "GET") return json(route, { data: [] })
@@ -89,7 +93,7 @@ test("frontline handoff and print evidence remain explicit across reload and bro
   })
 
   await page.goto("/service?source_kind=preparation_ticket")
-  await expect(page.getByRole("heading", { name: "Bàn giao & in vận hành" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Bàn giao và in vận hành" })).toBeVisible()
   await expect(page.getByText("Đang pha 0/1")).toBeVisible()
   await expect(page.getByText("Chờ nhận >10 phút", { exact: true })).toBeVisible()
   await expect(page.getByText("Bàn B07", { exact: false })).toHaveCount(2)
@@ -101,7 +105,8 @@ test("frontline handoff and print evidence remain explicit across reload and bro
   await expect(page.getByRole("button", { name: "Khớp mã đơn & đã nhận" })).toHaveCount(0)
   await expect(page.getByText("Đang pha 0/1")).toBeVisible()
 
-  await page.getByLabel("UUID phiếu pha chế").fill(ticketId)
+  await page.getByLabel("Chọn phiếu pha chế").click()
+  await page.getByRole("option", { name: /AF-000041/ }).click()
   await page.getByRole("button", { name: "Tạo bản xem trước" }).click()
   await expect(page.getByText("PHIẾU PHA CHẾ", { exact: true })).toBeVisible()
   await expect(page.locator(".print-document").getByText("Đường: Ít", { exact: false })).toBeVisible()
@@ -163,9 +168,7 @@ test("frontline invalid reasons and print identifiers stay local and visible", a
   await expect(preview).toBeEnabled()
   await preview.click()
   await expect(page.getByRole("alert")).toContainText(messages.preparation.errors.print_source_required)
-  await page.getByLabel("UUID đơn hàng").fill("not-a-uuid")
-  await preview.click()
-  await expect(page.getByRole("alert")).toContainText(messages.preparation.errors.print_source_invalid)
+  await expect(page.getByLabel("Chọn đơn hàng")).toBeVisible()
 
   await page.goto("/availability")
   await page.getByRole("button", { name: /Paginated Product 001/ }).click()
@@ -187,7 +190,7 @@ test("Stage C workspaces fit phone, tablet and desktop with named, touch-sized a
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport)
-    for (const [path, heading] of [["/service", "Bàn giao & in vận hành"], ["/availability", "Tạm hết món nhanh"]] as const) {
+    for (const [path, heading] of [["/service", "Bàn giao và in vận hành"], ["/availability", "Tạm hết món nhanh"]] as const) {
       await page.goto(path)
       await expect(page.getByRole("heading", { name: heading })).toBeVisible()
       const result = await page.evaluate(() => ({

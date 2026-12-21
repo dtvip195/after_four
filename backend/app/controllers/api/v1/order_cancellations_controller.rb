@@ -37,10 +37,7 @@ module Api
 
       def approve
         ensure_empty_data!
-        authorization = operational_authorization(
-          :cancel_approve,
-          action_intent: cancellation_intent("approve")
-        )
+        authorization = operational_authorization(:cancel_approve)
         return unless authorization
         snapshot = service.approve(
           authorization: authorization,
@@ -54,10 +51,7 @@ module Api
 
       def close
         ensure_empty_data!
-        authorization = operational_authorization(
-          :exception_close,
-          action_intent: cancellation_intent("close")
-        )
+        authorization = operational_authorization(:exception_close)
         return unless authorization
         snapshot = service.close(
           authorization: authorization,
@@ -73,14 +67,13 @@ module Api
 
       def service = OrderCancellationComposition.service
 
-      def operational_authorization(operation, action_intent: nil)
+      def operational_authorization(operation)
         branch_reference = Identity::Application::Contracts::IdentityBranchReference.new(params[:branch_id])
         capability = OrderOperationalAuthorizationAdapter::CAPABILITIES.fetch(operation)
         return unless authorize_pos_business!(
           capability: capability,
           branch_reference: branch_reference,
-          resource_branch_reference: branch_reference,
-          action_intent:
+          resource_branch_reference: branch_reference
         )
         OrderOperationalAuthorizationAdapter.new.call(
           identity_authorization: current_business_authorization,
@@ -89,15 +82,6 @@ module Api
       rescue ArgumentError, KeyError
         render_resource_not_found
         nil
-      end
-
-      def cancellation_intent(decision)
-        Identity::Application::Contracts::BusinessActionIntent.new(
-          resource_type: "order_cancellation_case",
-          resource_reference: params[:case_id],
-          approval_decision: decision,
-          attributes: { "order_id" => params[:order_id] }
-        )
       end
 
       def exact_data!(required)

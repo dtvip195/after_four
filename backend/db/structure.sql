@@ -17091,6 +17091,20 @@ CREATE INDEX index_orders_on_status_and_payment_expires_at ON public.orders USIN
 
 
 --
+-- Name: ix_orders_branch_created_desc; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_orders_branch_created_desc ON public.orders USING btree (branch_id, created_at DESC, id DESC);
+
+
+--
+-- Name: ix_orders_branch_status_created_desc; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_orders_branch_status_created_desc ON public.orders USING btree (branch_id, status, created_at DESC, id DESC);
+
+
+--
 -- Name: index_outbox_events_on_event_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17935,6 +17949,13 @@ CREATE INDEX ix_inventory_audit_events_subject ON public.inventory_audit_events 
 --
 
 CREATE INDEX ix_inventory_movements_history ON public.inventory_movements USING btree (branch_id, recorded_at, id);
+
+
+--
+-- Name: ix_inventory_movements_branch_material_recorded_desc; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_inventory_movements_branch_material_recorded_desc ON public.inventory_movements USING btree (branch_id, inventory_material_id, recorded_at DESC, id DESC);
 
 
 --
@@ -25717,6 +25738,7 @@ INSERT INTO public.owner_governance_policies (
   (gen_random_uuid(), 'qualified-majority-v2', 'approved', 'two_thirds_active_owners', 'two_thirds_non_target_owners', TRUE, TRUE, '{"actions": {"add": {"threshold": "ceil(2n/3)", "notice_hours": 48}, "depart": {"threshold": "signed_self_request", "notice_hours": 72}, "remove": {"threshold": "ceil(2n/3)", "notice_hours": 72, "root_countersign": true}, "restore": {"threshold": "floor(n/2)+1", "notice_hours": 0, "root_countersign_if_root_suspended": true}, "suspend": {"threshold": "floor(n/2)+1", "notice_hours": 24}, "emergency_suspend": {"review_hours": 72, "review_threshold": "floor(n/2)+1", "initial_threshold": "root_containment_then_owner_review"}}, "non_response": "abstention", "root_is_owner": false, "policy_version": "qualified-majority-v2", "equal_owner_authority": true, "proposal_expiry_hours": 168, "protect_final_active_owner": true}'::jsonb, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', NULL, TIMESTAMPTZ '2026-12-16 03:20:27.958903+00', TIMESTAMPTZ '2026-12-16 03:20:27.958903+00');
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261221014000'),
 ('20261219120000'),
 ('20261218110100'),
 ('20261218110000'),

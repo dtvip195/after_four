@@ -112,7 +112,7 @@ RSpec.describe "Mobile Identity sessions", type: :request do
       params: { brand_id: brand.id, username: user.username, password: password },
       headers: { "Origin" => "http://localhost:5173" },
       as: :json
-    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    cookie = session_cookie_from(response)
 
     get "/api/v1/mobile/session",
       headers: { "Cookie" => cookie, "Authorization" => "Basic invalid" }

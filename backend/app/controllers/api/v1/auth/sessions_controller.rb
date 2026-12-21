@@ -28,6 +28,7 @@ module Api
           issued = result.issued_session
           revoke_existing_brand_operational_session
           cookies[identity_session_cookie_name] = cookie_options.merge(value: issued.cookie_value)
+          cookies[csrf_cookie_name] = csrf_cookie_options.merge(value: issued.csrf_token)
           render json: session_payload(
             issued.actor,
             issued.csrf_token,
@@ -90,6 +91,7 @@ module Api
               Rails.configuration.x.platform_auth.legacy_owner_session_cookie_name,
               cookie_options.except(:value, :expires)
             )
+            cookies.delete(csrf_cookie_name, csrf_cookie_options.except(:value, :expires))
           end
           head :no_content
         end
@@ -108,6 +110,24 @@ module Api
           {
             secure: Rails.env.production?,
             httponly: true,
+            same_site: :lax,
+            path: "/",
+            expires: 12.hours.from_now
+          }
+        end
+
+        # This is a non-secret verifier token.  Keeping it in a SameSite cookie
+        # lets a newly opened tab recover the session without copying a token
+        # through localStorage.  The server still verifies it against the
+        # session digest on every state-changing request.
+        def csrf_cookie_name
+          "after_four_csrf"
+        end
+
+        def csrf_cookie_options
+          {
+            secure: Rails.env.production?,
+            httponly: false,
             same_site: :lax,
             path: "/",
             expires: 12.hours.from_now

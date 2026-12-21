@@ -43,7 +43,7 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
       },
       as: :json
     expect(response).to have_http_status(:created), response.body
-    expect(response.headers["Set-Cookie"]).to include("after_four_brand_operational=")
+    expect(Array(response.headers["Set-Cookie"]).join("\n")).to include("after_four_brand_operational=")
     @csrf = response.parsed_body.dig("session", "csrf_token")
   end
 

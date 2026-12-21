@@ -17,6 +17,14 @@ type ApiErrorPayload = {
 
 const csrfStorageKey = "after-four.csrf-token"
 const ownerCsrfStorageKey = "after-four.owner-csrf-token"
+const csrfCookieName = "after_four_csrf"
+
+function readCookie(name: string) {
+  if (typeof document === "undefined") return null
+  const prefix = `${encodeURIComponent(name)}=`
+  const value = document.cookie.split(";").map((entry) => entry.trim()).find((entry) => entry.startsWith(prefix))
+  return value ? decodeURIComponent(value.slice(prefix.length)) : null
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -128,8 +136,9 @@ async function apiRequestWithResponse(
     headers.set("Content-Type", "application/json")
   }
   if (options.csrf) {
-    const workforceToken = sessionStorage.getItem(csrfStorageKey)
-    const ownerToken = sessionStorage.getItem(ownerCsrfStorageKey)
+    const cookieToken = readCookie(csrfCookieName)
+    const workforceToken = sessionStorage.getItem(csrfStorageKey) ?? cookieToken
+    const ownerToken = sessionStorage.getItem(ownerCsrfStorageKey) ?? cookieToken
     if (!workforceToken && !ownerToken) {
       throw new ApiError(422, {
         error: {
@@ -142,27 +151,45 @@ async function apiRequestWithResponse(
     else headers.set("X-Owner-CSRF-Token", ownerToken!)
   }
 
-  let response: Response
-  try {
-    response = await fetch(path, {
-      method: options.method ?? "GET",
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      credentials: "include",
-      headers,
-      signal: options.signal,
-    })
-  } catch (error: unknown) {
-    if (error instanceof DOMException && error.name === "AbortError") throw error
-    throw new ApiTransportError()
+  const method = options.method ?? "GET"
+  const maxAttempts = method === "GET" ? 3 : 1
+  let response: Response | undefined
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      response = await fetch(path, {
+        method,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        credentials: "include",
+        headers,
+        signal: options.signal,
+      })
+      break
+    } catch (error: unknown) {
+      if (typeof DOMException !== "undefined" && error instanceof DOMException && error.name === "AbortError") throw error
+      if (attempt === maxAttempts - 1) throw new ApiTransportError()
+      await new Promise<void>((resolve, reject) => {
+        const timeout = globalThis.setTimeout(resolve, 250 * (2 ** attempt))
+        options.signal?.addEventListener("abort", () => {
+          globalThis.clearTimeout(timeout)
+          const abortReason = typeof DOMException === "undefined"
+            ? new Error("Aborted")
+            : new DOMException("Aborted", "AbortError")
+          reject(options.signal?.reason ?? abortReason)
+        }, { once: true })
+      })
+    }
   }
+  if (!response) throw new ApiTransportError()
 
   if (response.status === 401 && options.notifySessionExpired !== false) {
     const ownerOperationalSession = options.sessionScope !== "workforce" &&
       !sessionStorage.getItem(csrfStorageKey) &&
       Boolean(sessionStorage.getItem(ownerCsrfStorageKey))
-    window.dispatchEvent(new Event(ownerOperationalSession
-      ? "after-four:owner-session-expired"
-      : "after-four:session-expired"))
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(ownerOperationalSession
+        ? "after-four:owner-session-expired"
+        : "after-four:session-expired"))
+    }
   }
   if (response.status === 204) {
     if (!response.ok) throw new ApiError(response.status, {})
@@ -206,7 +233,7 @@ function clearCsrfToken() {
 }
 
 function hasCsrfToken() {
-  return Boolean(sessionStorage.getItem(csrfStorageKey))
+  return Boolean(sessionStorage.getItem(csrfStorageKey) ?? readCookie(csrfCookieName))
 }
 
 function storeOwnerCsrfToken(value: string) {
@@ -219,11 +246,11 @@ function clearOwnerCsrfToken() {
 }
 
 function hasOwnerCsrfToken() {
-  return Boolean(sessionStorage.getItem(ownerCsrfStorageKey))
+  return Boolean(sessionStorage.getItem(ownerCsrfStorageKey) ?? readCookie(csrfCookieName))
 }
 
 function ownerCsrfToken() {
-  return sessionStorage.getItem(ownerCsrfStorageKey)
+  return sessionStorage.getItem(ownerCsrfStorageKey) ?? readCookie(csrfCookieName)
 }
 
 export {

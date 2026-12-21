@@ -12,6 +12,7 @@ require_relative "support/concurrent_request_test_support"
 require_relative "support/ordering_application_test_support"
 require_relative "support/permission_profile_authority_test_support"
 require_relative "support/api_authorization_query_evidence"
+require_relative "support/session_cookie_test_support"
 
 begin
   ActiveRecord::Migration.maintain_test_schema!
@@ -34,6 +35,7 @@ RSpec.configure do |config|
   config.include ConcurrentRequestTestSupport
   config.include OrderingApplicationTestSupport
   config.include PermissionProfileAuthorityTestSupport
+  config.include SessionCookieTestSupport
   config.before do
     Api::V1::Auth::SessionsController::SECURITY_RATE_LIMIT_STORE.clear_for_test!
     Api::V1::OwnerAuthenticationController::SECURITY_RATE_LIMIT_STORE.clear_for_test!

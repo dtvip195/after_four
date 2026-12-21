@@ -16,6 +16,8 @@ import { PosOrderWorkspace } from "@/features/pos/components/pos-order-workspace
 import { OrderTaskQueues } from "@/features/pos/lib/order-task-queues"
 import { usePosRefresh } from "@/features/pos/pos-refresh-context"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
+import { useNetworkHealth } from "@/hooks/use-network-health"
+import { usePosIdleLock } from "@/hooks/use-pos-idle-lock"
 
 import type { BranchCommercialMenu } from "@/features/catalog/types/catalog"
 import type { Workspace, WorkspaceHandler } from "@/features/pos/components/pos-order-workspace"
@@ -30,7 +32,7 @@ function newWorkspace(startDraft = false): Workspace {
 function restoreWorkspaces(storageKey: string, requested: string | null): Workspace[] {
   const tabs: Workspace[] = []
   try {
-    const saved: unknown = JSON.parse(sessionStorage.getItem(storageKey) ?? "[]")
+    const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]")
     if (Array.isArray(saved)) for (const entry of saved as unknown[]) {
       if (typeof entry === "string" && orderIdPattern.test(entry)) {
         tabs.push({ key: entry, orderId: entry, channel: "takeaway" })
@@ -75,6 +77,14 @@ function PosPage() {
 function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
   branch: { id: string; name: string }; requested: string | null; storageKey: string; commandReady: boolean
 }) {
+  const network = useNetworkHealth()
+  const { signOut } = useBrandOperationalAuth()
+  const [locked, setLocked] = useState(false)
+  const lockPos = useCallback(() => {
+    setLocked(true)
+    void signOut()
+  }, [signOut])
+  const { remainingMs } = usePosIdleLock({ onLock: lockPos })
   const [searchParams, setSearchParams] = useSearchParams()
   const { captureBranchScope, isBranchScopeCurrent } = useBranchScope()
   const { register: registerRefresh } = usePosRefresh()
@@ -113,11 +123,23 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
   useEffect(() => () => queues.invalidate(), [queues])
   useEffect(() => {
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify(workspaces.map(({ key, orderId, channel, createAttempted }) => ({ key, orderId, channel, createAttempted }))))
+      localStorage.setItem(storageKey, JSON.stringify(workspaces.map(({ key, orderId, channel, createAttempted }) => ({ key, orderId, channel, createAttempted }))))
     } catch {
       // Live order state remains available when browser storage is disabled.
     }
   }, [storageKey, workspaces])
+  useEffect(() => {
+    function syncWorkspaceIndex(event: StorageEvent) {
+      if (event.storageArea !== localStorage || event.key !== storageKey || !event.newValue) return
+      const incoming = restoreWorkspaces(storageKey, null)
+      setWorkspaces((current) => {
+        const known = new Set(incoming.map((workspace) => workspace.key))
+        return [...incoming, ...current.filter((workspace) => !known.has(workspace.key) && workspace.orderId === null)]
+      })
+    }
+    window.addEventListener("storage", syncWorkspaceIndex)
+    return () => window.removeEventListener("storage", syncWorkspaceIndex)
+  }, [storageKey])
   useEffect(() => {
     if (searchParams.get("order") === active.orderId) return
     const next = new URLSearchParams(searchParams)
@@ -192,7 +214,10 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <h1 className="sr-only">Bán hàng tại quầy</h1>
+      {(!network.online || !network.healthy) && <Alert role="status"><AlertTitle>Kết nối không ổn định</AlertTitle><AlertDescription>Thực đơn và dữ liệu đọc sẽ tự kiểm tra lại. Không tự động gửi lại thao tác tạo đơn hoặc thanh toán.</AlertDescription></Alert>}
       {!commandReady && <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để thực hiện thao tác.</AlertDescription></Alert>}
+      {remainingMs !== null && !locked && <Alert role="status"><AlertTitle>POS sắp khóa</AlertTitle><AlertDescription>Không có thao tác trong khoảng một phút. Hãy thao tác để tiếp tục hoặc đăng nhập lại khi phiên bị khóa.</AlertDescription></Alert>}
+      {locked && <Alert role="status"><AlertTitle>POS đã khóa do không hoạt động</AlertTitle><AlertDescription>Phiên đã được đăng xuất để bảo vệ thao tác tại quầy. Đăng nhập lại để tiếp tục.</AlertDescription></Alert>}
       <div className="grid min-h-0 min-w-0 flex-1 grid-rows-2 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,38%)] lg:grid-rows-1">
         <section className="min-h-0 min-w-0 space-y-4 overflow-y-auto rounded-xl border bg-card p-4" aria-label="Thực đơn thương mại">
           <h2 className="text-xl font-semibold">Thực đơn</h2>

@@ -677,6 +677,26 @@ controllers:
       complete_item: { authentication: business_authorization, scope: false }
       complete_ticket: { authentication: business_authorization, scope: false }
 
+  api/v1/operational_streams:
+    resource: operational_stream
+    policy: Api::V1::AuthorizationPolicies::PreparationTicketPolicy
+    capability: pos.preparation.work.read
+    visibility_scope: order_read
+    authority: AccessControl effective POS capability and trusted OrderReadScope
+    isolation: selected authorized Branch and operational event stream
+    actions:
+      show: { authentication: business_authorization, scope: true }
+
+  api/v1/operational_anomalies:
+    resource: operational_anomalies
+    policy: Api::V1::AuthorizationPolicies::OrderPolicy
+    capability: pos.orders.read
+    visibility_scope: order_read
+    authority: AccessControl effective POS capability and trusted OrderReadScope
+    isolation: selected authorized Branch and bounded operational aggregate
+    actions:
+      show: { authentication: business_authorization, scope: true }
+
   api/v1/errors:
     resource: api_not_found
     policy: ~

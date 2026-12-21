@@ -2521,6 +2521,54 @@ route_evidence:
         - wrong_capability
         - pundit_boundary
         - denial_status
+    api/v1/operational_streams#show:
+      unauthenticated:
+        id: m1.api.v1.operational_streams.show.unauthenticated
+        example: M1 evidence m1.api.v1.operational_streams.show.unauthenticated [api/v1/operational_streams#show]
+      query_scope:
+        status: connected
+        spec: spec/requests/operational_event_stream_spec.rb
+        example: returns only Branch-scoped operational events [api/v1/operational_streams#show]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/operational-stream
+        id: m1.api.v1.operational_streams.show.query_scope
+      wrong_capability:
+        id: m1.api.v1.operational_streams.show.wrong_capability
+        example: M1 evidence m1.api.v1.operational_streams.show.wrong_capability [api/v1/operational_streams#show]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
+    api/v1/operational_anomalies#show:
+      unauthenticated:
+        id: m1.api.v1.operational_anomalies.show.unauthenticated
+        example: M1 evidence m1.api.v1.operational_anomalies.show.unauthenticated [api/v1/operational_anomalies#show]
+      query_scope:
+        status: connected
+        spec: spec/requests/operational_anomalies_spec.rb
+        example: returns a bounded Branch-scoped anomaly snapshot [api/v1/operational_anomalies#show]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/branches/#{branch.id}/operational-anomalies
+        id: m1.api.v1.operational_anomalies.show.query_scope
+      wrong_capability:
+        id: m1.api.v1.operational_anomalies.show.wrong_capability
+        example: M1 evidence m1.api.v1.operational_anomalies.show.wrong_capability [api/v1/operational_anomalies#show]
+        assertions:
+        - authenticated_context
+        - wrong_capability
+        - pundit_boundary
+        - denial_status
 required_categories:
   default:
   - unauthenticated

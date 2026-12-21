@@ -24,6 +24,7 @@ import {
   reportHandoffIssue,
 } from "@/features/pos/frontline-api"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
+import { useOperationalEventStream } from "@/features/pos/hooks/use-operational-event-stream"
 import { modifierSummary } from "@/features/pos/lib/modifier-summary"
 import { readOrders } from "@/features/pos/order-api"
 import { useFormValidation } from "@/hooks/use-form-validation"
@@ -76,6 +77,10 @@ function ServiceOperationsPage() {
     }
   }, [branchId])
 
+  const streamStatus = useOperationalEventStream(branchId, useCallback(() => {
+    if (document.visibilityState === "visible") void reload()
+  }, [reload]))
+
   useEffect(() => {
     const controller = new AbortController()
     queueMicrotask(() => { void reload(controller.signal) })
@@ -86,9 +91,9 @@ function ServiceOperationsPage() {
     if (!branchId) return
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible" && busySlot === null) void reload()
-    }, 15_000)
+    }, 60_000)
     return () => window.clearInterval(timer)
-  }, [branchId, busySlot, reload])
+  }, [branchId, busySlot, reload, streamStatus])
 
   async function handoffCommand(slot: string, fingerprint: string, operation: (key: string) => Promise<PreparationHandoff>) {
     try {

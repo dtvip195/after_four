@@ -65,9 +65,11 @@ RSpec.describe "Identity sessions", type: :request do
     expect(response.parsed_body.dig("session", "user_id")).to eq(user.id)
     expect(response.parsed_body.dig("session", "brand_id")).to eq(brand.id)
     expect(response.parsed_body.dig("session", "csrf_token")).to be_present
-    expect(response.headers["Set-Cookie"]).to include("after_four_brand_operational=")
-    expect(response.headers["Set-Cookie"].downcase).to include("httponly", "samesite=lax")
-    expect(response.headers["Set-Cookie"]).not_to include(user.id, brand.id, "Owner")
+    set_cookie = Array(response.headers["Set-Cookie"]).join("\n")
+    expect(set_cookie).to include("after_four_brand_operational=")
+    expect(set_cookie).to include("after_four_csrf=")
+    expect(set_cookie.downcase).to include("httponly", "samesite=lax")
+    expect(set_cookie).not_to include(user.id, brand.id, "Owner")
     expect(response.headers["Cache-Control"]).to include("no-store")
   end
 
@@ -177,7 +179,7 @@ RSpec.describe "Identity sessions", type: :request do
     post "/api/v1/auth/session",
       params: {
         brand_id: brand.id,
-        username: "unknown",
+        username: "unknown-on-second-ip",
         password: "wrong password value"
       },
       headers: origin_headers.merge("REMOTE_ADDR" => "203.0.113.41")
@@ -186,7 +188,7 @@ RSpec.describe "Identity sessions", type: :request do
   end
 
   it "limits password spraying across identifiers from one client IP" do
-    30.times do |attempt|
+    100.times do |attempt|
       post "/api/v1/auth/session",
         params: {
           brand_id: brand.id,
@@ -248,7 +250,7 @@ RSpec.describe "Identity sessions", type: :request do
       params: { brand_id: brand.id, username: user.username, password: password },
       headers: origin_headers
     csrf_token = response.parsed_body.dig("session", "csrf_token")
-    cookie = response.headers["Set-Cookie"].split(";", 2).first
+    cookie = session_cookie_from(response)
 
     get "/api/v1/auth/session",
       params: {
@@ -280,7 +282,7 @@ RSpec.describe "Identity sessions", type: :request do
     post "/api/v1/auth/session",
       params: { brand_id: brand.id, username: user.username, password: password },
       headers: origin_headers
-    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    cookie = session_cookie_from(response)
 
     [ "", "   ", "Basic invalid", "Bearer", "Bearer invalid", "Bearer invalid extra", "Bearer a, Bearer b" ].each do |authorization|
       get "/api/v1/auth/session",

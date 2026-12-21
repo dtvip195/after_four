@@ -34,6 +34,7 @@ module Api
 
         revoke_existing_brand_operational_session
         cookies[owner_cookie_name] = owner_cookie_options.merge(value: result.payload.fetch(:cookie_value))
+        cookies[csrf_cookie_name] = csrf_cookie_options.merge(value: result.payload.fetch(:csrf_token))
         render json: {
           session: {
             owner_identity_id: result.payload.fetch(:owner_identity_id),
@@ -66,6 +67,7 @@ module Api
           Rails.configuration.x.identity.legacy_workforce_session_cookie_name,
           owner_cookie_options.except(:value, :expires)
         )
+        cookies.delete(csrf_cookie_name, csrf_cookie_options.except(:value, :expires))
         head :no_content
       end
 
@@ -150,6 +152,20 @@ module Api
           message: "Không thể xác minh yêu cầu của chủ sở hữu.",
           status: :unprocessable_content
         )
+      end
+
+      def csrf_cookie_name
+        "after_four_csrf"
+      end
+
+      def csrf_cookie_options
+        {
+          secure: Rails.env.production?,
+          httponly: false,
+          same_site: :lax,
+          path: "/",
+          expires: Rails.configuration.x.platform_auth.session_absolute_seconds.seconds.from_now
+        }
       end
 
       def render_result(result, success_status: :ok)
