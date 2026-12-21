@@ -39,7 +39,8 @@ test("Branch Staff resolves trusted POS context, reads every menu page, and lose
   await signInAs(page, fixture, fixture.staff_username)
 
   await page.goto("/orders")
-  await page.getByRole("link", { name: "POS", exact: true }).click()
+  await page.getByRole("button", { name: "Mở điều hướng" }).click()
+  await page.getByRole("dialog").getByRole("link", { name: "POS", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
   await expect(page.getByLabel("Chi nhánh vận hành")).toContainText("Playwright Branch")
 
