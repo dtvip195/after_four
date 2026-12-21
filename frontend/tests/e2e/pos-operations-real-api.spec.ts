@@ -191,25 +191,25 @@ test("Manager prepares, finalizes, and reloads an immutable Daily Closing", asyn
   await expect(reopened.getByText(`Phiên bản ${finalRevision}`, { exact: true })).toBeVisible()
 })
 
-test("operational workspaces fit phone, tablet, and desktop viewports", async ({ page }) => {
+test("operational workspaces use the shared hamburger navigation at every viewport", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   await refreshPosAuthorization(page)
 
   const workspaces = [
-    ["/dashboard", "Tổng quan ca vận hành"],
-    ["/pos", "Bán hàng tại quầy"],
-    ["/orders", "Đơn hàng và tài chính"],
-    ["/kitchen", "Hàng đợi pha chế"],
-    ["/service", "Bàn giao và in vận hành"],
-    ["/availability", "Tạm hết món nhanh"],
-    ["/cash", "Ca tiền mặt và quyền giữ ngăn kéo"],
-    ["/daily-closing", "Đối soát ngày vận hành"],
+    ["/dashboard", "Tổng quan", "Tổng quan ca vận hành"],
+    ["/pos", "POS", "Bán hàng tại quầy"],
+    ["/orders", "Đơn hàng", "Đơn hàng và tài chính"],
+    ["/kitchen", "Pha chế", "Hàng đợi pha chế"],
+    ["/service", "Bàn giao và in", "Bàn giao và in vận hành"],
+    ["/availability", "Tạm hết món", "Tạm hết món nhanh"],
+    ["/cash", "Tiền mặt", "Ca tiền mặt và quyền giữ ngăn kéo"],
+    ["/daily-closing", "Chốt ngày", "Đối soát ngày vận hành"],
   ] as const
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport)
-    for (const [path, heading] of workspaces) {
+    for (const [path, navigationLabel, heading] of workspaces) {
       await page.goto(path)
       await expect(page.getByRole("heading", { name: heading })).toBeVisible()
       await expect(page.locator('aside[aria-label="Thanh điều hướng"]')).toHaveCount(0)
@@ -217,21 +217,37 @@ test("operational workspaces fit phone, tablet, and desktop viewports", async ({
       const headerColor = await page.locator("header").first().evaluate((element) => getComputedStyle(element).backgroundColor)
       expect(headerColor, `${path} should use the operational blue header`).toBe("rgb(7, 89, 183)")
       await expect(page.locator('button[aria-label^="Mở thông báo"]:visible')).toHaveCount(1)
-      if (viewport.width >= 1024) {
-        const header = page.locator("header").first()
-        const navigation = header.getByRole("navigation", { name: "Điều hướng ứng dụng" })
-        await expect(navigation).toBeVisible()
-        const geometry = await header.evaluate((element) => {
-          const nav = element.querySelector('nav[aria-label="Điều hướng ứng dụng"]')?.getBoundingClientRect()
-          const branch = element.querySelector('[aria-label="Chi nhánh vận hành"]')?.getBoundingClientRect()
-          if (!nav || !branch) return null
-          return { navigationCenter: nav.top + nav.height / 2, branchCenter: branch.top + branch.height / 2 }
-        })
-        expect(geometry, `${path} should keep navigation and Branch selector in the same header row`).not.toBeNull()
-        expect(Math.abs((geometry?.navigationCenter ?? 0) - (geometry?.branchCenter ?? 0))).toBeLessThan(10)
-      } else {
-        await expect(page.getByRole("button", { name: "Mở điều hướng" })).toBeVisible()
-      }
+      const header = page.locator("header").first()
+      await expect(page.getByRole("button", { name: "Mở điều hướng" })).toBeVisible()
+      await expect(header.getByRole("navigation", { name: "Điều hướng ứng dụng" })).toHaveCount(0)
+      await page.getByRole("button", { name: "Mở điều hướng" }).click()
+      const drawer = page.getByRole("dialog")
+      await expect(drawer.getByRole("navigation", { name: "Điều hướng ứng dụng" })).toBeVisible()
+      const drawerColors = await drawer.evaluate((element) => {
+        const drawerHeader = element.querySelector("[data-slot='sheet-header']")
+        const activeItem = element.querySelector("a[aria-current='page']")
+        const footerLink = Array.from(element.querySelectorAll("a")).find((link) => link.textContent?.includes("Hệ thống thiết kế"))
+        const styles = (target: Element | null) => {
+          if (!target) return null
+          const computed = getComputedStyle(target)
+          return { backgroundColor: computed.backgroundColor, color: computed.color, borderColor: computed.borderColor }
+        }
+
+        return {
+          drawer: styles(element),
+          header: styles(drawerHeader),
+          active: styles(activeItem),
+          footer: styles(footerLink),
+        }
+      })
+      expect(drawerColors.header?.backgroundColor, `${path} drawer header should be blue`).toBe("rgb(11, 102, 195)")
+      expect(drawerColors.header?.color, `${path} drawer header text should be white`).toBe("rgb(255, 255, 255)")
+      expect(drawerColors.active?.backgroundColor, `${path} active drawer item should be blue-tinted`).toBe("rgb(232, 242, 252)")
+      expect(drawerColors.footer?.color, `${path} drawer footer should use operational text`).toBe("rgb(19, 35, 58)")
+      expect(drawerColors.drawer?.backgroundColor, `${path} drawer surface should be white`).toBe("rgb(255, 255, 255)")
+      await expect(drawer.getByRole("link", { name: navigationLabel })).toHaveAttribute("aria-current", "page")
+      await page.keyboard.press("Escape")
+      await expect(drawer).toHaveCount(0)
       const dimensions = await page.evaluate(() => ({
         client: document.documentElement.clientWidth,
         scroll: document.documentElement.scrollWidth,

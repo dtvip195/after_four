@@ -3,7 +3,6 @@ import { Bell, ChevronDown, LogOut, RefreshCw, UserRound } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 
 import { MobileNavigation } from "@/app/layout/mobile-navigation"
-import { ApplicationNavigation } from "@/app/navigation/application-navigation"
 import { BranchScopeSelect } from "@/features/pos/components/branch-scope-select"
 import { Button } from "@/components/ui/button"
 import {
@@ -57,8 +56,6 @@ function AppHeader({ pageTitle, posWorkspace = false, operationalWorkspace = fal
   return (
     <header className={operationalWorkspace ? "sticky top-0 z-30 border-b border-white/15 bg-primary text-primary-foreground" : "sticky top-0 z-30 border-b bg-background/95 backdrop-blur-sm"}>
       <div className="mx-auto flex min-h-16 w-full min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-4 lg:px-6">
-        {operationalWorkspace && !posWorkspace && <MobileNavigation operationalWorkspace />}
-
         <Link
           to="/dashboard"
           aria-label={`AFTER FOUR · ${pageTitle}`}
@@ -70,16 +67,9 @@ function AppHeader({ pageTitle, posWorkspace = false, operationalWorkspace = fal
           <span className="truncate text-sm font-semibold sm:text-base">{pageTitle}</span>
         </Link>
 
-        {operationalWorkspace && (
-          <div
-            className="hidden min-w-0 flex-1 overflow-x-auto overscroll-x-contain lg:block [scrollbar-width:thin]"
-            aria-label="Điều hướng vận hành"
-          >
-            <ApplicationNavigation mode="top" />
-          </div>
-        )}
+        <div className="min-w-0 flex-1" aria-hidden="true" />
 
-        <div className="hidden w-44 shrink-0 lg:block xl:w-52">
+        <div className="hidden w-40 shrink-0 md:block lg:w-44 xl:w-52">
           <BranchScopeSelect className={operationalWorkspace ? "w-full max-w-none border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground" : "w-full max-w-none"} />
         </div>
 
@@ -128,7 +118,7 @@ function AppHeader({ pageTitle, posWorkspace = false, operationalWorkspace = fal
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        {operationalWorkspace && posWorkspace && <MobileNavigation operationalWorkspace posWorkspace />}
+        {operationalWorkspace && <MobileNavigation operationalWorkspace posWorkspace={posWorkspace} />}
       </div>
     </header>
   )

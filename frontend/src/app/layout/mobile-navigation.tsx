@@ -27,7 +27,7 @@ function MobileNavigation({ posWorkspace = false, operationalWorkspace = false }
           className={posWorkspace
             ? "min-h-target min-w-target border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground"
             : operationalWorkspace
-              ? "min-h-target min-w-target border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground lg:hidden"
+              ? "min-h-target min-w-target border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground"
               : "min-h-target min-w-target md:hidden"}
           aria-label="Mở điều hướng"
         >
@@ -36,20 +36,20 @@ function MobileNavigation({ posWorkspace = false, operationalWorkspace = false }
       </SheetTrigger>
       <SheetContent
         side="right"
-        className="w-[min(20rem,calc(100vw-2rem))] gap-0 p-0 sm:max-w-xs"
+        className="public-theme w-[min(20rem,calc(100vw-2rem))] gap-0 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground sm:max-w-xs"
       >
-        <SheetHeader className="border-b border-sidebar-border bg-sidebar text-left">
+        <SheetHeader className="border-b border-primary/20 bg-primary text-left text-primary-foreground">
           <div className="flex items-center gap-3 pr-10">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-foreground/15 text-primary-foreground">
               <Coffee aria-hidden="true" className="size-5" />
             </span>
             <div>
-              <SheetTitle>Điều hướng ứng dụng</SheetTitle>
-              <SheetDescription>Các khu vực vận hành</SheetDescription>
+              <SheetTitle className="text-primary-foreground">Điều hướng ứng dụng</SheetTitle>
+              <SheetDescription className="text-primary-foreground/75">Các khu vực vận hành</SheetDescription>
             </div>
           </div>
         </SheetHeader>
-        <div className="border-b border-sidebar-border px-3 py-3 md:hidden">
+        <div className="border-b border-sidebar-border px-3 py-3 lg:hidden">
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">Chi nhánh vận hành</p>
           <BranchScopeSelect />
         </div>
