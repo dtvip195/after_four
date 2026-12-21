@@ -72,7 +72,7 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
   const [focusVersion, setFocusVersion] = useState(0)
   const root = useRef<HTMLDivElement>(null)
   const alive = useRef(false)
-  const writing = useRef(false)
+  const draftPromise = useRef<Promise<OrderOperation> | null>(null)
   const started = useRef(false)
   const lastReconciled = useRef<string | null>(null)
   const { createDraftCommand, addItemCommand, changeQuantityCommand, removeItemCommand,
@@ -111,10 +111,19 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
 
   const ensureDraft = useCallback(async () => {
     if (order) return order
-    onPatch(workspace.key, { createAttempted: true })
-    const draft = await createDraftCommand()
-    if (alive.current) onPersist(workspace.key, draft)
-    return draft
+    if (draftPromise.current) return draftPromise.current
+    const pending = (async () => {
+      onPatch(workspace.key, { createAttempted: true })
+      const draft = await createDraftCommand()
+      if (alive.current) onPersist(workspace.key, draft)
+      return draft
+    })()
+    draftPromise.current = pending
+    try {
+      return await pending
+    } finally {
+      if (draftPromise.current === pending) draftPromise.current = null
+    }
   }, [createDraftCommand, onPatch, onPersist, order, workspace.key])
 
   useEffect(() => {
@@ -164,8 +173,7 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
   }, [draftOutcome, recoverDraft])
 
   const add = useCallback(async (item: CommercialMenuItem, selections: Record<string, string[]>, note: string) => {
-    if (writing.current || busy || !editable || !commandReady) return
-    writing.current = true
+    if (!editable || !commandReady) return
     try {
       const target = await ensureDraft()
       if (!alive.current) return
@@ -176,10 +184,8 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
       }
     } catch {
       // The order command panel displays the outcome and retains the draft.
-    } finally {
-      writing.current = false
     }
-  }, [addItemCommand, busy, commandReady, editable, ensureDraft])
+  }, [addItemCommand, commandReady, editable, ensureDraft])
 
   const readPayment = useCallback(async (orderId: string) => {
     const scope = captureBranchScope()
@@ -227,7 +233,7 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
 
   useLayoutEffect(() => register(workspace.key, {
     pick: (item) => {
-      if (!editable || busy || !commandReady) return
+      if (!editable || !commandReady) return
       if (customize || item.modifier_groups.length > 0) {
         setConfiguration({ item, selections: {}, note: "" })
         return

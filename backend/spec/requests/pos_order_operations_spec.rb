@@ -63,6 +63,47 @@ RSpec.describe "POS Order operations API", type: :request do
     expect(response.parsed_body.dig("data", "attributes", "items")).to be_empty
   end
 
+  it "aggregates repeated additions of one commercial line and preserves distinct notes" do
+    variant = create_sellable_variant
+    cookie, csrf = sign_in_owner
+    %w[pos.orders.create pos.orders.update pos.orders.read].each { |capability| grant_workforce_capability(capability) }
+    headers = mutation_headers(cookie, csrf)
+
+    post "/api/v1/branches/#{branch.id}/orders",
+      params: { data: { channel: "takeaway", currency_code: "VND" } },
+      headers: headers.merge("Idempotency-Key" => "line-aggregation-order-create"), as: :json
+    expect(response).to have_http_status(:created), response.body
+    order_id = response.parsed_body.dig("data", "id")
+
+    add_item = lambda do |key:, note:, version:, expected_status: :created|
+      post "/api/v1/branches/#{branch.id}/orders/#{order_id}/items",
+        params: { data: { variant_id: variant.id, selections: {}, quantity: 1, note: note } },
+        headers: headers.merge("Idempotency-Key" => key, "If-Match" => %Q("v#{version}")), as: :json
+      expect(response).to have_http_status(expected_status), response.body
+      response.parsed_body
+    end
+
+    first = add_item.call(key: "line-aggregation-add-1", note: "ít đá", version: 0)
+    second = add_item.call(key: "line-aggregation-add-2", note: "ít đá", version: 0)
+
+    expect(second.dig("data", "attributes", "items").size).to eq(1)
+    expect(second.dig("data", "attributes", "items", 0)).to include("quantity" => 2)
+    expect(second.dig("data", "attributes", "total", "amount")).to eq("66000")
+    expect(second.dig("data", "attributes", "items", 0, "id")).to eq(
+      first.dig("data", "attributes", "items", 0, "id")
+    )
+
+    replay = add_item.call(key: "line-aggregation-add-2", note: "ít đá", version: 0, expected_status: :ok)
+    expect(response.headers.fetch("Idempotent-Replayed")).to eq("true")
+    expect(replay.dig("data", "attributes", "items").size).to eq(1)
+    expect(replay.dig("data", "attributes", "items", 0, "quantity")).to eq(2)
+
+    distinct = add_item.call(key: "line-aggregation-add-3", note: "nhiều đá", version: 2)
+    expect(distinct.dig("data", "attributes", "items").size).to eq(2)
+    expect(distinct.dig("data", "attributes", "items").map { |item| item.fetch("quantity") }).to contain_exactly(2, 1)
+    expect(distinct.dig("data", "attributes", "total", "amount")).to eq("99000")
+  end
+
   it "creates, edits, and confirms an Order using only server-derived commercial terms" do
     variant = create_sellable_variant
     cookie, csrf = sign_in_owner

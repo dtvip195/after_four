@@ -52,6 +52,65 @@ RSpec.describe "Order item operations" do
     expect(order.total.amount).to eq(0)
   end
 
+  it "aggregates the same commercial line and keeps different notes as separate lines" do
+    terms = accepted_terms(unit_price_amount: 40_000)
+
+    first = order.add_item(
+      id: SecureRandom.uuid,
+      terms: terms,
+      quantity: 1,
+      note: "ít đá",
+      expected_version: 0,
+      now: now + 1
+    )
+    merged = order.add_item(
+      id: SecureRandom.uuid,
+      terms: terms,
+      quantity: 2,
+      note: " ít đá ",
+      expected_version: 1,
+      now: now + 2
+    )
+    separate = order.add_item(
+      id: SecureRandom.uuid,
+      terms: terms,
+      quantity: 1,
+      note: "nhiều đá",
+      expected_version: 2,
+      now: now + 3
+    )
+
+    expect(merged.id).to eq(first.id)
+    expect(order.items.map(&:id)).to eq([ first.id, separate.id ])
+    expect(order.items.map(&:quantity)).to eq([ 3, 1 ])
+    expect(order.total.amount).to eq(160_000)
+  end
+
+  it "rebases a stale same-line add while the Order row lock serializes the mutation" do
+    terms = accepted_terms(unit_price_amount: 40_000)
+    first = order.add_item(
+      id: SecureRandom.uuid,
+      terms: terms,
+      quantity: 1,
+      note: nil,
+      expected_version: 0,
+      now: now + 1
+    )
+
+    merged = order.add_item(
+      id: SecureRandom.uuid,
+      terms: terms,
+      quantity: 1,
+      note: nil,
+      expected_version: 0,
+      now: now + 2
+    )
+
+    expect(merged.id).to eq(first.id)
+    expect(merged.quantity).to eq(2)
+    expect(order.lock_version).to eq(2)
+  end
+
   it "freezes accepted sold evidence at confirmation" do
     item = order.add_item(
       id: SecureRandom.uuid,

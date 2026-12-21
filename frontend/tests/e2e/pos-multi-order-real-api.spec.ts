@@ -14,6 +14,29 @@ function selectedOrder(page: Page) {
   return new URL(page.url()).searchParams.get("order")
 }
 
+test("aggregates three repeated clicks into one authoritative line after reload", async ({ page }, testInfo) => {
+  const fixture = seedCatalogFixture()
+  await signIn(page, fixture)
+  await refreshPosAuthorization(page)
+  await page.goto("/pos")
+
+  const menu = page.getByRole("region", { name: "Thực đơn thương mại" })
+  const panel = page.getByRole("complementary", { name: "Đơn hiện tại" })
+    .locator("[aria-label='Nội dung đơn đang chọn']:visible")
+  await page.getByLabel("Tìm món").fill(firstProduct)
+  const product = menu.getByRole("button").filter({ hasText: firstProduct })
+  await product.click()
+  await product.click()
+  await product.click()
+
+  await expect(panel.getByLabel(`Số lượng ${firstProduct}`)).toHaveText("3")
+  await expect(panel.locator("[data-order-item]")).toHaveCount(1)
+  await page.reload()
+  await expect(panel.getByLabel(`Số lượng ${firstProduct}`)).toHaveText("3")
+  await expect(panel.locator("[data-order-item]")).toHaveCount(1)
+  await page.screenshot({ path: testInfo.outputPath("line-quantity-3-desktop.png") })
+})
+
 test("POS keeps real drafts and in-flight operations independent across order tabs", async ({ page, request }, testInfo) => {
   test.setTimeout(90_000)
   const fixture = seedCatalogFixture()
