@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api-client"
 import { array, boolean, envelope, integer, oneOf, optionalString, record, resource, string } from "@/lib/contract-decoder"
-import { sensitiveCommandHeaders } from "@/features/pos/lib/action-step-up"
+import { idempotencyHeaders } from "@/features/pos/lib/idempotency-headers"
 
 import type {
   InventoryCostReport,
@@ -268,14 +268,10 @@ async function transitionRecipe(
   input: IntentInput,
   options: CommandOptions,
 ) {
-  const decision = transition === "submissions" ? "submit" : transition === "approvals" ? "approve" : "activate"
   const headers = transition === "submissions"
     ? commandHeaders({ ...options, version: recipe.version })
     : {
-      ...(await sensitiveCommandHeaders(branchId, "pos.inventory.approve", {
-        resource_type: "inventory_recipe_version", resource_reference: recipe.id,
-        approval_decision: decision, attributes: input,
-      }, options.idempotencyKey)),
+      ...idempotencyHeaders(options),
       "If-Match": `"v${recipe.version}"`,
     }
   return apiRequest(`/api/v1/branches/${branchId}/inventory/recipes/${recipe.id}/${transition}`, {
@@ -286,10 +282,7 @@ async function transitionRecipe(
 async function postStocktake(branchId: string, stocktake: InventoryStocktake, reason: string, options: CommandOptions) {
   const input = { reason }
   const headers = {
-    ...(await sensitiveCommandHeaders(branchId, "pos.inventory.approve", {
-      resource_type: "inventory_stocktake", resource_reference: stocktake.id,
-      approval_decision: "post", attributes: input,
-    }, options.idempotencyKey)),
+    ...idempotencyHeaders(options),
     "If-Match": `"v${stocktake.version}"`,
   }
   return apiRequest(`/api/v1/branches/${branchId}/inventory/stocktakes/${stocktake.id}/postings`, {

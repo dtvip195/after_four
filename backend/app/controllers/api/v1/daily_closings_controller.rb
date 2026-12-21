@@ -40,15 +40,7 @@ module Api
 
       def finalize
         ensure_empty_data!
-        authorization = reporting_authorization(
-          :finalize,
-          action_intent: Identity::Application::Contracts::BusinessActionIntent.new(
-            resource_type: "daily_closing",
-            resource_reference: params[:operating_day],
-            approval_decision: "finalize",
-            attributes: {}
-          )
-        )
+        authorization = reporting_authorization(:finalize)
         return unless authorization
         result = service.finalize(
           operating_day: params[:operating_day],
@@ -67,14 +59,13 @@ module Api
 
       def service = ReportingComposition.service
 
-      def reporting_authorization(operation, action_intent: nil)
+      def reporting_authorization(operation)
         branch_reference = Identity::Application::Contracts::IdentityBranchReference.new(params[:branch_id])
         capability = DailyClosingAuthorizationAdapter::CAPABILITIES.fetch(operation)
         return unless authorize_pos_business!(
           capability: capability,
           branch_reference: branch_reference,
-          resource_branch_reference: branch_reference,
-          action_intent:
+          resource_branch_reference: branch_reference
         )
 
         DailyClosingAuthorizationAdapter.new.call(

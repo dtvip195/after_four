@@ -15,7 +15,7 @@ module PosBusinessAuthorization
   private
 
   def authorize_pos_business!(capability:, branch_reference:, resource_branch_reference:,
-    action_intent: nil, require_order_read_scope: false, order_reference: nil,
+    require_order_read_scope: false, order_reference: nil,
     capability_discriminator: nil)
     @api_authorization_capability_discriminator = capability_discriminator
     result = if owner_pos_context?

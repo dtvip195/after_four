@@ -575,6 +575,34 @@ RSpec.describe "Cash Session API", type: :request do
       .to have_attributes(status: "closed", discrepancy_disposition: "custody_exception")
   end
 
+  it "reuses an existing open discrepancy when force-closing a session" do
+    cookie, csrf = sign_in_owner
+    grant_workforce_capability("pos.cash.sessions.open")
+    post sessions_path,
+      params: { data: { opening_amount: 2_000_000 } },
+      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "force-close-existing-open-0001"),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+
+    grant_workforce_capability("pos.cash.sessions.count")
+    post "#{session_path}/counts",
+      params: { data: { actual_amount: 1_990_000, reason: "Kiểm đếm trước khi thu hồi ca" } },
+      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "force-close-existing-count-0001"),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    expect(CashManagement::Infrastructure::Persistence::CashDiscrepancyRecord.where(status: "open").count).to eq(1)
+
+    grant_workforce_capability("pos.cash.sessions.force_close")
+    post "#{session_path}/forced-closes",
+      params: { data: { actual_amount: 1_980_000, reason: "Thu hồi ca trong lúc đối soát" } },
+      headers: mutation_headers(cookie, csrf).merge("Idempotency-Key" => "force-close-existing-open-0002"),
+      as: :json
+    expect(response).to have_http_status(:created), response.body
+    expect(CashManagement::Infrastructure::Persistence::CashDiscrepancyRecord.where(status: "open").count).to eq(1)
+    expect(CashManagement::Infrastructure::Persistence::CashDiscrepancyRecord.where(status: "open").first)
+      .to have_attributes(kind: "forced_close", variance_amount: -20_000)
+  end
+
   private
 
   def sign_in_owner
@@ -582,7 +610,7 @@ RSpec.describe "Cash Session API", type: :request do
       params: { brand_id: brand.id, username: owner.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    cookie = session_cookie_from(response)
     csrf = response.parsed_body.dig("session", "csrf_token")
     select_permission_profile_branch(membership: workforce_membership, csrf_token: csrf, cookie:)
     [ cookie, csrf ]
@@ -593,7 +621,7 @@ RSpec.describe "Cash Session API", type: :request do
       params: { brand_id: brand.id, username: user.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created), response.body
-    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    cookie = session_cookie_from(response)
     csrf = response.parsed_body.dig("session", "csrf_token")
     membership = AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord.find_by!(
       user_id: user.id,

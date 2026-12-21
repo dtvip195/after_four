@@ -481,7 +481,7 @@ RSpec.describe "Daily Closing API", type: :request do
       params: { brand_id: brand.id, username: user.username, password: password },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created), response.body
-    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    cookie = session_cookie_from(response)
     csrf = response.parsed_body.dig("session", "csrf_token")
     select_permission_profile_branch(membership: workforce_membership, csrf_token: csrf, cookie:)
     [ cookie, csrf ]

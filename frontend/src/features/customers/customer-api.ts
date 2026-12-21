@@ -1,5 +1,5 @@
 import { decodeOrderOperation } from "@/features/pos/order-api"
-import { sensitiveCommandHeaders } from "@/features/pos/lib/action-step-up"
+import { idempotencyHeaders } from "@/features/pos/lib/idempotency-headers"
 import { apiRequest } from "@/lib/api-client"
 import { array, boolean, envelope, integer, optionalString, record, resource, string } from "@/lib/contract-decoder"
 
@@ -165,13 +165,7 @@ async function correctCustomer(
     ...(input.email !== undefined ? { email: input.email } : {}),
     ...(input.preferredLanguage !== undefined ? { preferred_language: input.preferredLanguage } : {}),
   }
-  const intent = {
-    resource_type: "customer_profile", resource_reference: customerId,
-    approval_decision: "correct", attributes: data,
-  }
-  const headers = await sensitiveCommandHeaders(
-    branchId, "pos.customers.manage", intent, options.idempotencyKey,
-  )
+  const headers = idempotencyHeaders(options)
   return decodeCustomerResource(await apiRequest(`/api/v1/branches/${branchId}/customers/${customerId}`, {
     method: "PATCH", csrf: true,
     headers: { ...headers, "If-Match": `"v${options.version}"` }, body: { data },
@@ -196,13 +190,7 @@ async function decideCustomerPrivacyCase(
   const data = {
     decision: input.decision, verification_state: input.verificationState, reason: input.reason,
   }
-  const intent = {
-    resource_type: "customer_privacy_case", resource_reference: privacyCase.id,
-    approval_decision: input.decision, attributes: data,
-  }
-  const headers = await sensitiveCommandHeaders(
-    branchId, "pos.customers.manage", intent, options.idempotencyKey,
-  )
+  const headers = idempotencyHeaders(options)
   const item = resource(envelope(await apiRequest(
     `/api/v1/branches/${branchId}/customers/${customerId}/privacy-cases/${privacyCase.id}/decisions`, {
       method: "POST", csrf: true,
@@ -220,13 +208,7 @@ async function anonymizeCustomer(
   options: CommandOptions,
 ) {
   const data = { privacy_case_id: privacyCaseId, reason }
-  const intent = {
-    resource_type: "customer_profile", resource_reference: customer.id,
-    approval_decision: "anonymize", attributes: data,
-  }
-  const headers = await sensitiveCommandHeaders(
-    branchId, "pos.customers.manage", intent, options.idempotencyKey,
-  )
+  const headers = idempotencyHeaders(options)
   return decodeCustomerResource(await apiRequest(
     `/api/v1/branches/${branchId}/customers/${customer.id}/anonymization`, {
       method: "POST", csrf: true,

@@ -739,7 +739,7 @@ RSpec.describe "POS Preparation Ticket read API", type: :request do
       },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    cookie = session_cookie_from(response)
     @csrf_token = response.parsed_body.dig("session", "csrf_token")
     select_permission_profile_branch(
       membership: workforce_membership,

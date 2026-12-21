@@ -42,7 +42,7 @@ RSpec.describe "POS API dependency boundary" do
     }
   end
 
-  it "exposes only the ninety-four approved Branch-scoped operational routes" do
+  it "exposes only the ninety-six approved Branch-scoped operational routes" do
     routes = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s
       next unless path.start_with?("/api/v1/branches/")
@@ -160,6 +160,10 @@ RSpec.describe "POS API dependency boundary" do
         "api/v1/daily_closings", "prepare" ],
       [ "POST", "/api/v1/branches/:branch_id/daily-closing/finalization(.:format)",
         "api/v1/daily_closings", "finalize" ],
+      [ "GET", "/api/v1/branches/:branch_id/operational-stream(.:format)",
+        "api/v1/operational_streams", "show" ],
+      [ "GET", "/api/v1/branches/:branch_id/operational-anomalies(.:format)",
+        "api/v1/operational_anomalies", "show" ],
       [ "GET", "/api/v1/branches/:branch_id/orders/:order_id/preparation(.:format)",
         "api/v1/preparation_dispatches", "show" ],
       [ "GET", "/api/v1/branches/:branch_id/preparation-tickets(.:format)",

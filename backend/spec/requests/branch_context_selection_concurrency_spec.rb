@@ -37,7 +37,7 @@ RSpec.describe "Branch context selection concurrency", type: :request do
       headers: { "Origin" => "http://localhost:5173" },
       as: :json
     expect(response).to have_http_status(:created), response.body
-    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    cookie = session_cookie_from(response)
     csrf = response.parsed_body.dig("session", "csrf_token")
     get "/api/v1/auth/session/branches", headers: { "Cookie" => cookie }, as: :json
     version = response.parsed_body.fetch("version")

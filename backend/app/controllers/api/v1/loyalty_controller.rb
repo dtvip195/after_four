@@ -57,13 +57,7 @@ module Api
 
       def decide_adjustment
         data = exact_data!(%w[decision])
-        intent = Identity::Application::Contracts::BusinessActionIntent.new(
-          resource_type: "loyalty_adjustment_request",
-          resource_reference: params[:id],
-          approval_decision: data.fetch("decision"),
-          attributes: data
-        )
-        authorization = loyalty_authorization(:adjust_approve, action_intent: intent)
+        authorization = loyalty_authorization(:adjust_approve)
         return unless authorization
         result = service.decide_adjustment(
           authorization: authorization,
@@ -79,14 +73,13 @@ module Api
 
       def service = CustomerLoyaltyComposition.operations
 
-      def loyalty_authorization(operation, action_intent: nil)
+      def loyalty_authorization(operation)
         branch = Identity::Application::Contracts::IdentityBranchReference.new(params[:branch_id])
         capability = LoyaltyAuthorizationAdapter::CAPABILITIES.fetch(operation)
         return unless authorize_pos_business!(
           capability: capability,
           branch_reference: branch,
-          resource_branch_reference: branch,
-          action_intent: action_intent
+          resource_branch_reference: branch
         )
         LoyaltyAuthorizationAdapter.new.call(
           identity_authorization: current_business_authorization, operation: operation

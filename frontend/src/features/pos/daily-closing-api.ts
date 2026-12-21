@@ -1,7 +1,7 @@
 import { ApiRepresentationError, apiRequest } from "@/lib/api-client"
 import { array, boolean, envelope, integer, optionalString, record, resource, string } from "@/lib/contract-decoder"
 import { decodeMoney } from "@/features/pos/lib/decode-money"
-import { sensitiveCommandHeaders } from "@/features/pos/lib/action-step-up"
+import { idempotencyHeaders } from "@/features/pos/lib/idempotency-headers"
 
 import type {
   DailyClosingBlocker,
@@ -122,12 +122,7 @@ async function commandDailyClosing(
 ) {
   const query = new URLSearchParams({ operating_day: operatingDay })
   const headers = operation === "finalization"
-    ? await sensitiveCommandHeaders(branchId, "pos.reporting.daily_close.finalize", {
-      resource_type: "daily_closing",
-      resource_reference: operatingDay,
-      approval_decision: "finalize",
-      attributes: {},
-    }, options.idempotencyKey)
+    ? idempotencyHeaders(options)
     : { "Idempotency-Key": options.idempotencyKey }
   return decodeSnapshot(await apiRequest(`/api/v1/branches/${branchId}/daily-closing/${operation}?${query}`, {
     method: "POST",

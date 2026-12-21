@@ -417,7 +417,7 @@ RSpec.describe "Catalog administration API", type: :request do
         password:
       },
       headers: { "Origin" => "http://localhost:5173" }
-    staff_cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    staff_cookie = session_cookie_from(response)
     staff_csrf = response.parsed_body.dig("session", "csrf_token")
     select_permission_profile_branch(
       membership: staff_membership,
@@ -468,7 +468,7 @@ RSpec.describe "Catalog administration API", type: :request do
       },
       headers: { "Origin" => "http://localhost:5173" }
     expect(response).to have_http_status(:created)
-    cookie = response.headers.fetch("Set-Cookie").split(";", 2).first
+    cookie = session_cookie_from(response)
     csrf = response.parsed_body.dig("session", "csrf_token")
     select_permission_profile_branch(
       membership: @workforce_membership,

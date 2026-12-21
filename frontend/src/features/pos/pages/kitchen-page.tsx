@@ -11,6 +11,7 @@ import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { ConfirmCommandButton } from "@/features/pos/components/confirm-command-button"
 import { OperationalStatusBadge } from "@/features/pos/components/operational-status-badge"
 import { useCommandIntent } from "@/features/pos/hooks/use-command-intent"
+import { useOperationalEventStream } from "@/features/pos/hooks/use-operational-event-stream"
 import { modifierSummary } from "@/features/pos/lib/modifier-summary"
 import { operationalStatusLabel } from "@/lib/operational-status"
 import {
@@ -38,6 +39,7 @@ function KitchenPage() {
   const [readError, setReadError] = useState<unknown>(null)
   const ticketRef = useRef<PreparationTicket | null>(null)
   const loadedPageCountRef = useRef(1)
+  const updatedSinceRef = useRef<string | null>(null)
   const branchId = branch?.id
 
   const selectTicket = useCallback((nextTicket: PreparationTicket | null) => {
@@ -45,30 +47,34 @@ function KitchenPage() {
     setTicket(nextTicket)
   }, [])
 
-  const reloadList = useCallback(async (signal?: AbortSignal) => {
+  const reloadList = useCallback(async (signal?: AbortSignal, restorePages = true) => {
     if (!branchId) return
     setLoading(true)
     setReadError(null)
     try {
       const filter = status === "all" ? undefined : status
-      let page = await readPreparationTickets(branchId, { status: filter, signal })
+      let page = await readPreparationTickets(branchId, { status: filter, updatedSince: restorePages ? undefined : updatedSinceRef.current, signal })
       const refreshed = [...page.items]
-      for (let pageNumber = 1; pageNumber < loadedPageCountRef.current && page.nextCursor; pageNumber += 1) {
-        page = await readPreparationTickets(branchId, { after: page.nextCursor, status: filter, signal })
-        const known = new Set(refreshed.map((item) => item.id))
-        refreshed.push(...page.items.filter((item) => !known.has(item.id)))
+      if (restorePages) {
+        for (let pageNumber = 1; pageNumber < loadedPageCountRef.current && page.nextCursor; pageNumber += 1) {
+          page = await readPreparationTickets(branchId, { after: page.nextCursor, status: filter, signal })
+          const known = new Set(refreshed.map((item) => item.id))
+          refreshed.push(...page.items.filter((item) => !known.has(item.id)))
+        }
       }
-      setTickets(refreshed)
+      setTickets((current) => {
+        if (restorePages) return refreshed
+        const incoming = new Map(refreshed.map((item) => [item.id, item]))
+        return current.map((item) => incoming.get(item.id) ?? item).concat(
+          refreshed.filter((item) => !current.some((known) => known.id === item.id))
+        )
+      })
       setNextCursor(page.nextCursor)
-      const currentTicket = ticketRef.current
-      if (currentTicket) {
-        const stillVisible = refreshed.some((item) => item.id === currentTicket.id)
-        if (!stillVisible) selectTicket(null)
-      }
+      if (restorePages || !updatedSinceRef.current) updatedSinceRef.current = new Date().toISOString()
     } catch (caught: unknown) {
       if (!(caught instanceof DOMException && caught.name === "AbortError")) setReadError(caught)
     } finally { if (!signal?.aborted) setLoading(false) }
-  }, [branchId, selectTicket, status])
+  }, [branchId, status])
 
   async function loadMore() {
     if (!branchId || !nextCursor) return
@@ -99,6 +105,13 @@ function KitchenPage() {
     catch (caught: unknown) { setReadError(caught) }
   }, [branchId, selectTicket])
 
+  const streamStatus = useOperationalEventStream(branchId, useCallback(() => {
+    if (document.visibilityState !== "visible") return
+    void reloadList(undefined, false)
+    const currentTicket = ticketRef.current
+    if (currentTicket) void openTicket(currentTicket.id)
+  }, [openTicket, reloadList]))
+
   useEffect(() => {
     const controller = new AbortController()
     queueMicrotask(() => {
@@ -117,9 +130,9 @@ function KitchenPage() {
         const currentTicket = ticketRef.current
         if (currentTicket && currentTicket.status !== "completed") void openTicket(currentTicket.id)
       }
-    }, 15_000)
+    }, 60_000)
     return () => window.clearInterval(timer)
-  }, [branchId, busy, openTicket, reloadList])
+  }, [branchId, busy, openTicket, reloadList, streamStatus])
 
   async function command(slot: string, fingerprint: string, operation: (key: string) => Promise<PreparationTicket>) {
     try {
@@ -142,6 +155,7 @@ function KitchenPage() {
     </header>
     {!commandReady && <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để có bằng chứng CSRF trước khi xử lý phiếu.</AlertDescription></Alert>}
     <OperationFeedback error={readError} />
+    {streamStatus === "disconnected" && <Alert role="status"><AlertTitle>Kết nối cập nhật trực tiếp đang gián đoạn</AlertTitle><AlertDescription>Hệ thống vẫn tự làm mới định kỳ; dữ liệu máy chủ là nguồn chính thức.</AlertDescription></Alert>}
     <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
     {unknownOutcome && <Alert role="status"><AlertTitle>Kết quả thao tác chưa xác định</AlertTitle><AlertDescription>Làm mới phiếu để lấy phiên bản chính thức, hoặc thử lại cùng thao tác để giữ nguyên mã chống trùng lặp.</AlertDescription></Alert>}
     <div className="grid gap-5 lg:grid-cols-[22rem_minmax(0,1fr)]">

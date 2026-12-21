@@ -1,7 +1,7 @@
 import { ApiRepresentationError, apiRequest } from "@/lib/api-client"
 import { boolean, envelope, integer, oneOf, optionalString, record, resource, string } from "@/lib/contract-decoder"
 import { decodeMoney } from "@/features/pos/lib/decode-money"
-import { sensitiveCommandHeaders } from "@/features/pos/lib/action-step-up"
+import { idempotencyHeaders } from "@/features/pos/lib/idempotency-headers"
 
 import type { CashMovementAuthorization, CashSession } from "@/features/pos/types/cash-management"
 
@@ -100,24 +100,14 @@ async function closeCashSession(branchId: string, options: CommandOptions) {
 
 async function forceCloseCashSession(branchId: string, actualAmount: string, reason: string, options: CommandOptions) {
   const data = { actual_amount: actualAmount, reason }
-  const headers = await sensitiveCommandHeaders(branchId, "pos.cash.sessions.force_close", {
-    resource_type: "cash_drawer",
-    resource_reference: branchId,
-    approval_decision: "force_close",
-    attributes: data,
-  }, options.idempotencyKey)
+  const headers = idempotencyHeaders(options)
   return decodeCashSession(await apiRequest(`/api/v1/branches/${branchId}/cash-session/forced-closes`, {
     method: "POST", body: { data }, csrf: true, headers,
   }))
 }
 
 async function disposeCashDiscrepancy(branchId: string, classification: string, reason: string, options: CommandOptions) {
-  const headers = await sensitiveCommandHeaders(branchId, "pos.cash.discrepancies.dispose", {
-    resource_type: "cash_drawer",
-    resource_reference: branchId,
-    approval_decision: classification,
-    attributes: { reason },
-  }, options.idempotencyKey)
+  const headers = idempotencyHeaders(options)
   return decodeCashSession(await apiRequest(`/api/v1/branches/${branchId}/cash-session/discrepancy-dispositions`, {
     method: "POST", body: { data: { classification, reason } }, csrf: true, headers,
   }))
@@ -151,12 +141,7 @@ async function authorizeCashMovement(branchId: string, input: {
     evidence_digest: input.evidenceDigest,
     ...(input.discrepancyId ? { discrepancy_id: input.discrepancyId } : {}),
   }
-  const headers = await sensitiveCommandHeaders(branchId, "pos.cash.movements.authorize", {
-    resource_type: "cash_drawer",
-    resource_reference: branchId,
-    approval_decision: "authorize",
-    attributes: data,
-  }, options.idempotencyKey)
+  const headers = idempotencyHeaders(options)
   return decodeMovementAuthorization(await apiRequest(
     `/api/v1/branches/${branchId}/cash-session/movement-authorizations`,
     { method: "POST", body: { data }, csrf: true, headers },

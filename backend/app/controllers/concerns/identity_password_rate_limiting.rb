@@ -7,6 +7,8 @@ module IdentityPasswordRateLimiting
   PASSWORD_IDENTIFIER_FAILURE_LIMIT = 10
   PASSWORD_IP_FAILURE_LIMIT = 100
   PASSWORD_FAILURE_WINDOW = 5.minutes
+  PASSWORD_BACKOFF_BASE_SECONDS = 2
+  PASSWORD_BACKOFF_MAX_SECONDS = 60
 
   private
 
@@ -26,9 +28,14 @@ module IdentityPasswordRateLimiting
   end
 
   def password_failure_limit_reached?
-    SECURITY_RATE_LIMIT_STORE.read(password_identifier_failure_key) >=
-      PASSWORD_IDENTIFIER_FAILURE_LIMIT ||
-      SECURITY_RATE_LIMIT_STORE.read(password_ip_failure_key) >= PASSWORD_IP_FAILURE_LIMIT
+    identifier_failures = SECURITY_RATE_LIMIT_STORE.read(password_identifier_failure_key)
+    ip_failures = SECURITY_RATE_LIMIT_STORE.read(password_ip_failure_key)
+    if identifier_failures >= PASSWORD_IDENTIFIER_FAILURE_LIMIT || ip_failures >= PASSWORD_IP_FAILURE_LIMIT
+      response.set_header("Retry-After", password_retry_after(identifier_failures, ip_failures).to_s)
+      return true
+    end
+
+    false
   end
 
   def record_password_failure!
@@ -38,6 +45,7 @@ module IdentityPasswordRateLimiting
       expires_in: PASSWORD_FAILURE_WINDOW
     )
     if identifier_failures > PASSWORD_IDENTIFIER_FAILURE_LIMIT
+      response.set_header("Retry-After", password_retry_after(identifier_failures, 0).to_s)
       return true
     end
 
@@ -46,6 +54,7 @@ module IdentityPasswordRateLimiting
       1,
       expires_in: PASSWORD_FAILURE_WINDOW
     )
+    response.set_header("Retry-After", password_retry_after(identifier_failures, ip_failures).to_s) if ip_failures > PASSWORD_IP_FAILURE_LIMIT
     ip_failures > PASSWORD_IP_FAILURE_LIMIT
   end
 
@@ -54,10 +63,15 @@ module IdentityPasswordRateLimiting
       .map { |value| value.to_s.strip.downcase }
       .join("\0")
     digest = Digest::SHA256.hexdigest(normalized_identifier)
-    "#{request.remote_ip}:identity-password-identifier:#{digest}"
+    "identity-password-identifier:#{digest}"
   end
 
   def password_ip_failure_key
     "#{request.remote_ip}:identity-password-ip"
+  end
+
+  def password_retry_after(identifier_failures, ip_failures)
+    failures = [ identifier_failures, ip_failures ].max
+    [ PASSWORD_BACKOFF_BASE_SECONDS * (2 ** [ failures - PASSWORD_IDENTIFIER_FAILURE_LIMIT, 0 ].max), PASSWORD_BACKOFF_MAX_SECONDS ].min
   end
 end

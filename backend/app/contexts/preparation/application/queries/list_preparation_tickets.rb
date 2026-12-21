@@ -21,7 +21,8 @@ module Preparation
             status: page_request.status,
             cursor: page_request.cursor,
             limit: page_request.limit + 1,
-            visibility_scope:
+            visibility_scope:,
+            **(page_request.updated_since ? { updated_since: page_request.updated_since } : {})
           )
           map_result(read_result, branch_reference, page_request)
         rescue StandardError, NotImplementedError
@@ -79,6 +80,7 @@ module Preparation
             (request.status.nil? || fact.status == request.status) && valid_counts?(fact) &&
             valid_ticket_lifecycle?(fact) && fact.lock_version.is_a?(Integer) && fact.lock_version >= 0 &&
             time?(fact.accepted_at) && time?(fact.created_at) && time?(fact.updated_at) &&
+            after_updated_since?(fact, request.updated_since) &&
             after_cursor?(fact, request.cursor)
         end
 
@@ -107,6 +109,10 @@ module Preparation
 
           created_at = fact.created_at.to_time.utc
           created_at > cursor.created_at || (created_at == cursor.created_at && fact.id > cursor.id)
+        end
+
+        def after_updated_since?(fact, updated_since)
+          updated_since.nil? || fact.updated_at.to_time.utc > updated_since
         end
 
         def stably_ordered?(facts)

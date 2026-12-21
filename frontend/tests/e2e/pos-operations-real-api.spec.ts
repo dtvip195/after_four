@@ -16,14 +16,14 @@ test("Manager persists a Cash Session lifecycle across a browser reload", async 
 
   await page.goto("/cash")
   await ensureCashSessionClosed(page)
-  await page.getByLabel("Số tiền thực đếm").fill("2000000")
+  await page.getByLabel("Số tiền thực đếm").fill("0")
   await page.getByLabel("Lý do / ghi chú bằng chứng").fill("Mở ca tiền mặt cho bài kiểm tra nghiệm thu")
   await page.getByRole("button", { name: "Mở ca" }).click()
   await expect(page.getByText("Ca tiền mặt đã mở.")).toBeVisible()
 
   await page.reload()
   await expect(page.getByText("Đang mở", { exact: true })).toBeVisible()
-  await page.getByLabel("Số tiền thực đếm").fill("2000000")
+  await page.getByLabel("Số tiền thực đếm").fill("0")
   await page.getByLabel("Lý do / ghi chú bằng chứng").fill("Kiểm đếm ca tiền mặt cho bài kiểm tra nghiệm thu")
   await page.getByRole("button", { name: "Ghi kiểm đếm" }).click()
   await page.getByRole("button", { name: "Đóng ca" }).click()
@@ -458,7 +458,7 @@ test("POS renders loading, empty, and failed read states without inventing data"
   await expect(page.getByText("Không có món phù hợp trong thực đơn Chi nhánh.")).toHaveCount(0)
 })
 
-test("Preparation polling preserves the loaded cursor window and selected later-page ticket", async ({ page }) => {
+test("Preparation live updates preserve the loaded cursor window and selected later-page ticket", async ({ page }) => {
   test.setTimeout(90_000)
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
@@ -495,7 +495,9 @@ test("Preparation polling preserves the loaded cursor window and selected later-
   await laterTicket.click()
   await expect(page.getByText("AF-PAGE-051").last()).toBeVisible()
 
-  await expect.poll(() => secondPageReads, { timeout: 20_000 }).toBeGreaterThanOrEqual(2)
+  // The initial cursor window loads page two once. Subsequent updates use the
+  // branch-scoped stream/delta path and must not repeatedly fetch the page.
+  await expect.poll(() => secondPageReads, { timeout: 5_000 }).toBe(1)
   await expect(laterTicket).toBeVisible()
   await expect(page.getByText("AF-PAGE-051").last()).toBeVisible()
 })

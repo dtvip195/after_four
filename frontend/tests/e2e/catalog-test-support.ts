@@ -73,7 +73,7 @@ async function signInAs(page: Page, fixture: CatalogFixture, username: string) {
   await page.getByLabel("Tên đăng nhập").fill(username)
   await page.getByLabel("Mật khẩu").fill(fixture.password)
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
-  await expect(page).toHaveURL(/\/(pos|notifications|design-system|dashboard)$/)
+  await expect(page).toHaveURL(/\/(pos|notifications|design-system|dashboard|orders)(?:\?.*)?$/)
 }
 
 function revokeCatalogSessions(username: string) {

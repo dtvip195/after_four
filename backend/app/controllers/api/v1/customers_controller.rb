@@ -49,8 +49,7 @@ module Api
 
       def update
         data = exact_data!([], optional: %w[display_name phone email preferred_language])
-        intent = action_intent("customer_profile", params[:id], "correct", data)
-        authorization = customer_authorization(:manage, action_intent: intent)
+        authorization = customer_authorization(:manage)
         return unless authorization
         result = service.correct(
           authorization: authorization,
@@ -102,8 +101,7 @@ module Api
 
       def decide_privacy_case
         data = exact_data!(%w[decision verification_state reason])
-        intent = action_intent("customer_privacy_case", params[:case_id], data.fetch("decision"), data)
-        authorization = customer_authorization(:manage, action_intent: intent)
+        authorization = customer_authorization(:manage)
         return unless authorization
         result = service.decide_privacy_case(
           authorization: authorization,
@@ -119,8 +117,7 @@ module Api
 
       def anonymize
         data = exact_data!(%w[privacy_case_id reason])
-        intent = action_intent("customer_profile", params[:id], "anonymize", data)
-        authorization = customer_authorization(:manage, action_intent: intent)
+        authorization = customer_authorization(:manage)
         return unless authorization
         result = service.anonymize(
           authorization: authorization,
@@ -153,14 +150,13 @@ module Api
 
       def service = CustomerLoyaltyComposition.operations
 
-      def customer_authorization(operation, action_intent: nil, require_order_read_scope: false)
+      def customer_authorization(operation, require_order_read_scope: false)
         branch = Identity::Application::Contracts::IdentityBranchReference.new(params[:branch_id])
         capability = CustomerAuthorizationAdapter::CAPABILITIES.fetch(operation)
         return unless authorize_pos_business!(
           capability: capability,
           branch_reference: branch,
           resource_branch_reference: branch,
-          action_intent: action_intent,
           require_order_read_scope: require_order_read_scope
         )
         CustomerAuthorizationAdapter.new.call(
@@ -181,15 +177,6 @@ module Api
         value
       rescue KeyError
         raise invalid_request
-      end
-
-      def action_intent(type, reference, decision, attributes)
-        Identity::Application::Contracts::BusinessActionIntent.new(
-          resource_type: type,
-          resource_reference: reference,
-          approval_decision: decision,
-          attributes: attributes
-        )
       end
 
       def symbolize(hash) = hash.to_h.transform_keys(&:to_sym)
