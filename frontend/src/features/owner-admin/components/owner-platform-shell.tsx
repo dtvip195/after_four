@@ -126,6 +126,7 @@ function OwnerPlatformShell({
       setSelectedBranchId(next.selectedBranchId)
       setBranchVersion(next.version)
       setContextMessage("Đã cập nhật chi nhánh đang xem.")
+      window.dispatchEvent(new Event("after-four:owner-branch-scope-changed"))
     } catch {
       setContextError("Không thể cập nhật chi nhánh đang xem. Vui lòng thử lại.")
     } finally {

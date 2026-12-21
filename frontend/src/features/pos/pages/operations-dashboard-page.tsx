@@ -39,7 +39,12 @@ function OperationsDashboardPage() {
   if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có chi nhánh được cấp quyền.")} />
 
   return <div className="space-y-6">
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-meta font-bold tracking-label text-brand-clay">OPERATIONS · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Tổng quan ca vận hành</h1><p className="mt-1 text-sm text-muted-foreground">Ảnh chụp có giới hạn từ mô hình đọc hiện tại, không phải báo cáo thời gian thực.</p></div><Button variant="outline" className="min-h-target self-start sm:self-auto" disabled={loading} aria-busy={loading} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button></header>
+    <section className="overflow-hidden rounded-2xl bg-primary px-5 py-6 text-primary-foreground shadow-sm sm:px-7 sm:py-8">
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div><p className="text-xs font-semibold tracking-[0.16em] text-primary-foreground/70 uppercase">Không gian vận hành</p><h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Tổng quan ca vận hành</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-primary-foreground/80">Theo dõi đơn hàng, pha chế và các điểm cần xử lý tại {branch.name}.</p></div>
+        <Button variant="secondary" className="min-h-target self-start sm:self-auto" disabled={loading} aria-busy={loading} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>
+      </div>
+    </section>
     <OperationFeedback error={error} />
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Metric icon={ClipboardList} label="Đơn đã xác nhận trong trang đầu" value={orderCount} />

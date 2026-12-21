@@ -153,7 +153,7 @@ function KitchenPage() {
       </section>
       <section aria-label="Thực hiện phiếu">
         {!ticket ? <Card><CardContent className="grid min-h-64 place-items-center text-center text-muted-foreground"><div><ChefHat className="mx-auto mb-3 size-8" /><p>Chọn phiếu để bắt đầu thực hiện.</p></div></CardContent></Card> : <Card>
-          <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle>{ticket.orderNumber}</CardTitle><CardDescription>Phiếu {ticket.id} · phiên bản {ticket.version} · {ticket.serviceChannel === "dine_in" ? "Tại quán" : "Mang đi"}{ticket.tableReference ? ` · ${ticket.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={ticket.status} /></div></CardHeader>
+          <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle>{ticket.orderNumber}</CardTitle><CardDescription>Phiếu đang chọn · phiên bản {ticket.version} · {ticket.serviceChannel === "dine_in" ? "Tại quán" : "Mang đi"}{ticket.tableReference ? ` · ${ticket.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={ticket.status} /></div></CardHeader>
           <CardContent className="space-y-4">
             <ol className="divide-y">{ticket.items.map((item) => <li key={item.id} className="grid gap-3 py-4 first:pt-0 sm:grid-cols-[1fr_auto] sm:items-center">
               <div><p className="font-medium">{item.quantity} × {item.productName} · {item.variantName}</p><p className="mt-1 text-xs text-muted-foreground">{[modifierSummary(item.modifiers), item.note].filter(Boolean).join(" · ") || "Không có modifier / ghi chú"}</p><OperationalStatusBadge status={item.status} className="mt-2" /></div>

@@ -191,7 +191,7 @@ function CashSessionPage() {
               try {
                 const evidenceDigest = await sha256Hex(evidenceReference.trim())
                 const result = await guardBranchResponse(() => authorizeCashMovement(branch.id, { movementType, direction: Number(direction) as -1 | 1, amount: actualAmount!, sourceClassification, reason: reason.trim(), evidenceDigest, ...(discrepancyId ? { discrepancyId } : {}) }, { idempotencyKey: idempotencyKey("cash-movement-authorize") }))
-                setMovementAuthorization(result); setNotice(`Biến động ${result.id} đã được phê duyệt.`)
+                setMovementAuthorization(result); setNotice("Biến động tiền mặt đã được phê duyệt.")
               } catch (caught: unknown) { setError(caught) } finally { setLoading(false) }
             })() }}>Phê duyệt biến động</Button>
             {movementAuthorization?.status === "approved" && <Button variant="secondary" disabled={loading} onClick={() => { if (!validate(["evidence"])) return; void (async () => {
@@ -199,7 +199,7 @@ function CashSessionPage() {
               try {
                 const evidenceDigest = await sha256Hex(evidenceReference.trim())
                 const result = await guardBranchResponse(() => executeCashMovement(branch.id, movementAuthorization.id, evidenceDigest, { idempotencyKey: idempotencyKey("cash-movement-execute") }))
-                setMovementAuthorization(result); setNotice(`Biến động ${result.id} đã được thực thi.`); await reload()
+                setMovementAuthorization(result); setNotice("Biến động tiền mặt đã được thực thi."); await reload()
               } catch (caught: unknown) { setError(caught) } finally { setLoading(false) }
             })() }}>Người giữ quỹ thực thi</Button>}
           </div>

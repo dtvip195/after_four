@@ -16,11 +16,15 @@ test("Manager persists a Cash Session lifecycle across a browser reload", async 
 
   await page.goto("/cash")
   await ensureCashSessionClosed(page)
+  await page.getByLabel("Số tiền thực đếm").fill("2000000")
+  await page.getByLabel("Lý do / ghi chú bằng chứng").fill("Mở ca tiền mặt cho bài kiểm tra nghiệm thu")
   await page.getByRole("button", { name: "Mở ca" }).click()
   await expect(page.getByText("Ca tiền mặt đã mở.")).toBeVisible()
 
   await page.reload()
   await expect(page.getByText("Đang mở", { exact: true })).toBeVisible()
+  await page.getByLabel("Số tiền thực đếm").fill("2000000")
+  await page.getByLabel("Lý do / ghi chú bằng chứng").fill("Kiểm đếm ca tiền mặt cho bài kiểm tra nghiệm thu")
   await page.getByRole("button", { name: "Ghi kiểm đếm" }).click()
   await page.getByRole("button", { name: "Đóng ca" }).click()
   await expect(page.getByText("Ca tiền mặt đã đóng.")).toBeVisible()
@@ -197,7 +201,7 @@ test("operational workspaces fit phone, tablet, and desktop viewports", async ({
     ["/pos", "Bán hàng tại quầy"],
     ["/orders", "Đơn hàng và tài chính"],
     ["/kitchen", "Hàng đợi pha chế"],
-    ["/service", "Bàn giao & in vận hành"],
+    ["/service", "Bàn giao và in vận hành"],
     ["/availability", "Tạm hết món nhanh"],
     ["/cash", "Ca tiền mặt và quyền giữ ngăn kéo"],
     ["/daily-closing", "Đối soát ngày vận hành"],
@@ -208,6 +212,16 @@ test("operational workspaces fit phone, tablet, and desktop viewports", async ({
     for (const [path, heading] of workspaces) {
       await page.goto(path)
       await expect(page.getByRole("heading", { name: heading })).toBeVisible()
+      await expect(page.locator('aside[aria-label="Thanh điều hướng"]')).toHaveCount(0)
+      await expect(page.locator("header").first()).toBeVisible()
+      const headerColor = await page.locator("header").first().evaluate((element) => getComputedStyle(element).backgroundColor)
+      expect(headerColor, `${path} should use the operational blue header`).toBe("rgb(7, 89, 183)")
+      await expect(page.locator('button[aria-label^="Mở thông báo"]:visible')).toHaveCount(1)
+      if (viewport.width >= 1024) {
+        await expect(page.getByRole("navigation", { name: "Điều hướng ứng dụng" })).toBeVisible()
+      } else {
+        await expect(page.getByRole("button", { name: "Mở điều hướng" })).toBeVisible()
+      }
       const dimensions = await page.evaluate(() => ({
         client: document.documentElement.clientWidth,
         scroll: document.documentElement.scrollWidth,
@@ -237,8 +251,8 @@ test("a connection failure preserves the create intent and blocks retry while it
     await context.setOffline(false)
   }
 
-  await page.getByRole("button", { name: "Làm mới dữ liệu POS" }).click()
-  await expect(page.getByRole("button", { name: "Làm mới dữ liệu POS" })).toBeEnabled()
+  await page.getByRole("button", { name: "Làm mới dữ liệu vận hành" }).click()
+  await expect(page.getByRole("button", { name: "Làm mới dữ liệu vận hành" })).toBeEnabled()
   await expect(page.getByText("Chưa xác định kết quả", { exact: true })).toBeVisible()
 
   let retryRequests = 0
@@ -479,11 +493,11 @@ test("Preparation polling preserves the loaded cursor window and selected later-
   const laterTicket = page.getByRole("button").filter({ hasText: "AF-PAGE-051" })
   await expect(laterTicket).toBeVisible()
   await laterTicket.click()
-  await expect(page.getByText("Phiếu ticket-51 · phiên bản 0")).toBeVisible()
+  await expect(page.getByText("AF-PAGE-051").last()).toBeVisible()
 
   await expect.poll(() => secondPageReads, { timeout: 20_000 }).toBeGreaterThanOrEqual(2)
   await expect(laterTicket).toBeVisible()
-  await expect(page.getByText("Phiếu ticket-51 · phiên bản 0")).toBeVisible()
+  await expect(page.getByText("AF-PAGE-051").last()).toBeVisible()
 })
 
 async function createAndConfirmOrder(page: import("@playwright/test").Page) {
@@ -507,7 +521,11 @@ async function ensureCashSessionOpen(page: import("@playwright/test").Page) {
   const open = page.getByRole("button", { name: "Mở ca" })
   const count = page.getByRole("button", { name: "Ghi kiểm đếm" })
   await expect(open.or(count)).toBeEnabled()
-  if (!(await count.isVisible().catch(() => false))) await open.click()
+  if (!(await count.isVisible().catch(() => false))) {
+    await page.getByLabel("Số tiền thực đếm").fill("0")
+    await page.getByLabel("Lý do / ghi chú bằng chứng").fill("Mở ca tiền mặt cho bài kiểm tra nghiệm thu")
+    await open.click()
+  }
   await expect(count).toBeVisible()
 }
 
@@ -538,6 +556,7 @@ async function ensureCashSessionClosed(page: import("@playwright/test").Page) {
   await expect(open.or(count)).toBeEnabled()
   if (!(await count.isVisible().catch(() => false))) return
 
+  await page.getByLabel("Số tiền thực đếm").fill("0")
   await page.getByLabel("Lý do / ghi chú bằng chứng").fill("Đặt lại ca tiền mặt Playwright bị gián đoạn")
   await page.getByRole("button", { name: "Đóng bắt buộc" }).click()
   await expect(page.getByText("Đóng bắt buộc đã được lưu.")).toBeVisible()

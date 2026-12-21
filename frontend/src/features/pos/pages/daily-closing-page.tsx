@@ -114,7 +114,7 @@ function DailyClosingPage() {
     <Card>
       <CardHeader><div className="flex items-center gap-2"><History className="size-5 text-primary" /><CardTitle>Lịch sử phiên bản</CardTitle></div><CardDescription>Bản điều chỉnh thay thế bản trước nhưng không xóa hoặc sửa lịch sử.</CardDescription></CardHeader>
       <CardContent className="space-y-2">
-        {(snapshot?.history ?? []).length === 0 ? <p className="text-sm text-muted-foreground">Chưa có phiên bản.</p> : snapshot!.history.map((report) => <div key={report.id} className="grid gap-1 rounded-lg border p-3 text-sm sm:grid-cols-[8rem_6rem_1fr]"><span className="font-semibold">Phiên bản {report.revision}</span><span>{reportKindLabel(report.reportKind)}</span><span className="break-all font-mono text-xs text-muted-foreground">{report.id}</span></div>)}
+        {(snapshot?.history ?? []).length === 0 ? <p className="text-sm text-muted-foreground">Chưa có phiên bản.</p> : snapshot!.history.map((report) => <div key={report.id} className="grid gap-1 rounded-lg border p-3 text-sm sm:grid-cols-[8rem_6rem_1fr]"><span className="font-semibold">Phiên bản {report.revision}</span><span>{reportKindLabel(report.reportKind)}</span><span className="text-xs text-muted-foreground">Đã lưu trong phạm vi Chi nhánh</span></div>)}
       </CardContent>
     </Card>
   </div>
@@ -152,7 +152,7 @@ function ReportDetails({ report }: { report: DailyClosingReport }) {
         <Metric label="Ca tiền mặt / biến động" value={`${report.sourceCounts.cashSessions} / ${report.sourceCounts.cashMovements}`} />
         <Metric label="Hồ sơ hủy" value={String(report.sourceCounts.cancellationCases)} />
         <Metric label="Món làm lại" value={String(report.sourceCounts.remakes)} />
-        <div className="rounded-lg border p-3 sm:col-span-2 lg:col-span-3"><p className="text-xs text-muted-foreground">Dấu vân tay nguồn</p><p className="mt-1 break-all font-mono text-xs">{report.sourceFingerprint}</p></div>
+        <div className="rounded-lg border p-3 sm:col-span-2 lg:col-span-3"><p className="text-xs text-muted-foreground">Dấu vân tay nguồn</p><p className="mt-1 text-xs text-muted-foreground">Được bảo vệ để đối chiếu nội bộ trong phạm vi Chi nhánh.</p></div>
       </CardContent>
     </Card>
   </div>

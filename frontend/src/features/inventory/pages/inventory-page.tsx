@@ -97,7 +97,7 @@ function formValue(form: FormData, key: string) {
   return String(form.get(key) ?? "").trim()
 }
 
-function InventoryPage() {
+function InventoryPage({ embedded = false, initialTab = "positions" }: { embedded?: boolean; initialTab?: "positions" | "cost" }) {
   const { branch, loading: branchLoading, error: branchError } = useBranchScope()
   const { commandReady } = useBrandOperationalAuth()
   const [workspace, setWorkspace] = useState<InventoryWorkspace | null>(null)
@@ -166,7 +166,7 @@ function InventoryPage() {
   if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có Chi nhánh được cấp quyền.")} />
 
   return <div className="space-y-5">
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    {!embedded && <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <p className="text-meta font-bold tracking-label text-brand-clay">KHO · {branch.name}</p>
         <h1 className="mt-1 text-page font-bold tracking-heading">Kho & giá vốn quản trị</h1>
@@ -175,7 +175,7 @@ function InventoryPage() {
       <Button variant="outline" className="min-h-target" disabled={loading} onClick={() => void reload()}>
         <RefreshCw aria-hidden="true" className={loading ? "animate-spin" : ""} />Làm mới
       </Button>
-    </header>
+    </header>}
 
     {!commandReady && <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để ghi nhận nghiệp vụ. Dữ liệu đang hiển thị vẫn lấy từ nguồn chính thức của máy chủ.</AlertDescription></Alert>}
     {!workspace?.sourceTruth.actualOpeningStockPresent && <Alert role="status"><AlertTriangle /><AlertTitle>Chưa có kiểm đếm đầu kỳ đã duyệt</AlertTitle><AlertDescription>Không hiển thị tồn khả dụng giả. Hãy thực hiện kiểm đếm vật lý và phê duyệt kiểm kê trước khi phụ thuộc vào số dư.</AlertDescription></Alert>}
@@ -184,7 +184,7 @@ function InventoryPage() {
     <OperationFeedback error={commandError} unknownOutcome={unknownOutcome} />
     {loading && <p role="status" className="text-sm text-muted-foreground">Đang tải sổ cái và trạng thái chính thức…</p>}
 
-    {workspace && <Tabs defaultValue="positions" className="space-y-4">
+    {workspace && <Tabs defaultValue={initialTab} className="space-y-4">
       <TabsList className="h-auto w-full justify-start overflow-x-auto p-1" aria-label="Khu vực quản lý kho">
         <TabsTrigger className="min-h-target" value="positions">Tồn kho</TabsTrigger>
         <TabsTrigger className="min-h-target" value="materials">Vật tư</TabsTrigger>
@@ -204,7 +204,7 @@ function InventoryPage() {
         </section>
         <DataCard title="Biến động kho gần nhất" description="Sổ cái chỉ ghi thêm; điều chỉnh là sự kiện mới.">
           <Table><TableHeader><TableRow><TableHead>Thời điểm</TableHead><TableHead>Loại</TableHead><TableHead>Vật tư</TableHead><TableHead className="text-right">Thay đổi</TableHead><TableHead className="text-right">Số dư</TableHead><TableHead>Định giá</TableHead></TableRow></TableHeader><TableBody>
-            {workspace.movements.map((movement) => <TableRow key={movement.id}><TableCell>{new Date(movement.effectiveAt).toLocaleString("vi-VN")}</TableCell><TableCell>{finiteLabel(movementTypeLabels, movement.movementType, "Loại biến động không xác định")}</TableCell><TableCell className="font-mono text-xs">{movement.materialId.slice(0, 8)}</TableCell><TableCell className="text-right font-mono">{movement.quantityDelta} {movement.baseUnit}</TableCell><TableCell className="text-right font-mono">{movement.balanceAfter}</TableCell><TableCell>{movement.valuationStatus === "valued" ? `${movement.totalCostVnd} VND` : "Chưa định giá"}</TableCell></TableRow>)}
+            {workspace.movements.map((movement) => <TableRow key={movement.id}><TableCell>{new Date(movement.effectiveAt).toLocaleString("vi-VN")}</TableCell><TableCell>{finiteLabel(movementTypeLabels, movement.movementType, "Loại biến động không xác định")}</TableCell><TableCell>Vật tư trong sổ kho</TableCell><TableCell className="text-right font-mono">{movement.quantityDelta} {movement.baseUnit}</TableCell><TableCell className="text-right font-mono">{movement.balanceAfter}</TableCell><TableCell>{movement.valuationStatus === "valued" ? `${movement.totalCostVnd} VND` : "Chưa định giá"}</TableCell></TableRow>)}
           </TableBody></Table>
           {workspace.movements.length === 0 && <EmptyLine text="Chưa có biến động. Tồn kho vẫn chưa được suy diễn." />}
           {workspace.movementPage.nextCursor && <Button variant="outline" className="mt-3 min-h-target w-full" onClick={() => void loadOlderMovements()}>Tải biến động cũ hơn</Button>}
@@ -255,7 +255,7 @@ function InventoryPage() {
           <Field name="received" label="Số lượng nhận" inputMode="decimal" /><Field name="accepted" label="Số lượng chấp nhận" inputMode="decimal" /><Field name="rejected" label="Số lượng từ chối" inputMode="decimal" placeholder="0" required={false} /><Field name="unit" label="Đơn vị mua" placeholder="Khớp với danh mục vật tư" />
           <Field name="totalCost" label="Tổng giá mua thực tế (VND, có thể bỏ trống)" inputMode="decimal" required={false} /><Field name="costEvidence" label="Bằng chứng giá (bắt buộc khi có giá)" required={false} /><Field name="document" label="Chứng từ nhận hàng" required={false} />
         </FormCard>
-        <DataCard title="Lịch sử nhận hàng" description="Bằng chứng và biến động không được sửa hoặc xóa."><Table><TableHeader><TableRow><TableHead>Thời điểm</TableHead><TableHead>Nhà cung cấp</TableHead><TableHead>Số dòng</TableHead></TableRow></TableHeader><TableBody>{workspace.receipts.map((receipt) => <TableRow key={receipt.id}><TableCell>{new Date(receipt.receivedAt).toLocaleString("vi-VN")}</TableCell><TableCell className="font-mono text-xs">{receipt.supplierId.slice(0, 8)}</TableCell><TableCell>{receipt.lines.length}</TableCell></TableRow>)}</TableBody></Table>{workspace.receipts.length === 0 && <EmptyLine text="Chưa có lần nhận hàng thực tế." />}</DataCard>
+        <DataCard title="Lịch sử nhận hàng" description="Bằng chứng và biến động không được sửa hoặc xóa."><Table><TableHeader><TableRow><TableHead>Thời điểm</TableHead><TableHead>Nhà cung cấp</TableHead><TableHead>Số dòng</TableHead></TableRow></TableHeader><TableBody>{workspace.receipts.map((receipt) => <TableRow key={receipt.id}><TableCell>{new Date(receipt.receivedAt).toLocaleString("vi-VN")}</TableCell><TableCell>Nhà cung cấp theo hồ sơ</TableCell><TableCell>{receipt.lines.length}</TableCell></TableRow>)}</TableBody></Table>{workspace.receipts.length === 0 && <EmptyLine text="Chưa có lần nhận hàng thực tế." />}</DataCard>
       </TabsContent>
 
       <TabsContent value="recipes" className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_30rem]">
@@ -282,7 +282,7 @@ function InventoryPage() {
           }
           void command("recipe:create", `${requestFingerprint(form)}:${JSON.stringify(recipeComponents)}`, "Bản nháp công thức đã được lưu; chưa có hiệu lực.", (key) => createRecipe(branchId, input, { idempotencyKey: key }))
         }} busy={busySlot !== null || !commandReady || workspace.materials.length === 0}>
-          <Field name="variantId" label="UUID biến thể danh mục" /><Field name="yieldQuantity" label="Sản lượng mỗi mẻ" inputMode="decimal" /><SelectField name="yieldUnit" label="Đơn vị sản lượng" items={[["g", "g"], ["ml", "ml"], ["each", "cái"]]} /><Field name="servingsYield" label="Số khẩu phần mỗi mẻ" inputMode="decimal" /><Field name="reference" label="Bằng chứng công thức" />
+          <Field name="variantId" label="Biến thể danh mục" /><Field name="yieldQuantity" label="Sản lượng mỗi mẻ" inputMode="decimal" /><SelectField name="yieldUnit" label="Đơn vị sản lượng" items={[["g", "g"], ["ml", "ml"], ["each", "cái"]]} /><Field name="servingsYield" label="Số khẩu phần mỗi mẻ" inputMode="decimal" /><Field name="reference" label="Bằng chứng công thức" />
           <fieldset className="space-y-3"><legend className="font-medium">Thành phần</legend>{recipeComponents.map((component, index) => <div key={index} className="grid grid-cols-[1fr_6rem_6rem_auto] gap-2"><select id={`inventory-recipe-material-${index}`} name={`recipe-material-${index}`} required aria-label={`Vật tư ${index + 1}`} className="min-h-target rounded-md border bg-background px-3 text-sm" value={component.materialId} onChange={(event) => setRecipeComponents((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, materialId: event.target.value } : item))}><option value="">Chọn vật tư</option>{workspace.materials.map((material) => <option key={material.id} value={material.id}>{material.code}</option>)}</select><Input id={`inventory-recipe-quantity-${index}`} name={`recipe-quantity-${index}`} aria-label={`Số lượng ${index + 1}`} inputMode="decimal" required value={component.quantity} onChange={(event) => setRecipeComponents((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: event.target.value } : item))} /><select aria-label={`Đơn vị ${index + 1}`} className="min-h-target rounded-md border bg-background px-2 text-sm" value={component.unit} onChange={(event) => setRecipeComponents((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, unit: event.target.value } : item))}><option>g</option><option>kg</option><option>ml</option><option>l</option><option value="each">cái</option></select><Button type="button" size="icon" variant="ghost" aria-label={`Xóa thành phần ${index + 1}`} disabled={recipeComponents.length === 1} onClick={() => setRecipeComponents((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Trash2 /></Button></div>)}<Button type="button" variant="outline" className="min-h-target" onClick={() => setRecipeComponents((current) => [...current, { materialId: "", quantity: "", unit: "g" }])}><Plus />Thêm thành phần</Button></fieldset>
         </FormCard>
       </TabsContent>

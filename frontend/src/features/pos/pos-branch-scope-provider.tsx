@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 
 import { readBranchMemberships, selectBranchMembership } from "@/features/auth/auth-api"
-import { useAuth } from "@/features/auth/auth-context"
+import { AuthContext } from "@/features/auth/auth-context"
 import { useOwnerAuth } from "@/features/owner-admin/owner-auth-context"
 import { readOwnerBranchContext, selectOwnerBranch } from "@/features/owner-admin/owner-api"
 import { BranchScopeContext } from "@/features/pos/branch-scope-context"
@@ -23,7 +23,8 @@ type OperationalBranchAccess = {
 }
 
 function PosBranchScopeProvider({ children }: { children: ReactNode }) {
-  const { session: workforceSession } = useAuth()
+  const workforceContext = useContext(AuthContext)
+  const workforceSession = workforceContext?.session ?? null
   const { session: ownerSession } = useOwnerAuth()
   const [accesses, setAccesses] = useState<OperationalBranchAccess[]>([])
   const [selectedAccessId, setSelectedAccessId] = useState<string | null>(null)
@@ -121,6 +122,12 @@ function PosBranchScopeProvider({ children }: { children: ReactNode }) {
       branchContextVersion.current = null
       selectedBranchId.current = null
     }
+  }, [reload])
+
+  useEffect(() => {
+    const handleOwnerBranchChange = () => { void reload() }
+    window.addEventListener("after-four:owner-branch-scope-changed", handleOwnerBranchChange)
+    return () => window.removeEventListener("after-four:owner-branch-scope-changed", handleOwnerBranchChange)
   }, [reload])
 
   const selected = accesses.find((access) => access.selectionId === selectedAccessId) ?? null

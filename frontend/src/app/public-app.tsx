@@ -29,12 +29,12 @@ const CashSessionPage = lazy(() => import("@/features/pos/pages/cash-session-pag
 const DailyClosingPage = lazy(() => import("@/features/pos/pages/daily-closing-page").then((module) => ({ default: module.DailyClosingPage })))
 const ServiceOperationsPage = lazy(() => import("@/features/pos/pages/service-operations-page").then((module) => ({ default: module.ServiceOperationsPage })))
 const AvailabilityPage = lazy(() => import("@/features/pos/pages/availability-page").then((module) => ({ default: module.AvailabilityPage })))
-const InventoryPage = lazy(() => import("@/features/inventory/pages/inventory-page").then((module) => ({ default: module.InventoryPage })))
-const CustomersPage = lazy(() => import("@/features/customers/pages/customers-page").then((module) => ({ default: module.CustomersPage })))
 const OwnerGrowthPage = lazy(() => import("@/features/owner-admin/pages/owner-growth-page").then((module) => ({ default: module.OwnerGrowthPage })))
 const OwnerNotificationsPage = lazy(() => import("@/features/owner-admin/pages/owner-notifications-page").then((module) => ({ default: module.OwnerNotificationsPage })))
 const OwnerCatalogPage = lazy(() => import("@/features/owner-admin/pages/owner-catalog-page").then((module) => ({ default: module.OwnerCatalogPage })))
-const CatalogAdminPage = lazy(() => import("@/features/catalog/pages/catalog-admin-page").then((module) => ({ default: module.CatalogAdminPage })))
+const OwnerCustomersPage = lazy(() => import("@/features/owner-admin/pages/owner-customers-page").then((module) => ({ default: module.OwnerCustomersPage })))
+const OwnerInventoryPage = lazy(() => import("@/features/owner-admin/pages/owner-inventory-page").then((module) => ({ default: module.OwnerInventoryPage })))
+const InventoryPage = lazy(() => import("@/features/inventory/pages/inventory-page").then((module) => ({ default: module.InventoryPage })))
 
 function suspended(element: React.ReactNode) { return <Suspense fallback={<PageLoading />}>{element}</Suspense> }
 function authorized(capability: string, element: React.ReactNode) {
@@ -56,6 +56,9 @@ function PublicApp() {
       <Route path="/owner/settings/permissions" element={suspended(<PermissionSettingsPage />)} />
       <Route path="/owner/growth" element={suspended(<OwnerGrowthPage />)} />
       <Route path="/owner/notifications" element={suspended(<OwnerNotificationsPage />)} />
+      <Route path="/owner/customers" element={suspended(<OwnerCustomersPage />)} />
+      <Route path="/owner/inventory" element={suspended(<OwnerInventoryPage />)} />
+      <Route path="/owner/cost" element={suspended(<OwnerInventoryPage initialTab="cost" />)} />
     </Route>
     <Route element={<ProtectedRoute />}>
       <Route path="/design-system" element={suspended(<DesignSystemPage />)} />
@@ -68,14 +71,19 @@ function PublicApp() {
         <Route path="/pos" element={authorized("pos.orders.create", <PosPage />)} />
         <Route path="/orders" element={authorized("pos.orders.read", <OrdersPage />)} />
         <Route path="/kitchen" element={authorized("pos.preparation.work.read", <KitchenPage />)} />
+        <Route path="/preparation" element={<Navigate to="/kitchen" replace />} />
         <Route path="/service" element={authorized("pos.preparation.handoff.read", <ServiceOperationsPage />)} />
+        <Route path="/handoff" element={<Navigate to="/service" replace />} />
         <Route path="/availability" element={authorized("pos.catalog.availability.read", <AvailabilityPage />)} />
+        <Route path="/sold-out" element={<Navigate to="/availability" replace />} />
+        {/* Legacy operational deep-link remains available under the shared shell; new navigation points to Owner Platform. */}
         <Route path="/inventory" element={authorized("pos.inventory.read", <InventoryPage />)} />
-        <Route path="/customers" element={authorized("pos.customers.read", <CustomersPage />)} />
+        <Route path="/customers" element={<Navigate to="/owner/customers" replace />} />
         <Route path="/cash" element={authorized("pos.cash.sessions.read", <CashSessionPage />)} />
         <Route path="/daily-closing" element={authorized("pos.reporting.daily_close.read", <DailyClosingPage />)} />
+        <Route path="/day-close" element={<Navigate to="/daily-closing" replace />} />
         <Route path="/notifications" element={suspended(<WorkforceNotificationsPage />)} />
-        <Route path="/menu" element={authorized("catalog.read", <CatalogAdminPage />)} />
+        <Route path="/menu" element={<Navigate to="/owner/menu" replace />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Route>

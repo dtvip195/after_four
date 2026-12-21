@@ -82,7 +82,7 @@ function PaymentRefundCard(props: PaymentRefundCardProps) {
             onClick={() => props.onSelectRefund(item.id)}
             aria-pressed={item.id === props.selectedRefundId}
           >
-            <span><span className="block font-mono text-xs">{item.id}</span><span className="text-xs">{paymentMethodLabel(item.method)}</span></span>
+            <span><span className="block text-xs font-medium">Yêu cầu hoàn tiền trong phạm vi đơn</span><span className="text-xs">{paymentMethodLabel(item.method)}</span></span>
             <span className="flex items-center gap-2"><OperationalStatusBadge status={item.status} />{item.interventionRequired && <span className="text-xs text-destructive">Cần xử lý</span>}</span>
           </Button></div>)}
         </div>}
@@ -94,21 +94,21 @@ function PaymentRefundCard(props: PaymentRefundCardProps) {
             variant="outline"
             disabled={!props.commandReady || props.busy || !refund?.availableActions.includes("approve")}
             title="Phê duyệt yêu cầu hoàn tiền?"
-            description={`Yêu cầu hoàn tiền ${refund?.id ?? ""} sẽ được chuyển sang bước có thể thực thi. Máy chủ vẫn kiểm tra Hồ sơ quyền và tư cách thành viên chi nhánh.`}
+            description="Yêu cầu hoàn tiền sẽ được chuyển sang bước có thể thực thi. Máy chủ vẫn kiểm tra Hồ sơ quyền và tư cách thành viên Chi nhánh."
             confirmLabel="Phê duyệt hoàn tiền"
             onConfirm={props.onApprove}
           ><Check />Phê duyệt</ConfirmCommandButton>
           {canBeginExecution && <ConfirmCommandButton
             disabled={!props.commandReady || props.busy || !refund?.availableActions.includes("execute")}
             title="Bắt đầu thực thi hoàn tiền?"
-            description={`Yêu cầu hoàn tiền ${refund?.id ?? ""} sẽ chuyển sang trạng thái chờ thực thi. Bước này không xác nhận rằng tiền đã được hoàn.`}
+            description="Yêu cầu hoàn tiền sẽ chuyển sang trạng thái chờ thực thi. Bước này không xác nhận rằng tiền đã được hoàn."
             confirmLabel="Bắt đầu thực thi"
             onConfirm={props.onBeginExecution}
           ><Play />Bắt đầu thực thi</ConfirmCommandButton>}
           {canConfirmExecution && <ConfirmCommandButton
             disabled={!props.commandReady || props.busy || !refund?.availableActions.includes("execute")}
             title="Xác nhận đã hoàn tiền?"
-            description={`Chỉ xác nhận yêu cầu hoàn tiền ${refund?.id ?? ""} sau khi tiền đã thực sự được hoàn và bằng chứng đã được kiểm tra. Lệnh này không hủy hoặc mở lại đơn hàng.`}
+            description="Chỉ xác nhận yêu cầu hoàn tiền sau khi tiền đã thực sự được hoàn và bằng chứng đã được kiểm tra. Lệnh này không hủy hoặc mở lại đơn hàng."
             confirmLabel="Xác nhận đã hoàn tiền"
             onConfirm={confirmExecution}
           ><BadgeCheck />Xác nhận đã hoàn tiền</ConfirmCommandButton>}
@@ -116,14 +116,14 @@ function PaymentRefundCard(props: PaymentRefundCardProps) {
             variant="destructive"
             disabled={!props.commandReady || props.busy || !executionPending || !refund?.availableActions.includes("execute")}
             title="Ghi nhận thực thi thất bại?"
-            description={`Yêu cầu hoàn tiền ${refund?.id ?? ""} sẽ ghi lý do thất bại “${props.failureReason}”.`}
+            description={`Yêu cầu hoàn tiền sẽ ghi lý do thất bại “${props.failureReason}”.`}
             confirmLabel="Ghi nhận thất bại"
             onConfirm={failExecution}
           >Ghi nhận thất bại</ConfirmCommandButton>
         </div>
         {canConfirmExecution && <p className="text-xs text-muted-foreground">Chỉ xác nhận sau khi tiền đã thực sự được hoàn. Trạng thái chờ thực thi không làm thay đổi số tiền đã hoàn.</p>}
         {executionPending && refund?.method === "provider" && <p className="text-xs text-muted-foreground">Nhà cung cấp dịch vụ hoàn tiền chưa được cấu hình. Không gửi lại khoản chi bên ngoài; giữ trạng thái chờ để xử lý qua quy trình được phê duyệt.</p>}
-        {refund && <div className="space-y-1 text-sm"><div className="flex flex-wrap items-center gap-2">Chi tiết hoàn tiền <span className="font-mono text-xs">{refund.id}</span><span>{paymentMethodLabel(refund.method)}</span></div>{refund.latestFailureCode && <p className="text-destructive">Lần thực thi gần nhất đã thất bại.</p>}<p className="text-xs text-muted-foreground">{refund.executionAttempts.length} lần thực thi đã ghi nhận.</p></div>}
+        {refund && <div className="space-y-1 text-sm"><div className="flex flex-wrap items-center gap-2">Chi tiết hoàn tiền <span>{paymentMethodLabel(refund.method)}</span></div>{refund.latestFailureCode && <p className="text-destructive">Lần thực thi gần nhất đã thất bại.</p>}<p className="text-xs text-muted-foreground">{refund.executionAttempts.length} lần thực thi đã ghi nhận.</p></div>}
       </div>
     </CardContent>
   </Card>

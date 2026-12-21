@@ -201,6 +201,33 @@
   --ring: #0759b7;
 }
 
+.operational-workspace {
+  --primary: #0759b7;
+  --primary-foreground: #ffffff;
+  --background: #eef3f8;
+  --foreground: #172033;
+  --card: #ffffff;
+  --card-foreground: #172033;
+  --popover: #ffffff;
+  --popover-foreground: #172033;
+  --secondary: #dbeafe;
+  --secondary-foreground: #123b73;
+  --muted: #e8eff7;
+  --muted-foreground: #52647a;
+  --accent: #e7f0fc;
+  --accent-foreground: #0759b7;
+  --border: #c8d5e3;
+  --input: #73869b;
+  --ring: #0759b7;
+  --brand-clay: #0759b7;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #172033;
+  --sidebar-accent: #e7f0fc;
+  --sidebar-accent-foreground: #0759b7;
+  --sidebar-border: #c8d5e3;
+  --sidebar-ring: #0759b7;
+}
+
 @media print {
   @page {
     size: 80mm auto;
