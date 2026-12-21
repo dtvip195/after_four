@@ -22,10 +22,10 @@ test("anonymous sign-in loads without unnecessary session errors and restores a 
   await signIn(page, fixture)
   await loadCatalogContext(page)
   await page.reload()
-  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
   const newTab = await page.context().newPage()
-  await newTab.goto("/menu")
-  await expect(newTab.getByRole("heading", { name: "Thực đơn thương mại" })).toBeVisible()
+  await newTab.goto("/pos")
+  await expect(newTab.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
   await newTab.close()
 })
 
@@ -51,9 +51,9 @@ test("real workforce sign-in uses password authentication and Permission Profile
 
   await page.getByLabel("Mật khẩu").fill(fixture.password)
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
-  await expect(page).toHaveURL(/\/menu$/)
+  await expect(page).toHaveURL(/\/pos$/)
   await loadCatalogContext(page)
-  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
   await expect(page.getByText("Cần xác thực tăng cường")).toHaveCount(0)
 
   await page.getByRole("button", { name: "Mở danh sách người dùng" }).click()
@@ -65,7 +65,7 @@ test("a real authenticated session is rejected on its next protected request aft
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   await loadCatalogContext(page)
-  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
 
   revokeCatalogSessions(fixture.username)
   const status = await page.evaluate(async ({ brandId, branchId }) => {
@@ -79,14 +79,14 @@ test("a real authenticated session is rejected on its next protected request aft
   await page.reload()
   await expect(page).toHaveURL(/\/sign-in$/)
   await expect(page.getByRole("heading", { name: "Đăng nhập vận hành" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Thực đơn" })).toHaveCount(0)
 })
 
 test("a real authenticated session is rejected on its next protected request after expiry", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   await loadCatalogContext(page)
-  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
 
   expireCatalogSessions(fixture.username)
   const status = await page.evaluate(async ({ brandId, branchId }) => {
@@ -100,7 +100,7 @@ test("a real authenticated session is rejected on its next protected request aft
   await page.reload()
   await expect(page).toHaveURL(/\/sign-in$/)
   await expect(page.getByRole("heading", { name: "Đăng nhập vận hành" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Thực đơn" })).toHaveCount(0)
 })
 
 test("an expiry event invalidates an in-flight session discovery", async ({ page }) => {
@@ -116,7 +116,7 @@ test("an expiry event invalidates an in-flight session discovery", async ({ page
     await gate
     await route.fulfill({ response })
   })
-  await page.goto("/menu")
+  await page.goto("/pos")
   await ready
   await page.evaluate(() => window.dispatchEvent(new Event("after-four:session-expired")))
   await expect(page).toHaveURL(/\/sign-in$/)
@@ -153,10 +153,10 @@ test("a session bootstrap response that started before sign-in cannot clear the 
   await page.getByLabel("Tên đăng nhập").fill(fixture.username)
   await page.getByLabel("Mật khẩu").fill(fixture.password)
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
-  await expect(page).toHaveURL(/\/(menu|pos|notifications)$/)
+  await expect(page).toHaveURL(/\/pos$/)
 
   releaseBootstrap?.()
   await page.waitForTimeout(100)
-  await expect(page).toHaveURL(/\/(menu|pos|notifications)$/)
-  await expect(page.getByRole("heading", { name: "Thực đơn thương mại" })).toBeVisible()
+  await expect(page).toHaveURL(/\/pos$/)
+  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
 })

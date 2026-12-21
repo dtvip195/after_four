@@ -38,6 +38,7 @@ test.beforeEach(async ({ page }) => {
   }))
   await page.route("**/api/v1/owner/session", (route) => json(route, { error: { code: "unauthorized" } }, 401))
   await page.route("**/api/v1/platform/root/session", (route) => json(route, { error: { code: "unauthorized" } }, 401))
+  await page.route("**/api/v1/workforce/notifications**", (route) => json(route, { data: { notifications: [], unread_count: 0 }, meta: { page: 1, per_page: 1, total_count: 0, total_pages: 0 } }))
   await page.route("**/api/v1/pos/catalog-contexts", (route) => json(route, {
     data: {
       type: "pos_catalog_context_directory",
@@ -111,7 +112,7 @@ test("Recipe authoring sends the backend snake-case component contract", async (
 
   await page.goto("/inventory")
   await page.getByRole("tab", { name: "Công thức" }).click()
-  await page.getByLabel("UUID biến thể danh mục").fill(variantId)
+  await page.getByLabel("Biến thể danh mục").fill(variantId)
   await page.getByLabel("Sản lượng mỗi mẻ").fill("1")
   await page.getByLabel("Đơn vị sản lượng").click()
   await page.getByRole("option", { name: "cái", exact: true }).click()

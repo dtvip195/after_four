@@ -26,10 +26,14 @@ module Api
       def purchase_history
         authorization = customer_authorization(:read, require_order_read_scope: true)
         return unless authorization
-        render_api_success(data: service.purchase_history(
+        history = service.purchase_history(
           authorization: authorization, customer_id: params[:id],
           read_scope: current_order_read_scope
-        ).data)
+        ).data
+        render_api_success(
+          data: history,
+          meta: { total_revenue_amount: history.sum { |purchase| purchase.fetch(:revenue_amount).to_i } }
+        )
       end
 
       def create

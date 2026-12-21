@@ -28,10 +28,9 @@ function SignInPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const validation = useFormValidation<SignInField>()
-
-  if (session) return <Navigate to="/start" replace />
-
   const requestedDestination = (location.state as { from?: string } | null)?.from
+
+  if (session) return <Navigate to={requestedDestination ?? "/start"} replace />
 
   return (
     <main className="grid min-h-svh place-items-center bg-[radial-gradient(circle_at_top_left,var(--brand-beige),transparent_42%)] p-4 sm:p-8">

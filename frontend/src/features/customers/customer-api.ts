@@ -8,6 +8,7 @@ import type {
   CustomerProfile,
   CustomerPrivacyCase,
   CustomerPurchase,
+  CustomerPurchaseHistory,
   CustomerSummary,
   LoyaltyEntry,
   LoyaltySnapshot,
@@ -102,16 +103,21 @@ async function readCustomerHistory(branchId: string, customerId: string, signal?
     `/api/v1/branches/${branchId}/customers/${customerId}/purchase-history`,
     { signal },
   ))
-  return array(response.data).map((value): CustomerPurchase => {
+  const items = array(response.data).map((value): CustomerPurchase => {
     const item = record(value)
     return {
       id: string(item.id), branchId: string(item.branch_id), orderNumber: string(item.order_number),
       status: string(item.status), grossTotalAmount: integer(item.gross_total_amount),
       loyaltyRedemptionAmount: integer(item.loyalty_redemption_amount),
       paidAmount: integer(item.paid_amount), refundedAmount: integer(item.refunded_amount),
+      revenueAmount: integer(item.revenue_amount),
       currencyCode: string(item.currency_code), createdAt: string(item.created_at),
     }
   })
+  return {
+    items,
+    totalRevenueAmount: integer(response.meta.total_revenue_amount ?? 0),
+  } satisfies CustomerPurchaseHistory
 }
 
 async function registerCustomer(branchId: string, input: {

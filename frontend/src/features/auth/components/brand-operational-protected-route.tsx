@@ -13,7 +13,7 @@ function BrandOperationalProtectedRoute() {
       Đang xác minh phiên vận hành thương hiệu…
     </main>
   }
-  if (!session) return <Navigate to="/sign-in" replace state={{ from: location.pathname }} />
+  if (!session) return <Navigate to="/sign-in" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
   return <Outlet />
 }
 

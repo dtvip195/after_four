@@ -61,8 +61,14 @@ type CustomerPurchase = {
   loyaltyRedemptionAmount: number
   paidAmount: number
   refundedAmount: number
+  revenueAmount: number
   currencyCode: string
   createdAt: string
+}
+
+type CustomerPurchaseHistory = {
+  items: CustomerPurchase[]
+  totalRevenueAmount: number
 }
 
 export type {
@@ -70,6 +76,7 @@ export type {
   CustomerProfile,
   CustomerPrivacyCase,
   CustomerPurchase,
+  CustomerPurchaseHistory,
   CustomerSummary,
   LoyaltyEntry,
   LoyaltySnapshot,

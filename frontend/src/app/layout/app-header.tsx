@@ -3,6 +3,7 @@ import { Bell, ChevronDown, LogOut, RefreshCw, UserRound } from "lucide-react"
 import { Link, useNavigate } from "react-router"
 
 import { MobileNavigation } from "@/app/layout/mobile-navigation"
+import { ApplicationNavigation } from "@/app/navigation/application-navigation"
 import { BranchScopeSelect } from "@/features/pos/components/branch-scope-select"
 import { Button } from "@/components/ui/button"
 import {
@@ -20,18 +21,20 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { createNotificationClient } from "@/features/notifications/notification-api"
 import { NotificationCenter } from "@/features/notifications/notification-center"
 import { ownerRequest } from "@/features/owner-admin/owner-api"
-import { apiRequest } from "@/lib/api-client"
+import { apiRequest, hasCsrfToken } from "@/lib/api-client"
+import { hasOwnerCsrfToken } from "@/lib/api-client"
 import { usePosRefresh } from "@/features/pos/pos-refresh-context"
 
-const ownerNotifications = createNotificationClient("/api/v1/owner/notifications", ownerRequest)
-const workforceNotifications = createNotificationClient("/api/v1/workforce/notifications", apiRequest)
+const ownerNotifications = createNotificationClient("/api/v1/owner/notifications", ownerRequest, hasOwnerCsrfToken)
+const workforceNotifications = createNotificationClient("/api/v1/workforce/notifications", apiRequest, hasCsrfToken)
 
 type AppHeaderProps = {
   pageTitle: string
   posWorkspace?: boolean
+  operationalWorkspace?: boolean
 }
 
-function AppHeader({ pageTitle, posWorkspace = false }: AppHeaderProps) {
+function AppHeader({ pageTitle, posWorkspace = false, operationalWorkspace = false }: AppHeaderProps) {
   const { authorityKind, session, signOut } = useBrandOperationalAuth()
   const navigate = useNavigate()
   const [signOutError, setSignOutError] = useState<string | null>(null)
@@ -42,30 +45,30 @@ function AppHeader({ pageTitle, posWorkspace = false }: AppHeaderProps) {
     try { const result = await notificationClient.read(1, 1); setUnreadCount(result.unreadCount) } catch { /* Inbox errors are shown when opened. */ }
   }, [notificationClient])
   useEffect(() => {
-    if (!posWorkspace) return
+    if (!operationalWorkspace) return
     queueMicrotask(() => { void refreshUnread() })
     const timer = window.setInterval(() => { void refreshUnread() }, 60000)
     return () => window.clearInterval(timer)
-  }, [posWorkspace, refreshUnread])
+  }, [operationalWorkspace, refreshUnread])
   const outcomes = useSyncExternalStore(commandOutcomeStore.subscribe, commandOutcomeStore.snapshot, commandOutcomeStore.snapshot)
   const unresolved = outcomes.some((outcome) => outcome.status === "unknown" || outcome.status === "reconciling" || (outcome.status === "reconciled" && outcome.reconciledOutcome === "unknown"))
   return (
-    <header className={posWorkspace ? "sticky top-0 z-30 border-b border-white/15 bg-primary text-primary-foreground" : "sticky top-0 z-30 border-b bg-background/95 backdrop-blur-sm"}>
+    <header className={operationalWorkspace ? "sticky top-0 z-30 border-b border-white/15 bg-primary text-primary-foreground" : "sticky top-0 z-30 border-b bg-background/95 backdrop-blur-sm"}>
       <div className="flex min-h-16 items-center gap-3 px-4 sm:px-5 lg:px-8">
-        {!posWorkspace && <MobileNavigation />}
+        {operationalWorkspace && !posWorkspace && <MobileNavigation operationalWorkspace />}
 
         <div className="min-w-0 flex-1">
-          <p className={posWorkspace ? "hidden text-meta font-semibold tracking-label text-primary-foreground sm:block" : "hidden text-meta font-semibold tracking-label text-brand-clay sm:block"}>
+          <p className={operationalWorkspace ? "hidden text-meta font-semibold tracking-label text-primary-foreground sm:block" : "hidden text-meta font-semibold tracking-label text-brand-clay sm:block"}>
             AFTER FOUR
           </p>
           <p className="truncate text-sm font-semibold sm:mt-0.5 sm:text-base">{pageTitle}</p>
         </div>
 
-        <div className="hidden sm:block"><BranchScopeSelect /></div>
+        <div className="hidden sm:block"><BranchScopeSelect className={operationalWorkspace ? "border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground" : undefined} /></div>
 
-        {posWorkspace && <><Button variant="ghost" size="icon" aria-label="Làm mới dữ liệu POS" title="Làm mới dữ liệu POS" disabled={refreshing} onClick={() => { void Promise.all([refresh(), refreshUnread()]) }}><RefreshCw aria-hidden="true" className={refreshing ? "animate-spin" : undefined} /></Button>{refreshError && <span role="status" className="text-xs">Không thể làm mới dữ liệu.</span>}</>}
+        {operationalWorkspace && <><Button variant="ghost" size="icon" aria-label="Làm mới dữ liệu vận hành" title="Làm mới dữ liệu vận hành" disabled={refreshing} onClick={() => { void (posWorkspace ? Promise.all([refresh(), refreshUnread()]) : Promise.resolve(window.location.reload())) }}><RefreshCw aria-hidden="true" className={refreshing ? "animate-spin" : undefined} /></Button>{refreshError && <span role="status" className="text-xs">Không thể làm mới dữ liệu.</span>}</>}
 
-        {posWorkspace && <Sheet onOpenChange={(open) => { if (open) void refreshUnread() }}><SheetTrigger asChild><Button variant="ghost" size="icon" className="relative" aria-label={unresolved ? `Mở thông báo, ${unreadCount} chưa đọc, có thao tác cần đối chiếu` : `Mở thông báo, ${unreadCount} chưa đọc`}><Bell aria-hidden="true" />{unreadCount > 0 && <span aria-hidden="true" className="absolute -top-1 -right-1 rounded-full bg-destructive px-1 text-xs text-white">{unreadCount}</span>}{unresolved && <span aria-hidden="true" className="absolute bottom-1 right-1 size-2 rounded-full bg-warning-foreground" />}</Button></SheetTrigger><SheetContent side="right" className="w-[min(24rem,100vw)] overflow-y-auto"><SheetHeader><SheetTitle>Thông báo</SheetTitle><SheetDescription>Thông báo tài khoản và kết quả thao tác.</SheetDescription></SheetHeader><div className="space-y-4 px-4"><CommandOutcomeNotice compact /><NotificationCenter client={notificationClient} onUnreadChange={setUnreadCount} /><Button asChild variant="outline"><Link to={authorityKind === "owner" ? "/owner/notifications" : "/notifications"}>Xem tất cả thông báo</Link></Button></div></SheetContent></Sheet>}
+        {operationalWorkspace && <Sheet onOpenChange={(open) => { if (open) void refreshUnread() }}><SheetTrigger asChild><Button variant="ghost" size="icon" className="relative" aria-label={unresolved ? `Mở thông báo, ${unreadCount} chưa đọc, có thao tác cần đối chiếu` : `Mở thông báo, ${unreadCount} chưa đọc`}><Bell aria-hidden="true" />{unreadCount > 0 && <span aria-hidden="true" className="absolute -top-1 -right-1 rounded-full bg-destructive px-1 text-xs text-white">{unreadCount}</span>}{unresolved && <span aria-hidden="true" className="absolute bottom-1 right-1 size-2 rounded-full bg-warning-foreground" />}</Button></SheetTrigger><SheetContent side="right" className="w-[min(24rem,100vw)] overflow-y-auto"><SheetHeader><SheetTitle>Thông báo</SheetTitle><SheetDescription>Thông báo tài khoản và kết quả thao tác.</SheetDescription></SheetHeader><div className="space-y-4 px-4"><CommandOutcomeNotice compact /><NotificationCenter client={notificationClient} onUnreadChange={setUnreadCount} /><Button asChild variant="outline"><Link to={authorityKind === "owner" ? "/owner/notifications" : "/notifications"}>Xem tất cả thông báo</Link></Button></div></SheetContent></Sheet>}
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -85,7 +88,7 @@ function AppHeader({ pageTitle, posWorkspace = false }: AppHeaderProps) {
             <DropdownMenuLabel>
               <span className="block">Phiên đã xác thực</span>
               <span className="mt-1 block truncate font-mono text-xs font-normal text-muted-foreground">
-                {posWorkspace ? "Đang hoạt động" : session?.brandId}
+                {session ? "Đang hoạt động" : "Chưa xác minh phiên"}
               </span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
@@ -108,8 +111,9 @@ function AppHeader({ pageTitle, posWorkspace = false }: AppHeaderProps) {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        {posWorkspace && <MobileNavigation posWorkspace />}
+        {operationalWorkspace && posWorkspace && <MobileNavigation operationalWorkspace posWorkspace />}
       </div>
+      {operationalWorkspace && <div className="hidden overflow-x-auto border-t border-primary-foreground/15 px-4 py-1.5 lg:block sm:px-5 lg:px-8"><ApplicationNavigation mode="top" /></div>}
     </header>
   )
 }

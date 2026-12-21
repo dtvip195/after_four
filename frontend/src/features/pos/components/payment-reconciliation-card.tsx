@@ -76,7 +76,7 @@ function PaymentReconciliationCard(props: PaymentReconciliationCardProps) {
             onClick={() => props.onSelectCase(item.id)}
             aria-pressed={item.id === props.selectedCaseId}
           >
-            <span><span className="block font-mono text-xs">{item.id}</span><span className="text-xs text-muted-foreground">{formatVnd(item.evidence.amount.amount)} · {sourceTypeLabels[item.evidence.sourceType] ?? "Nguồn bằng chứng không xác định"}</span></span>
+            <span><span className="block text-xs font-medium">Hồ sơ đối soát trong phạm vi đơn</span><span className="text-xs text-muted-foreground">{formatVnd(item.evidence.amount.amount)} · {sourceTypeLabels[item.evidence.sourceType] ?? "Nguồn bằng chứng không xác định"}</span></span>
             <span className="flex items-center gap-2"><OperationalStatusBadge status={item.status} />{item.interventionRequired && <Badge variant="destructive">Cần xử lý</Badge>}</span>
           </Button></div>)}
         </div>

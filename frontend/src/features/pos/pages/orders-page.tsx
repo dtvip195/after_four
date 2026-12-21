@@ -111,7 +111,7 @@ function OrdersPage() {
         {orders.length === 0 && !loading ? <Card><CardContent className="py-10 text-center text-muted-foreground">Không có đơn phù hợp.</CardContent></Card> : orders.map((order) => <button key={order.id} type="button" onClick={() => setSearchParams({ order: order.id })} className="block min-h-target w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Card className={selectedOrderId === order.id ? "ring-2 ring-primary" : "hover:bg-accent/40"} size="sm">
             <CardHeader><div className="flex items-start justify-between gap-2"><div><CardTitle>{order.orderNumber}</CardTitle><CardDescription>{order.channel === "takeaway" ? "Mang đi" : order.channel === "dine_in" ? "Tại quán" : order.channel} · {formatDateTime(order.createdAt)}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
-            <CardContent className="flex items-center justify-between"><span className="font-mono text-xs text-muted-foreground">{order.id.slice(0, 8)}…</span><strong>{formatVnd(order.total.amount)}</strong></CardContent>
+            <CardContent className="flex items-center justify-between"><span className="text-xs text-muted-foreground">Trong phạm vi Chi nhánh hiện tại</span><strong>{formatVnd(order.total.amount)}</strong></CardContent>
           </Card>
         </button>)}
         {nextCursor && <Button variant="outline" className="min-h-target w-full" disabled={loading} aria-busy={loading} onClick={() => void loadMore()}>Tải thêm đơn</Button>}
@@ -139,7 +139,6 @@ function OrderDetailCard({ order }: { order: OrderOperation }) {
         })}
       </ul>}
       <div className="flex items-center justify-between border-t pt-3"><span>Tổng chính thức</span><strong className="numeric-data text-lg">{formatVnd(order.total.amount)}</strong></div>
-      <p className="font-mono text-xs text-muted-foreground">Mã đơn hàng: {order.id}</p>
     </CardContent>
   </Card>
 }

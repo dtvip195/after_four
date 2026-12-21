@@ -207,6 +207,55 @@ RSpec.describe "Customer and Loyalty API", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("idempotency_conflict")
   end
 
+  it "returns payment-backed customer revenue without counting cancelled or unpaid orders" do
+    cookie, = sign_in_owner
+    grant_workforce_capability("pos.customers.read")
+    customer, = Customers::Infrastructure::Persistence::ActiveRecordRepository.new.register(
+      brand_id: brand.id, branch_id: branch.id, actor_id: owner.id,
+      attributes: { display_name: "Khách có doanh thu", phone: "0907654321" },
+      idempotency_key: "stage-e-revenue-customer-0001", now: now
+    )
+
+    paid_order = Orders::Infrastructure::Persistence::OrderRecord.create!(
+      branch_id: branch.id, created_by_actor_id: owner.id, customer_profile_id: customer.fetch(:id),
+      order_number: "AF-STAGE-E-REVENUE-PAID", channel: "takeaway", status: "confirmed",
+      total_amount: 100_000, currency_code: "VND", commercial_schema_version: 1,
+      creation_idempotency_key: "stage-e-revenue-order-paid",
+      creation_request_fingerprint: "d" * 64, created_at: now, updated_at: now
+    )
+    Payments::Infrastructure::Persistence::PaymentRecord.create!(
+      order_id: paid_order.id, funding_status: "partially_refunded", attempt_activity: "idle",
+      target_amount: 100_000, successful_amount: 100_000, refunded_amount: 20_000,
+      currency_code: "VND", created_at: now, updated_at: now
+    )
+
+    Orders::Infrastructure::Persistence::OrderRecord.create!(
+      branch_id: branch.id, created_by_actor_id: owner.id, customer_profile_id: customer.fetch(:id),
+      order_number: "AF-STAGE-E-REVENUE-CANCELLED", channel: "takeaway", status: "cancelled",
+      total_amount: 250_000, currency_code: "VND", commercial_schema_version: 1,
+      creation_idempotency_key: "stage-e-revenue-order-cancelled",
+      creation_request_fingerprint: "e" * 64, created_at: now, updated_at: now
+    )
+    Orders::Infrastructure::Persistence::OrderRecord.create!(
+      branch_id: branch.id, created_by_actor_id: owner.id, customer_profile_id: customer.fetch(:id),
+      order_number: "AF-STAGE-E-REVENUE-UNPAID", channel: "takeaway", status: "confirmed",
+      total_amount: 300_000, currency_code: "VND", commercial_schema_version: 1,
+      creation_idempotency_key: "stage-e-revenue-order-unpaid",
+      creation_request_fingerprint: "f" * 64, created_at: now, updated_at: now
+    )
+
+    get "/api/v1/branches/#{branch.id}/customers/#{customer.fetch(:id)}/purchase-history",
+      headers: { "Cookie" => cookie }
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.dig("meta", "total_revenue_amount")).to eq(80_000)
+    expect(response.parsed_body.fetch("data")).to include(
+      include("order_number" => "AF-STAGE-E-REVENUE-PAID", "revenue_amount" => 80_000),
+      include("order_number" => "AF-STAGE-E-REVENUE-CANCELLED", "revenue_amount" => 0),
+      include("order_number" => "AF-STAGE-E-REVENUE-UNPAID", "revenue_amount" => 0)
+    )
+  end
+
   private
 
   def sign_in_owner

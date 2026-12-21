@@ -194,7 +194,7 @@ function ServiceOperationsPage() {
 
   return <div className="space-y-6">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div><p className="text-meta font-bold tracking-label text-brand-clay">SERVICE · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Bàn giao & in vận hành</h1><p className="mt-1 text-sm text-muted-foreground">Pha chế hoàn tất, sẵn sàng, bàn giao và kết quả in là các fact riêng biệt.</p></div>
+      <div><p className="text-meta font-bold tracking-label text-primary">BÀN GIAO & IN · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Bàn giao và in vận hành</h1><p className="mt-1 text-sm text-muted-foreground">Pha chế hoàn tất, sẵn sàng, bàn giao và kết quả in là các dữ kiện riêng biệt.</p></div>
       <Button variant="outline" className="min-h-target" disabled={loading} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>
     </header>
     {!commandReady && <Alert role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để có CSRF trước khi bàn giao hoặc tạo lần in.</AlertDescription></Alert>}
@@ -262,7 +262,7 @@ function ServiceOperationsPage() {
 
         <PrintPreview job={selectedJob} />
 
-        <Card><CardHeader><CardTitle>Điều khiển lần in</CardTitle><CardDescription>{selectedJob ? `Lệnh ${selectedJob.id.slice(0, 8)} · phiên bản ${selectedJob.version}` : "Chọn một lệnh in"}</CardDescription></CardHeader><CardContent className="space-y-3">
+        <Card><CardHeader><CardTitle>Điều khiển lần in</CardTitle><CardDescription>{selectedJob ? `Lệnh đang chọn · phiên bản ${selectedJob.version}` : "Chọn một lệnh in"}</CardDescription></CardHeader><CardContent className="space-y-3">
           {!selectedJob ? <p className="text-sm text-muted-foreground">Bản xem trước và thao tác sẽ xuất hiện tại đây.</p> : <>
             <Alert><AlertTitle>Trạng thái: {printJobStatusLabel(selectedJob.status)}</AlertTitle><AlertDescription>{selectedJob.status === "submitted_to_browser" ? "Đang chờ nhân viên xác nhận kết quả vật lý." : selectedJob.latestReason ?? "Không có ghi chú kết quả."}</AlertDescription></Alert>
             {selectedJob.status === "requested" && <Button className="min-h-target w-full" disabled={!commandReady || busySlot !== null} onClick={() => void openPrintDialog()}><Printer />Mở hộp thoại in</Button>}
@@ -292,7 +292,7 @@ function PrintPreview({ job }: { job: PrintJob | null }) {
     })}</ul>
     {number(job.document.total_amount) !== null && <p className="flex justify-between text-lg font-bold"><span>Tổng</span><span>{new Intl.NumberFormat("vi-VN").format(number(job.document.total_amount) ?? 0)} ₫</span></p>}
     {job.sourceKind === "customer_receipt" && <p className="flex justify-between text-sm"><span>Trạng thái thanh toán</span><strong>{text(job.document.funding_status) === "fully_paid" ? "Đã thanh toán" : text(job.document.funding_status) === "partially_refunded" ? "Đã hoàn một phần" : text(job.document.funding_status) === "fully_refunded" ? "Đã hoàn toàn bộ" : "Không xác định"}</strong></p>}
-    <p className="text-center text-xs text-muted-foreground">Job {job.id} · {job.documentFingerprint.slice(0, 12)}</p>
+    <p className="text-center text-xs text-muted-foreground">Bằng chứng bản in được bảo vệ trong phạm vi Chi nhánh.</p>
   </CardContent></Card>
 }
 

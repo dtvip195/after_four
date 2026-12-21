@@ -1,4 +1,4 @@
-import { Bell, ChartNoAxesCombined, ClipboardList, LayoutDashboard, Menu, Settings2, Store, UsersRound } from "lucide-react"
+import { Bell, ChartNoAxesCombined, ClipboardList, Coins, LayoutDashboard, Menu, Settings2, Store, UsersRound, Warehouse } from "lucide-react"
 import { useState } from "react"
 import { Link, useLocation } from "react-router"
 
@@ -21,6 +21,9 @@ const navigationItems = [
   { label: "Quyền truy cập", href: "/owner/settings/permissions", icon: Settings2 },
   { label: "Tăng trưởng", href: "/owner/growth", icon: ChartNoAxesCombined },
   { label: "Thông báo", href: "/owner/notifications", icon: Bell },
+  { label: "Khách hàng & thân thiết", href: "/owner/customers", icon: UsersRound },
+  { label: "Kho", href: "/owner/inventory", icon: Warehouse },
+  { label: "Giá vốn", href: "/owner/cost", icon: Coins },
 ] as const
 
 function isActivePath(currentPath: string, currentHash: string, href: string) {

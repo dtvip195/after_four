@@ -2,7 +2,7 @@ import { messages } from "@after-four/contracts"
 
 import { asRecord } from "@/lib/representation"
 
-type NotificationRequest = (path: string, options?: { method?: "GET" | "PATCH"; csrf?: boolean }) => Promise<unknown>
+type NotificationRequest = (path: string, options?: { method?: "GET" | "PATCH"; csrf?: boolean; notifySessionExpired?: boolean }) => Promise<unknown>
 
 type NotificationItem = {
   id: string
@@ -78,18 +78,20 @@ function decodePage(payload: unknown): NotificationPage {
   }
 }
 
-function createNotificationClient(endpoint: string, request: NotificationRequest): NotificationClient {
+function createNotificationClient(endpoint: string, request: NotificationRequest, shouldNotifySessionExpired: () => boolean = () => true): NotificationClient {
+  const requestWithSessionPolicy = (path: string, options: { method?: "GET" | "PATCH"; csrf?: boolean } = {}) =>
+    request(path, { ...options, notifySessionExpired: shouldNotifySessionExpired() })
   return {
     async read(page, perPage = 20) {
-      return decodePage(await request(`${endpoint}?page=${page}&per_page=${perPage}`))
+      return decodePage(await requestWithSessionPolicy(`${endpoint}?page=${page}&per_page=${perPage}`))
     },
     async markRead(notificationId) {
-      await request(`${endpoint}/${encodeURIComponent(notificationId)}/read`, {
+      await requestWithSessionPolicy(`${endpoint}/${encodeURIComponent(notificationId)}/read`, {
         method: "PATCH", csrf: true,
       })
     },
     async markAllRead() {
-      await request(`${endpoint}/read-all`, { method: "PATCH", csrf: true })
+      await requestWithSessionPolicy(`${endpoint}/read-all`, { method: "PATCH", csrf: true })
     },
   }
 }

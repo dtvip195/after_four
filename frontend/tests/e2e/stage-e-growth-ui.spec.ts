@@ -10,7 +10,7 @@ const membershipId = "77777777-7777-4777-8777-777777777777"
 const effectiveCapabilities = ["pos.customers.read"]
 
 test("Customer workspace preserves guest checkout, scoped phone lookup, consent and history", async ({ page }) => {
-  await mockBusinessSession(page)
+  await mockOwnerSession(page)
   await page.route(`**/api/v1/branches/${branchId}/customers?q=*`, (route) => json(route, {
     data: [{
       id: customerId, display_name: "Khách thử nghiệm", phone: "0901234567", phone_masked: "•••• 4567",
@@ -25,12 +25,12 @@ test("Customer workspace preserves guest checkout, scoped phone lookup, consent 
     data: [{
       id: "66666666-6666-4666-8666-666666666666", branch_id: branchId,
       order_number: "AF-000042", status: "completed", gross_total_amount: 125000,
-      loyalty_redemption_amount: 10000, paid_amount: 115000, refunded_amount: 0,
+      loyalty_redemption_amount: 10000, paid_amount: 115000, refunded_amount: 0, revenue_amount: 115000,
       currency_code: "VND", created_at: "2026-12-14T01:00:00Z",
     }],
   }))
 
-  await page.goto("/customers")
+  await page.goto("/owner/customers")
   await expect(page.getByRole("heading", { name: "Hồ sơ khách hàng và thân thiết" })).toBeVisible()
   await expect(page.getByText("Khách hàng khác người dùng và nhân viên", { exact: false })).toBeVisible()
   await page.getByLabel("Số điện thoại khách hàng").fill("0901234567")
@@ -46,13 +46,13 @@ test("Customer workspace preserves guest checkout, scoped phone lookup, consent 
 })
 
 test("Customer search and registration reject local errors without API traffic", async ({ page }) => {
-  await mockBusinessSession(page)
+  await mockOwnerSession(page)
   let requests = 0
   await page.route(`**/api/v1/branches/${branchId}/customers*`, (route) => {
     requests += 1
     return json(route, { data: [] })
   })
-  await page.goto("/customers")
+  await page.goto("/owner/customers")
 
   const search = page.getByRole("button", { name: "Tìm", exact: true })
   await expect(search).toBeEnabled()
@@ -93,10 +93,10 @@ test("Owner growth view exposes fail-closed onboarding, named provider status an
 })
 
 test("Stage E workspaces remain keyboard reachable without horizontal overflow", async ({ page }) => {
-  await mockBusinessSession(page)
+  await mockOwnerSession(page)
   for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport)
-    await page.goto("/customers")
+    await page.goto("/owner/customers")
     await expect(page.getByRole("heading", { name: "Hồ sơ khách hàng và thân thiết" })).toBeVisible()
     const dimensions = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
@@ -166,6 +166,28 @@ async function mockOwnerSession(page: Page) {
         session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: null },
       })
     }
+    if (url.pathname === "/api/v1/owner/session/branches") return json(route, { data: {
+      type: "owner_branch_context", id: "owner-branch-context-stage-e",
+      attributes: {
+        selected_branch_id: branchId, version: 0, role_key: "owner", capability_codes: ["pos.customers.read"],
+        branches: [{ id: branchId, name: "Hai Bà Trưng", timezone_name: "Asia/Ho_Chi_Minh" }],
+      },
+    } })
+    if (url.pathname === "/api/v1/owner/dashboard") return json(route, { data: {
+      owner: { id: ownerId, display_name: "Owner", email: "owner@example.test" },
+      brand: { id: brandId, name: "After four", slug: "after-four", status: "active" },
+      branches: [{ id: branchId, name: "Hai Bà Trưng", status: "active", timezone_name: "Asia/Ho_Chi_Minh" }],
+      kpis: {}, recent_activity: [],
+    } })
+    if (url.pathname === `/api/v1/branches/${branchId}/customers?q=0901234567`) return json(route, { data: [{
+      id: customerId, display_name: "Khách thử nghiệm", phone: "0901234567", phone_masked: "•••• 4567",
+      lifecycle_status: "active", contact_verification_state: "unverified", preferred_language: "vi", version: 0,
+    }] })
+    if (url.pathname === `/api/v1/branches/${branchId}/customers/${customerId}`) return json(route, { data: customerProfile() })
+    if (url.pathname === `/api/v1/branches/${branchId}/customers/${customerId}/purchase-history`) return json(route, {
+      data: [{ id: "66666666-6666-4666-8666-666666666666", branch_id: branchId, order_number: "AF-000042", status: "completed", gross_total_amount: 125000, loyalty_redemption_amount: 10000, paid_amount: 115000, refunded_amount: 0, revenue_amount: 115000, currency_code: "VND", created_at: "2026-12-14T01:00:00Z" }],
+      meta: { total_revenue_amount: 115000 },
+    })
     if (url.pathname === "/api/v1/auth/session" || url.pathname === "/api/v1/platform/root/session") {
       return json(route, { error: { code: "unauthorized" } }, 401)
     }

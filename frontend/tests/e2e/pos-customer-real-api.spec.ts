@@ -65,9 +65,9 @@ test("Manager tạo và gắn khách hàng bằng số điện thoại trong ph�
   }
   page.on("request", onRequest)
   const refreshedOrder = page.waitForResponse((response) => response.request().method() === "GET" && /\/orders\/[^/]+$/.test(new URL(response.url()).pathname))
-  await page.getByRole("button", { name: "Làm mới dữ liệu POS" }).click()
+  await page.getByRole("button", { name: "Làm mới dữ liệu vận hành" }).click()
   expect((await refreshedOrder).status()).toBe(200)
-  await expect(page.getByRole("button", { name: "Làm mới dữ liệu POS" })).toBeEnabled()
+  await expect(page.getByRole("button", { name: "Làm mới dữ liệu vận hành" })).toBeEnabled()
   expect(refreshWrites).toBe(0)
   page.off("request", onRequest)
   await expect(selectedOrder.getByText("Khách kiểm thử POS")).toBeVisible()

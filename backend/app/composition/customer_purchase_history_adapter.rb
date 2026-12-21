@@ -21,6 +21,7 @@ class CustomerPurchaseHistoryAdapter
         loyalty_redemption_amount: order.loyalty_redemption_amount,
         paid_amount: payment&.successful_amount.to_i,
         refunded_amount: payment&.refunded_amount.to_i,
+        revenue_amount: revenue_amount(order, payment),
         currency_code: order.currency_code,
         created_at: order.created_at
       }
@@ -28,6 +29,13 @@ class CustomerPurchaseHistoryAdapter
   end
 
   private
+
+  def revenue_amount(order, payment)
+    return 0 if order.status == "cancelled"
+    return 0 unless payment && %w[fully_paid partially_refunded fully_refunded].include?(payment.funding_status)
+
+    payment.successful_amount.to_i - payment.refunded_amount.to_i
+  end
 
   def history_status(order, payment)
     return "cancelled" if order.status == "cancelled"
