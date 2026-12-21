@@ -223,6 +223,28 @@ test("operational workspaces use the shared hamburger navigation at every viewpo
       await page.getByRole("button", { name: "Mở điều hướng" }).click()
       const drawer = page.getByRole("dialog")
       await expect(drawer.getByRole("navigation", { name: "Điều hướng ứng dụng" })).toBeVisible()
+      const drawerColors = await drawer.evaluate((element) => {
+        const drawerHeader = element.querySelector("[data-slot='sheet-header']")
+        const activeItem = element.querySelector("a[aria-current='page']")
+        const footerLink = Array.from(element.querySelectorAll("a")).find((link) => link.textContent?.includes("Hệ thống thiết kế"))
+        const styles = (target: Element | null) => {
+          if (!target) return null
+          const computed = getComputedStyle(target)
+          return { backgroundColor: computed.backgroundColor, color: computed.color, borderColor: computed.borderColor }
+        }
+
+        return {
+          drawer: styles(element),
+          header: styles(drawerHeader),
+          active: styles(activeItem),
+          footer: styles(footerLink),
+        }
+      })
+      expect(drawerColors.header?.backgroundColor, `${path} drawer header should be blue`).toBe("rgb(11, 102, 195)")
+      expect(drawerColors.header?.color, `${path} drawer header text should be white`).toBe("rgb(255, 255, 255)")
+      expect(drawerColors.active?.backgroundColor, `${path} active drawer item should be blue-tinted`).toBe("rgb(232, 242, 252)")
+      expect(drawerColors.footer?.color, `${path} drawer footer should use operational text`).toBe("rgb(19, 35, 58)")
+      expect(drawerColors.drawer?.backgroundColor, `${path} drawer surface should be white`).toBe("rgb(255, 255, 255)")
       await expect(drawer.getByRole("link", { name: navigationLabel })).toHaveAttribute("aria-current", "page")
       await page.keyboard.press("Escape")
       await expect(drawer).toHaveCount(0)

@@ -36,7 +36,7 @@ function MobileNavigation({ posWorkspace = false, operationalWorkspace = false }
       </SheetTrigger>
       <SheetContent
         side="right"
-        className="w-[min(20rem,calc(100vw-2rem))] gap-0 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground sm:max-w-xs"
+        className="public-theme w-[min(20rem,calc(100vw-2rem))] gap-0 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground sm:max-w-xs"
       >
         <SheetHeader className="border-b border-primary/20 bg-primary text-left text-primary-foreground">
           <div className="flex items-center gap-3 pr-10">
