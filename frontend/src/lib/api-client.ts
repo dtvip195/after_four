@@ -20,6 +20,7 @@ const ownerCsrfStorageKey = "after-four.owner-csrf-token"
 const csrfCookieName = "after_four_csrf"
 
 function readCookie(name: string) {
+  if (typeof document === "undefined") return null
   const prefix = `${encodeURIComponent(name)}=`
   const value = document.cookie.split(";").map((entry) => entry.trim()).find((entry) => entry.startsWith(prefix))
   return value ? decodeURIComponent(value.slice(prefix.length)) : null
@@ -164,13 +165,16 @@ async function apiRequestWithResponse(
       })
       break
     } catch (error: unknown) {
-      if (error instanceof DOMException && error.name === "AbortError") throw error
+      if (typeof DOMException !== "undefined" && error instanceof DOMException && error.name === "AbortError") throw error
       if (attempt === maxAttempts - 1) throw new ApiTransportError()
       await new Promise<void>((resolve, reject) => {
-        const timeout = window.setTimeout(resolve, 250 * (2 ** attempt))
+        const timeout = globalThis.setTimeout(resolve, 250 * (2 ** attempt))
         options.signal?.addEventListener("abort", () => {
-          window.clearTimeout(timeout)
-          reject(options.signal?.reason ?? new DOMException("Aborted", "AbortError"))
+          globalThis.clearTimeout(timeout)
+          const abortReason = typeof DOMException === "undefined"
+            ? new Error("Aborted")
+            : new DOMException("Aborted", "AbortError")
+          reject(options.signal?.reason ?? abortReason)
         }, { once: true })
       })
     }
@@ -181,9 +185,11 @@ async function apiRequestWithResponse(
     const ownerOperationalSession = options.sessionScope !== "workforce" &&
       !sessionStorage.getItem(csrfStorageKey) &&
       Boolean(sessionStorage.getItem(ownerCsrfStorageKey))
-    window.dispatchEvent(new Event(ownerOperationalSession
-      ? "after-four:owner-session-expired"
-      : "after-four:session-expired"))
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(ownerOperationalSession
+        ? "after-four:owner-session-expired"
+        : "after-four:session-expired"))
+    }
   }
   if (response.status === 204) {
     if (!response.ok) throw new ApiError(response.status, {})

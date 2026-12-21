@@ -78,12 +78,24 @@ function decodePage(payload: unknown): NotificationPage {
   }
 }
 
-function createNotificationClient(endpoint: string, request: NotificationRequest, shouldNotifySessionExpired: () => boolean = () => true): NotificationClient {
-  const requestWithSessionPolicy = (path: string, options: { method?: "GET" | "PATCH"; csrf?: boolean } = {}) =>
-    request(path, { ...options, notifySessionExpired: shouldNotifySessionExpired() })
+function createNotificationClient(
+  endpoint: string,
+  request: NotificationRequest,
+  shouldNotifySessionExpired: () => boolean = () => true,
+  notifySessionExpiredOnRead = true,
+): NotificationClient {
+  const requestWithSessionPolicy = (
+    path: string,
+    options: { method?: "GET" | "PATCH"; csrf?: boolean } = {},
+    notifySessionExpired = shouldNotifySessionExpired(),
+  ) => request(path, { ...options, notifySessionExpired })
   return {
     async read(page, perPage = 20) {
-      return decodePage(await requestWithSessionPolicy(`${endpoint}?page=${page}&per_page=${perPage}`))
+      return decodePage(await requestWithSessionPolicy(
+        `${endpoint}?page=${page}&per_page=${perPage}`,
+        {},
+        notifySessionExpiredOnRead && shouldNotifySessionExpired(),
+      ))
     },
     async markRead(notificationId) {
       await requestWithSessionPolicy(`${endpoint}/${encodeURIComponent(notificationId)}/read`, {
