@@ -41,13 +41,13 @@ function BrandTokensSection() {
     <ShowcaseSection
       id="tokens"
       eyebrow="A · Thương hiệu và biến thiết kế"
-      title="Một nền tảng ấm, rõ và có kỷ luật"
-      description="Mọi mẫu màu dưới đây đọc trực tiếp biến CSS khi chạy. HEX là giá trị triển khai ban đầu để chủ sở hữu đánh giá, chưa phải màu thương hiệu chính thức."
+      title="Một nền tảng xanh, rõ và có kỷ luật"
+      description="Mọi mẫu màu dưới đây đọc trực tiếp biến CSS khi chạy. Bảng màu xanh-trắng là nền tảng chung cho website và ứng dụng mobile."
     >
       <div className="grid gap-10">
         <Specimen
           title="Bảng màu thương hiệu"
-          description="Màu nhận diện; Clay chỉ dùng cho điểm nhấn có chủ đích."
+          description="Màu nhận diện xanh-trắng; dùng biến ngữ nghĩa để giữ nhất quán giữa các sản phẩm."
         >
           <ColorSwatchGrid tokens={brandColors} />
         </Specimen>
@@ -91,7 +91,7 @@ function BrandTokensSection() {
                     {step}
                   </span>
                   <div
-                    className="h-3 max-w-full rounded-sm bg-brand-clay"
+                    className="h-3 max-w-full rounded-sm bg-primary"
                     style={{ width: `calc(var(--spacing) * ${step})` }}
                   />
                   <span className="numeric-data text-right text-xs text-muted-foreground">

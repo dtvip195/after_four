@@ -53,7 +53,7 @@ function PosPreviewSection() {
                   type="button"
                   className={
                     index === 0
-                      ? "min-h-24 rounded-lg border-2 border-brand-clay bg-accent p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                      ? "min-h-24 rounded-lg border-2 border-primary bg-accent p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                       : "min-h-24 rounded-lg border border-input bg-background p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                   }
                 >

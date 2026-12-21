@@ -98,7 +98,7 @@ function OrdersPage() {
 
   return <div className="space-y-5">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div><p className="text-meta font-bold tracking-label text-brand-clay">ĐƠN HÀNG · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Đơn hàng và tài chính</h1><p className="mt-1 text-sm text-muted-foreground">Danh sách từ máy chủ; mở một đơn để kiểm tra thanh toán, quyết toán và hoạt động kiểm toán.</p></div>
+      <div><p className="text-meta font-bold tracking-label text-primary">ĐƠN HÀNG · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Đơn hàng và tài chính</h1><p className="mt-1 text-sm text-muted-foreground">Danh sách từ máy chủ; mở một đơn để kiểm tra thanh toán, quyết toán và hoạt động kiểm toán.</p></div>
       <div className="flex flex-wrap gap-2">
         <Select value={status} onValueChange={(value) => setStatus(value as typeof status)}><SelectTrigger className="min-h-target w-44" aria-label="Lọc trạng thái"><SelectValue /></SelectTrigger><SelectContent>{statuses.map((value) => <SelectItem key={value} value={value}>{value === "all" ? "Tất cả trạng thái" : operationalStatusLabel(value)}</SelectItem>)}</SelectContent></Select>
         <Button variant="outline" className="min-h-target" disabled={loading} aria-busy={loading} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>

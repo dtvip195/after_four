@@ -7,7 +7,7 @@ function NotFoundPage() {
   return (
     <div>
       <header className="border-b pb-6">
-        <p className="text-meta font-bold tracking-label text-brand-clay">APPLICATION SHELL</p>
+        <p className="text-meta font-bold tracking-label text-primary">APPLICATION SHELL</p>
         <h1 className="mt-2 text-page font-semibold tracking-heading sm:text-display">
           Không tìm thấy trang
         </h1>
@@ -17,7 +17,7 @@ function NotFoundPage() {
       </header>
 
       <section className="py-10 md:py-14" aria-labelledby="not-found-title">
-        <div className="max-w-xl border-l-2 border-brand-clay pl-5 sm:pl-6">
+        <div className="max-w-xl border-l-2 border-primary pl-5 sm:pl-6">
           <span className="flex size-11 items-center justify-center rounded-xl bg-accent text-accent-foreground">
             <FileQuestion aria-hidden="true" className="size-5" />
           </span>

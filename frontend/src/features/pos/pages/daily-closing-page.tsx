@@ -97,7 +97,7 @@ function DailyClosingPage() {
   const latest = snapshot?.latest ?? null
   return <div className="space-y-6">
     <header className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-      <div><p className="text-meta font-bold tracking-label text-brand-clay">CHỐT NGÀY · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Đối soát ngày vận hành</h1><p className="mt-1 text-sm text-muted-foreground">Nguồn chính thức từ thanh toán, hoàn tiền, tiền mặt và hồ sơ vận hành; lịch sử cuối cùng không được sửa.</p></div>
+      <div><p className="text-meta font-bold tracking-label text-primary">CHỐT NGÀY · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Đối soát ngày vận hành</h1><p className="mt-1 text-sm text-muted-foreground">Nguồn chính thức từ thanh toán, hoàn tiền, tiền mặt và hồ sơ vận hành; lịch sử cuối cùng không được sửa.</p></div>
       <div className="flex flex-wrap items-end gap-2">
         <div className="space-y-1"><Label htmlFor="operating-day">Ngày vận hành</Label><Input id="operating-day" className="w-44" type="date" value={selectedDay} onChange={(event) => setOperatingDay(event.target.value)} /></div>
         <Button variant="outline" className="min-h-target" disabled={loading || !selectedDay} onClick={() => void reload()}><RefreshCw className={loading ? "animate-spin" : ""} />Làm mới</Button>

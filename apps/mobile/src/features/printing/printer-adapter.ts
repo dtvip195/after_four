@@ -37,10 +37,10 @@ function documentHtml(job: PrintJob) {
     return `<li><span>${escapeHtml(quantity)} × ${escapeHtml(item.name)}</span>${amount}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ""}</li>`
   }).join("")
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><style>
-    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#25211e;padding:18px}
+    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#13233a;padding:18px}
     h1{text-align:center;font-size:22px}h2{text-align:center;font-size:18px}ul{list-style:none;padding:0}
-    li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px dashed #aaa;padding:8px 0;flex-wrap:wrap}
-    small{display:block;width:100%;color:#555}.total{font-size:20px;font-weight:700;text-align:right}
+    li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px dashed #c8d5e3;padding:8px 0;flex-wrap:wrap}
+    small{display:block;width:100%;color:#52647a}.total{font-size:20px;font-weight:700;text-align:right}
   </style></head><body><h1>AFTER FOUR</h1><h2>${escapeHtml(job.sourceNumber)}</h2>
   <p>${escapeHtml(document.service_channel)} ${document.table_reference ? `· ${escapeHtml(document.table_reference)}` : ""}</p>
   <ul>${items}</ul>${document.total_amount === undefined ? "" : `<p class="total">${escapeHtml(document.total_amount)} ${escapeHtml(document.currency_code)}</p>`}

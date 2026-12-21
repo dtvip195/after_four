@@ -217,7 +217,7 @@ function OwnerPageHeader({
   return (
     <div className="mb-7 flex flex-col gap-4 border-b border-border/70 pb-6 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0">
-        <p className="text-meta font-semibold tracking-label text-brand-clay uppercase"><Link to="/owner/dashboard" className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">Tổng quan</Link><span aria-hidden="true"> / </span>{eyebrow}</p>
+        <p className="text-meta font-semibold tracking-label text-primary uppercase"><Link to="/owner/dashboard" className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">Tổng quan</Link><span aria-hidden="true"> / </span>{eyebrow}</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
         {description && <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p>}
       </div>

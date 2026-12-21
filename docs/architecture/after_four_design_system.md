@@ -2,7 +2,7 @@
 
 **Document status:** CANONICAL
 
-**Governance state:** Delegated POS frontend baseline
+**Governance state:** Owner-approved blue/white product baseline
 
 **Owner:** AFTER FOUR repository maintainers
 
@@ -17,8 +17,8 @@ the backend.
 
 ## 1. Design direction
 
-AFTER FOUR uses **Modern Specialty** character, **Warm Minimal** restraint, and
-**Contemporary Industrial** operational density. The UI is warm and recognizable without
+AFTER FOUR uses **Modern Specialty** character, **Clear Minimal** restraint, and
+**Contemporary Industrial** operational density. The UI is blue and recognizable without
 becoming decorative. Information hierarchy, fast scanning, reliable recovery, and safe
 operator action take priority over marketing expression.
 
@@ -30,7 +30,7 @@ activated theme.
 
 Tokens use the smallest demonstrated hierarchy:
 
-1. **Primitive brand tokens** name the stable warm palette.
+1. **Primitive brand tokens** name the stable blue/white palette.
 2. **Semantic tokens** express surface, text, action, boundary, focus, and operational state.
 3. **Interaction/component tokens** exist only for demonstrated shared needs: control,
    target and touch size, radius, shadow, and overlay.
@@ -43,22 +43,22 @@ consumer demonstrates the seam.
 
 | Role | Token | Value |
 |---|---|---|
-| Coffee | `--brand-coffee` | `#5b3a29` |
-| Warm White | `--brand-warm-white` | `#f7f3ec` |
-| Beige | `--brand-beige` | `#e7d9c7` |
-| Charcoal | `--brand-charcoal` | `#25211e` |
-| Clay | `--brand-clay` | `#98542f` |
-| Card / popover | `--card`, `--popover` | `#fffdf9` |
-| Primary | `--primary` | Coffee with `#fffdf9` foreground |
-| Secondary | `--secondary` | Beige with `#352b25` foreground |
-| Muted | `--muted` | `#efe8de` with `#665d55` foreground |
-| Accent | `--accent` | `#f1e0d5` with Coffee foreground |
-| Destructive | `--destructive` | `#a33a32` with `#fffdf9` foreground |
-| Border / input / ring | semantic | `#d4c8ba` / `#89796e` / `#7a4a32` |
-| Overlay | `--overlay` | Charcoal at 42% alpha |
+| Xanh hải quân | `--brand-navy` | `#064a98` |
+| Xanh chủ đạo | `--brand-blue` | `#0b66c3` |
+| Xanh rất nhạt | `--brand-sky` | `#e8f2fc` |
+| Mực xanh | `--brand-ink` | `#13233a` |
+| Trắng | `--brand-white` | `#ffffff` |
+| Card / popover | `--card`, `--popover` | `#ffffff` |
+| Primary | `--primary` | Blue with `#ffffff` foreground |
+| Secondary | `--secondary` | `#dbeafe` with `#123b73` foreground |
+| Muted | `--muted` | `#e8eff7` with `#52647a` foreground |
+| Accent | `--accent` | `#e7f0fc` with Navy foreground |
+| Destructive | `--destructive` | `#b42318` with `#ffffff` foreground |
+| Border / input / ring | semantic | `#c8d5e3` / `#73869b` / `#0b66c3` |
+| Overlay | `--overlay` | Navy at 42% alpha |
 
 The accepted text contrast evidence is: foreground/background 14.44:1,
-muted-foreground/background 5.82:1, primary pair 9.93:1, Clay/background 5.21:1,
+muted-foreground/background 5.82:1, primary pair 5.2:1, Navy/background 7.3:1,
 destructive/card 6.44:1, success pair 7.42:1, warning pair 7.01:1, error pair
 7.19:1, and information pair 7.35:1. The input boundary contrast of 3.78:1 is a
 non-text control boundary. Composed states still require runtime review.
@@ -68,7 +68,7 @@ non-text control boundary. Composed states still require runtime review.
 | Meaning | Surface / foreground | Examples |
 |---|---|---|
 | Success | `#e3f0e8` / `#24543e` | paid, approved, completed, closed |
-| Warning | `#faedd1` / `#6f4708` | queued, open, unpaid, pending, partial refund |
+| Warning | `#fff4d6` / `#8a5a00` | queued, open, unpaid, pending, partial refund |
 | Error | `#f8e2df` / `#812e29` | failed, rejected, cancelled, expired |
 | Information | `#e0edf3` / `#274f65` | confirmed, dispatched, in progress, fully refunded |
 
@@ -149,4 +149,24 @@ system, or operational state meaning require an ADR or an entry in the
 [Design Decision Register](after_four_design_decision_register.md). Product source cannot
 silently become authority for a new brand decision. Historical design documents remain
 evidence, not a competing baseline.
+
+## 9. Blue/white scope and Root exception
+
+The public product UI and `apps/mobile` use the canonical blue/white palette above.
+`PublicApp` owns the `.public-theme` scope so sign-in, Owner Platform, Operational
+Platform, POS, Catalog, Customer, Orders, Preparation, Cash and Notifications resolve the
+same semantic variables. New components must consume semantic utilities such as
+`bg-background`, `bg-card`, `text-foreground`, `bg-primary` and `ring-ring`; new raw
+palette literals are not permitted in feature components.
+
+Platform Root is the only intentional exception. Its exact entry points are
+`frontend/src/main-private-root.tsx`, `frontend/src/app/platform-root-app.tsx` and
+`frontend/src/features/platform-admin/`. These files retain the Root-specific dark theme,
+bootstrap, recovery and authentication design and are not part of the public redesign.
+
+Run `ruby script/verify_ui_palette.rb` (or `npm run verify:palette` from `frontend/`) to
+prevent legacy brown palette tokens from entering public web or mobile sources. The guard
+whitelists only the exact Root paths and the documented legacy fallback block in
+`frontend/src/styles/globals.css`; it does not whitelist feature components, route pages,
+or mobile code.
 

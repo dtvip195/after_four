@@ -37,8 +37,8 @@ function OwnerDashboardKpis({ data }: { data: OwnerDashboardData }) {
         <span className="hidden text-xs text-muted-foreground sm:inline">Dữ liệu theo thời điểm tải trang</span>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard icon={Building2} label="Chi nhánh" value={formatCount(data.branches.total)} detail={`${formatCount(data.branches.active)} đang hoạt động`} tone="coffee" />
-        <MetricCard icon={UsersRound} label="Nhân sự hoạt động" value={formatCount(data.workforce.active)} detail={`${formatCount(data.workforce.total)} tài khoản trong thương hiệu`} tone="clay" />
+        <MetricCard icon={Building2} label="Chi nhánh" value={formatCount(data.branches.total)} detail={`${formatCount(data.branches.active)} đang hoạt động`} tone="primary" />
+        <MetricCard icon={UsersRound} label="Nhân sự hoạt động" value={formatCount(data.workforce.active)} detail={`${formatCount(data.workforce.total)} tài khoản trong thương hiệu`} tone="secondary" />
         <MetricCard icon={FileCheck2} label="Hồ sơ quyền" value={formatCount(data.permissions.profiles)} detail={`${formatCount(data.permissions.publishedProfiles)} hồ sơ đã phát hành`} tone="information" />
         <MetricCard icon={CircleAlert} label="Cần xử lý" value={formatCount(attention)} detail="Chi nhánh tạm ngưng hoặc tài khoản chưa phân công" tone={attention > 0 ? "warning" : "success"} attention={attention > 0} />
       </div>
@@ -58,12 +58,12 @@ function MetricCard({
   label: string
   value: string
   detail: string
-  tone: "coffee" | "clay" | "information" | "warning" | "success"
+  tone: "primary" | "secondary" | "information" | "warning" | "success"
   attention?: boolean
 }) {
   const toneClasses = {
-    coffee: "bg-primary/10 text-primary",
-    clay: "bg-accent text-accent-foreground",
+    primary: "bg-primary/10 text-primary",
+    secondary: "bg-secondary text-secondary-foreground",
     information: "bg-information text-information-foreground",
     warning: "bg-warning text-warning-foreground",
     success: "bg-success text-success-foreground",

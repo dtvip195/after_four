@@ -168,7 +168,7 @@ function InventoryPage({ embedded = false, initialTab = "positions" }: { embedde
   return <div className="space-y-5">
     {!embedded && <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <p className="text-meta font-bold tracking-label text-brand-clay">KHO · {branch.name}</p>
+        <p className="text-meta font-bold tracking-label text-primary">KHO · {branch.name}</p>
         <h1 className="mt-1 text-page font-bold tracking-heading">Kho & giá vốn quản trị</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Số lượng, công thức và chi phí chỉ trở thành nguồn tin cậy sau khi có bằng chứng thực tế và phê duyệt. “Chưa khởi tạo” không phải là 0.</p>
       </div>

@@ -42,7 +42,8 @@ function authorized(capability: string, element: React.ReactNode) {
 }
 
 function PublicApp() {
-  return <Routes>
+  return <div className="public-theme min-h-svh bg-background text-foreground">
+    <Routes>
     <Route path="/" element={<Navigate to="/start" replace />} />
     <Route path="/sign-in" element={suspended(<SignInPage />)} />
     <Route path="/owner/sign-in" element={suspended(<OwnerSignInPage />)} />
@@ -87,7 +88,8 @@ function PublicApp() {
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Route>
-  </Routes>
+    </Routes>
+  </div>
 }
 
 export { PublicApp }

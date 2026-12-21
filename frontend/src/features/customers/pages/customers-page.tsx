@@ -205,7 +205,7 @@ function CustomersPage({ embedded = false }: { embedded?: boolean }) {
   if (branchError || !branch) return <OperationFeedback error={branchError ?? new Error("Không có chi nhánh được cấp quyền.")} />
 
   return <div className="space-y-5">
-    {!embedded && <header><p className="text-meta font-bold tracking-label text-brand-clay">KHÁCH HÀNG · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Hồ sơ khách hàng và thân thiết</h1><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Khách hàng khác người dùng và nhân viên. Số điện thoại chỉ dùng để tìm hồ sơ trong thương hiệu, không phải bằng chứng danh tính.</p></header>}
+    {!embedded && <header><p className="text-meta font-bold tracking-label text-primary">KHÁCH HÀNG · {branch.name}</p><h1 className="mt-1 text-page font-bold tracking-heading">Hồ sơ khách hàng và thân thiết</h1><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Khách hàng khác người dùng và nhân viên. Số điện thoại chỉ dùng để tìm hồ sơ trong thương hiệu, không phải bằng chứng danh tính.</p></header>}
     {!commandReady && <Alert><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để tạo hồ sơ hoặc ghi nhận đồng thuận.</AlertDescription></Alert>}
     {message && <Alert role="status"><ShieldCheck /><AlertTitle>Đã ghi nhận</AlertTitle><AlertDescription>{message}</AlertDescription></Alert>}
     <OperationFeedback error={readError} />

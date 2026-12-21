@@ -110,7 +110,7 @@ function CatalogAdminPage() {
     <div className="space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-meta font-bold tracking-label text-brand-clay">DANH MỤC · THẨM QUYỀN THƯƠNG MẠI</p>
+          <p className="text-meta font-bold tracking-label text-primary">DANH MỤC · THẨM QUYỀN THƯƠNG MẠI</p>
           <h1 className="mt-1 text-page font-bold tracking-heading">Thực đơn thương mại</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             Quản trị danh mục, phiên bản giá và danh sách hàng tại Chi nhánh bằng dữ liệu API thật.

@@ -26,7 +26,7 @@ function ShowcaseSection({
       className={cn("scroll-mt-24 border-t border-border py-12 md:py-16", className)}
     >
       <div className="mb-8 max-w-3xl">
-        <p className="text-meta font-semibold tracking-label text-brand-clay">
+        <p className="text-meta font-semibold tracking-label text-primary">
           {eyebrow}
         </p>
         <h2

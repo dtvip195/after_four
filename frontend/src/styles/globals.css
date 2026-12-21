@@ -33,7 +33,14 @@
   --tracking-heading: -0.015em;
   --tracking-label: 0.01em;
 
-  /* Brand palette */
+  /* Public blue/white brand primitives. Legacy Root tokens remain below. */
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-blue: var(--brand-blue);
+  --color-brand-sky: var(--brand-sky);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-white: var(--brand-white);
+
+  /* Legacy aliases are retained only for Platform Root compatibility. */
   --color-brand-coffee: var(--brand-coffee);
   --color-brand-warm-white: var(--brand-warm-white);
   --color-brand-beige: var(--brand-beige);
@@ -115,7 +122,7 @@
 }
 
 :root {
-  /* Delegated POS frontend baseline; see docs/architecture/after_four_design_system.md. */
+  /* Platform Root legacy fallback. PublicApp supplies .public-theme below. */
   --brand-coffee: #5b3a29;
   --brand-warm-white: #f7f3ec;
   --brand-beige: #e7d9c7;
@@ -170,6 +177,69 @@
   --sidebar-ring: var(--ring);
 }
 
+/*
+ * Canonical public/operational theme.
+ * Keep this scope separate from Platform Root: Root has its own dark theme and
+ * is intentionally excluded from the blue/white product redesign.
+ */
+.public-theme {
+  --brand-navy: #064a98;
+  --brand-blue: #0b66c3;
+  --brand-sky: #e8f2fc;
+  --brand-ink: #13233a;
+  --brand-white: #ffffff;
+
+  --background: #f2f7fc;
+  --foreground: var(--brand-ink);
+  --card: var(--brand-white);
+  --card-foreground: var(--brand-ink);
+  --popover: var(--brand-white);
+  --popover-foreground: var(--brand-ink);
+  --primary: var(--brand-blue);
+  --primary-foreground: var(--brand-white);
+  --secondary: #dbeafe;
+  --secondary-foreground: #123b73;
+  --muted: #e8eff7;
+  --muted-foreground: #52647a;
+  --accent: #e7f0fc;
+  --accent-foreground: var(--brand-navy);
+  --destructive: #b42318;
+  --destructive-foreground: var(--brand-white);
+  --border: #c8d5e3;
+  --input: #73869b;
+  --ring: var(--brand-blue);
+  --overlay: rgb(9 44 85 / 0.42);
+
+  --success: #e3f0e8;
+  --success-foreground: #24543e;
+  --warning: #fff4d6;
+  --warning-foreground: #8a5a00;
+  --error: #f8e2df;
+  --error-foreground: #812e29;
+  --information: #e0edf3;
+  --information-foreground: #274f65;
+
+  --chart-1: var(--brand-blue);
+  --chart-2: #1d8bd1;
+  --chart-3: #35a7a0;
+  --chart-4: #6f8fd4;
+  --chart-5: #9bc4ee;
+
+  --sidebar: var(--brand-white);
+  --sidebar-foreground: var(--brand-ink);
+  --sidebar-primary: var(--brand-blue);
+  --sidebar-primary-foreground: var(--brand-white);
+  --sidebar-accent: var(--brand-sky);
+  --sidebar-accent-foreground: var(--brand-navy);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+
+  --shadow-xs: 0 1px 2px rgb(11 79 156 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(11 79 156 / 0.06);
+  --shadow-md: 0 8px 24px rgb(11 79 156 / 0.1);
+  --shadow-lg: 0 16px 40px rgb(11 79 156 / 0.14);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -219,7 +289,6 @@
   --border: #c8d5e3;
   --input: #73869b;
   --ring: #0759b7;
-  --brand-clay: #0759b7;
   --sidebar: #ffffff;
   --sidebar-foreground: #172033;
   --sidebar-accent: #e7f0fc;
