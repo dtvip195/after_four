@@ -26,8 +26,8 @@ test("Manager persists a Cash Session lifecycle across a browser reload", async 
   await page.getByLabel("Số tiền thực đếm").fill("0")
   await page.getByLabel("Lý do / ghi chú bằng chứng").fill("Kiểm đếm ca tiền mặt cho bài kiểm tra nghiệm thu")
   await page.getByRole("button", { name: "Ghi kiểm đếm" }).click()
-  await page.getByRole("button", { name: "Đóng ca" }).click()
-  await expect(page.getByText("Ca tiền mặt đã đóng.")).toBeVisible()
+  await page.getByRole("button", { name: "Đóng bắt buộc" }).click()
+  await expect(page.getByText("Đóng bắt buộc đã được lưu.")).toBeVisible()
   await expect(page.getByText("Đã đóng", { exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByText("Chưa mở", { exact: true })).toBeVisible()
@@ -218,7 +218,17 @@ test("operational workspaces fit phone, tablet, and desktop viewports", async ({
       expect(headerColor, `${path} should use the operational blue header`).toBe("rgb(7, 89, 183)")
       await expect(page.locator('button[aria-label^="Mở thông báo"]:visible')).toHaveCount(1)
       if (viewport.width >= 1024) {
-        await expect(page.getByRole("navigation", { name: "Điều hướng ứng dụng" })).toBeVisible()
+        const header = page.locator("header").first()
+        const navigation = header.getByRole("navigation", { name: "Điều hướng ứng dụng" })
+        await expect(navigation).toBeVisible()
+        const geometry = await header.evaluate((element) => {
+          const nav = element.querySelector('nav[aria-label="Điều hướng ứng dụng"]')?.getBoundingClientRect()
+          const branch = element.querySelector('[aria-label="Chi nhánh vận hành"]')?.getBoundingClientRect()
+          if (!nav || !branch) return null
+          return { navigationCenter: nav.top + nav.height / 2, branchCenter: branch.top + branch.height / 2 }
+        })
+        expect(geometry, `${path} should keep navigation and Branch selector in the same header row`).not.toBeNull()
+        expect(Math.abs((geometry?.navigationCenter ?? 0) - (geometry?.branchCenter ?? 0))).toBeLessThan(10)
       } else {
         await expect(page.getByRole("button", { name: "Mở điều hướng" })).toBeVisible()
       }
