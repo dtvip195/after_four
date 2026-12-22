@@ -7,6 +7,7 @@ RSpec.describe "Order cancellation through the provisioned application runtime r
   it "rejects direct SQL and fabricated evidence while allowing the bound application protocol" do
     DisposableMigrationDatabase.open do |database|
       database.load_structure!
+      database.migrate!
       fixture = database.with_active_record_connection { create_fixture }
       manifest = provision_database_security!(database)
 
