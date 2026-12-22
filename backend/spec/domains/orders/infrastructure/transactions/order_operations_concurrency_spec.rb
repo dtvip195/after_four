@@ -36,6 +36,39 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
     cleanup(branch)
   end
 
+  it "merges concurrent adds of the same commercial line under the Order row lock" do
+    branch, order, _item_id, quote_gateway = create_itemized_draft
+    use_case = add_item_use_case(quote_gateway)
+    inputs = 2.times.map do |index|
+      {
+        authorization: authorization(branch, :item_add),
+        order_id: order.id.to_s,
+        variant_id: quote_gateway.result.quote.variant_id,
+        selections: {},
+        quantity: 1,
+        note: nil,
+        idempotency_key: "concurrent-same-line-add-#{index}",
+        expected_version: 1
+      }
+    end
+
+    results = race(inputs) { |input| use_case.call(**input) }
+    expect(results).to all(be_a(Orders::Application::UseCases::AddItem::Result))
+
+    persisted = OrderingComposition.dependencies.order_repository.lock(order.id.to_s)
+    expect(persisted).to have_attributes(status: "draft", lock_version: 3)
+    expect(persisted.items).to have_attributes(size: 1)
+    expect(persisted.items.sole).to have_attributes(quantity: 3)
+    expect(persisted.total.amount).to eq(persisted.items.sole.line_total_amount)
+    expect(
+      Orders::Infrastructure::Persistence::OrderOperationReceiptRecord
+        .where(order_id: order.id, operation_type: "item_add")
+        .count
+    ).to eq(3)
+  ensure
+    cleanup(branch)
+  end
+
   it "serializes a Draft mutation racing confirmation without partial Payment or sold evidence" do
     branch, order, item_id, quote_gateway = create_itemized_draft
     change = change_quantity_use_case(quote_gateway)
@@ -280,6 +313,20 @@ RSpec.describe "POS 2D Order operation concurrency", :concurrency do
       quote_gateway: quote_gateway,
       receipt_repository: dependencies.receipt_repository,
       repricing_acceptance_repository: dependencies.repricing_acceptance_repository,
+      commercial_transition_boundary: dependencies.commercial_transition_boundary,
+      audit_log: dependencies.audit_log,
+      unit_of_work: dependencies.unit_of_work,
+      id_generator: -> { SecureRandom.uuid },
+      clock: -> { NOW + 1.second }
+    )
+  end
+
+  def add_item_use_case(quote_gateway)
+    dependencies = OrderingComposition.dependencies
+    Orders::Application::UseCases::AddItem.new(
+      order_repository: dependencies.order_repository,
+      quote_gateway: quote_gateway,
+      receipt_repository: dependencies.receipt_repository,
       commercial_transition_boundary: dependencies.commercial_transition_boundary,
       audit_log: dependencies.audit_log,
       unit_of_work: dependencies.unit_of_work,

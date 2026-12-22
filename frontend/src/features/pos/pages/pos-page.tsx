@@ -103,7 +103,9 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
   const searchRef = useRef<HTMLInputElement>(null)
   const plusPending = useRef(false)
   const activeState = states[active.key]
-  const menuReady = commandReady && Boolean(activeState?.editable && !activeState.busy)
+  // Add commands are serialized per order. Keep cards clickable while one is
+  // in flight so repeated clicks become queued intents instead of being lost.
+  const menuReady = commandReady && Boolean(activeState?.editable)
 
   const register = useCallback((key: string, handler: WorkspaceHandler) => {
     handlers.current.set(key, handler)

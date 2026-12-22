@@ -110,6 +110,67 @@ RSpec.describe Orders::Application::UseCases::AddItem do
       }
   end
 
+  it "merges repeated commercial lines without replaying or creating a second item" do
+    use_case = described_class.new(
+      order_repository: repository,
+      quote_gateway: quote_gateway,
+      receipt_repository: receipts,
+      commercial_transition_boundary: commercial_transition_boundary,
+      audit_log: audit_log,
+      unit_of_work: unit_of_work,
+      id_generator: [
+        "2e7d54a0-9a21-4bec-978f-032df0ebbb01",
+        "2e7d54a0-9a21-4bec-978f-032df0ebbb02"
+      ].method(:shift),
+      clock: -> { now + 1 }
+    )
+    base = {
+      authorization: authorization,
+      order_id: order.id.to_s,
+      variant_id: quote_gateway.result.quote.variant_id,
+      selections: {},
+      quantity: 1,
+      note: "ít đá",
+      expected_version: 0
+    }
+
+    first = use_case.call(**base, idempotency_key: "add-line-1")
+    second = use_case.call(**base.merge(idempotency_key: "add-line-2", expected_version: first.order.lock_version))
+
+    expect(second.item_id).to eq(first.item_id)
+    expect(second.order.items.size).to eq(1)
+    expect(second.order.items.first.quantity).to eq(2)
+    expect(second.order.total.amount).to eq(80_000)
+    expect(audit_log.events.map(&:first)).to eq([ :item_added, :item_quantity_changed ])
+  end
+
+  it "keeps a different note as a separate commercial line" do
+    use_case = described_class.new(
+      order_repository: repository,
+      quote_gateway: quote_gateway,
+      receipt_repository: receipts,
+      commercial_transition_boundary: commercial_transition_boundary,
+      audit_log: audit_log,
+      unit_of_work: unit_of_work,
+      id_generator: -> { SecureRandom.uuid },
+      clock: -> { now + 1 }
+    )
+    common = {
+      authorization: authorization,
+      order_id: order.id.to_s,
+      variant_id: quote_gateway.result.quote.variant_id,
+      selections: {},
+      quantity: 1,
+      expected_version: 0
+    }
+
+    use_case.call(**common, note: "ít đá", idempotency_key: "add-note-1")
+    result = use_case.call(**common.merge(note: "nhiều đá", idempotency_key: "add-note-2", expected_version: 1))
+
+    expect(result.order.items.size).to eq(2)
+    expect(result.order.items.map(&:note)).to contain_exactly("ít đá", "nhiều đá")
+  end
+
 
   [ 1.9, 1.0, "2", true, nil ].each do |invalid_quantity|
     it "rejects non-JSON-integer quantity #{invalid_quantity.inspect}" do

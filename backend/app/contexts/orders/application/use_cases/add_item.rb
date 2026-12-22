@@ -73,6 +73,8 @@ module Orders
             )
             quote = CommercialQuoteSupport.accepted_quote!(quote_result, authorization)
             terms = CommercialQuoteSupport.terms_for(quote, accepted_at: now)
+            existing_item = order.items.find { |candidate| candidate.same_commercial_line?(terms:, note: input.fetch(:note)) }
+            before_state = existing_item && OrderEvidence.item_state(existing_item)
             item = order.add_item(
               id: id_generator.call,
               terms: terms,
@@ -81,10 +83,11 @@ module Orders
               expected_version: input.fetch(:expected_version),
               now: now
             )
+            merged = !existing_item.nil?
             context_id = commercial_transition_boundary.open(
               transaction: transaction,
               authorization: authorization,
-              operation: :item_add,
+              operation: merged ? :item_update : :item_add,
               order_id: order.id.to_s,
               item_id: item.id,
               idempotency_key: input.fetch(:idempotency_key),
@@ -106,14 +109,26 @@ module Orders
                 occurred_at: now
               )
             )
-            audit_receipt = audit_log.order_item_added(
-              transaction: transaction,
-              order: order,
-              item: item,
-              authorization: authorization,
-              idempotency_key: input.fetch(:idempotency_key),
-              now: now
-            )
+            audit_receipt = if merged
+              audit_log.order_item_quantity_changed(
+                transaction: transaction,
+                order: order,
+                item: item,
+                authorization: authorization,
+                idempotency_key: input.fetch(:idempotency_key),
+                before_state: before_state,
+                now: now
+              )
+            else
+              audit_log.order_item_added(
+                transaction: transaction,
+                order: order,
+                item: item,
+                authorization: authorization,
+                idempotency_key: input.fetch(:idempotency_key),
+                now: now
+              )
+            end
             commercial_transition_boundary.complete(
               transaction: transaction,
               context_id: context_id,

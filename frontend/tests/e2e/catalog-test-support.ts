@@ -49,6 +49,9 @@ function railsRunner(script: string, ...arguments_: string[]) {
 }
 
 function seedCatalogFixture(): CatalogFixture {
+  const fixtureOverride = process.env.CATALOG_E2E_FIXTURE
+  if (fixtureOverride) return JSON.parse(fixtureOverride) as CatalogFixture
+
   const output = railsRunner("script/catalog_e2e_seed.rb")
   const line = output.split("\n").find((candidate) => candidate.startsWith("E2E_FIXTURE="))
   if (!line) throw new Error(`Catalog E2E seed did not return fixture evidence: ${output}`)

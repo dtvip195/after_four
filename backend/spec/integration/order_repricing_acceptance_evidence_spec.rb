@@ -139,7 +139,8 @@ RSpec.describe "Order repricing acceptance evidence" do
       order: order,
       quote: original_quote,
       quantity: 2,
-      key: "repricing-second-item"
+      key: "repricing-second-item",
+      note: "Món thứ hai"
     )
     changed = changed_quote(
       amount: 55_000,
@@ -214,7 +215,7 @@ RSpec.describe "Order repricing acceptance evidence" do
     [ result.order, result.item_id ]
   end
 
-  def add_item(order:, quote:, quantity:, key:)
+  def add_item(order:, quote:, quantity:, key:, note: nil)
     quotes.result = Orders::Application::Ports::CommercialQuoteGateway::Result.found(quote)
     Orders::Application::UseCases::AddItem.new(
       order_repository: dependencies.order_repository,
@@ -231,7 +232,7 @@ RSpec.describe "Order repricing acceptance evidence" do
       variant_id: quote.variant_id,
       selections: {},
       quantity: quantity,
-      note: nil,
+      note: note,
       idempotency_key: key,
       expected_version: order.lock_version
     )

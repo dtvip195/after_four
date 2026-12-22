@@ -35,6 +35,17 @@ module Orders
           @updated_at = required_time(now)
         end
 
+        # A commercial line is mergeable only when all customer-visible choices
+        # are identical. The product and variant identities cover the base item
+        # and size; the accepted modifier snapshot covers toppings/options; the
+        # note remains part of the line identity because it changes preparation.
+        def same_commercial_line?(terms:, note:)
+          self.terms.product_id == terms.product_id &&
+            self.terms.variant_id == terms.variant_id &&
+            self.terms.modifier_snapshot == terms.modifier_snapshot &&
+            self.note == normalize_note(note)
+        end
+
         def reprice(terms:, now:)
           ensure_draft!
           replacement = accepted_terms(terms)

@@ -131,7 +131,19 @@ module Orders
         end
 
         def add_item(id:, terms:, quantity:, note:, expected_version:, now:)
-          ensure_editable!(expected_version)
+          matching = items.find { |candidate| candidate.same_commercial_line?(terms:, note:) }
+          # Adding the same commercial line is a commutative operation. The
+          # repository locks this Order row, so a request that arrived with a
+          # slightly older version can safely merge into the line that won the
+          # lock. Non-mergeable stale requests still fail closed below.
+          allow_stale_merge = matching && expected_version.to_i <= lock_version
+          ensure_editable!(expected_version, allow_stale_version: allow_stale_merge)
+          if matching
+            matching.change_quantity(quantity: matching.quantity + quantity, now: now)
+            record_draft_mutation!(now)
+            return matching
+          end
+
           item = Entities::OrderItem.new(
             id: id,
             terms: terms,
@@ -340,7 +352,7 @@ module Orders
 
         private
 
-        def ensure_editable!(expected_version)
+        def ensure_editable!(expected_version, allow_stale_version: false)
           unless status == "draft"
             raise Errors::RuleViolation.new("order_not_editable", "Only a Draft Order can be edited")
           end
@@ -349,7 +361,7 @@ module Orders
               "order_not_editable", "Reverse the Loyalty redemption before editing Order Items"
             )
           end
-          ensure_version!(expected_version, include_current_version: true)
+          ensure_version!(expected_version, include_current_version: true) unless allow_stale_version
         end
 
         def find_item(item_id)
