@@ -102,6 +102,38 @@ RSpec.describe Identity::Infrastructure::Adapters::PasswordOwnerAuthentication d
     expect(PasswordOwnerSessionRecord.count).to eq(0)
   end
 
+  it "classifies normal Owner sign-in failures without exposing credentials" do
+    inactive_brand = PasswordOwnerBrandRecord.create!(
+      name: "Inactive Brand", slug: "inactive-brand", platform_status: "suspended"
+    )
+    inactive_owner = PasswordOwnerRecord.create!(
+      email: "inactive-owner@example.test",
+      display_name: "Inactive Owner",
+      owner_code: "owner.inactive",
+      password: "correct horse battery staple",
+      password_confirmation: "correct horse battery staple",
+      password_changed_at: @now,
+      status: "suspended",
+      activated_at: @now
+    )
+
+    expect(sign_in(brand_identifier: SecureRandom.uuid)).to have_attributes(
+      success?: false, error_code: "brand_not_found"
+    )
+    expect(sign_in(brand_identifier: inactive_brand.slug)).to have_attributes(
+      success?: false, error_code: "brand_inactive"
+    )
+    expect(sign_in(owner_identifier: "owner.unknown")).to have_attributes(
+      success?: false, error_code: "account_not_found"
+    )
+    expect(sign_in(owner_identifier: inactive_owner.owner_code)).to have_attributes(
+      success?: false, error_code: "account_inactive"
+    )
+    expect(sign_in(password: "wrong password value")).to have_attributes(
+      success?: false, error_code: "invalid_password"
+    )
+  end
+
   it "invalidates the session when the Brand assignment is no longer active" do
     result = sign_in
     set_assignment_state_for_authentication_fixture!(status: "suspended", suspended_at: @now)

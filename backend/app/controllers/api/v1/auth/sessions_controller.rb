@@ -22,7 +22,7 @@ module Api
           unless result.issued_session
             return render_password_rate_limit_failure if record_password_failure!
 
-            return render_authentication_failure
+            return render_sign_in_failure(result.failure_code)
           end
 
           issued = result.issued_session
@@ -97,6 +97,18 @@ module Api
         end
 
         private
+
+        def render_sign_in_failure(code)
+          allowed_codes = %w[
+            brand_not_found brand_inactive account_not_found account_inactive
+            invalid_password membership_not_found
+          ]
+          render_api_error(
+            code: allowed_codes.include?(code.to_s) ? code : "authentication_failed",
+            message: nil,
+            status: :unauthorized
+          )
+        end
 
         def pundit_user
           current_authorization_context

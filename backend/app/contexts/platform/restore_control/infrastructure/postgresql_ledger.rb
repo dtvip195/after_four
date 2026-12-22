@@ -133,13 +133,20 @@ module Platform
         end
 
         def promote(attempt_id:, target_generation:, fencing_token:, at:, failure_injector: nil)
-          transaction(isolation: "SERIALIZABLE") do |connection|
+          with_connection do |connection|
+            return true if promotion_already_accepted?(connection, attempt_id:, target_generation:, fencing_token:)
+
+            connection.exec("BEGIN ISOLATION LEVEL SERIALIZABLE")
             result = connection.exec_params(
               "SELECT restore_control.promote_attempt($1, $2, $3, $4)",
               [ attempt_id, target_generation, fencing_token, at ]
             )
             failure_injector&.call
+            connection.exec("COMMIT")
             result.getvalue(0, 0) == "t"
+          rescue StandardError
+            connection.exec("ROLLBACK") if connection&.transaction_status != PG::PQTRANS_IDLE
+            raise
           end
         rescue PG::CheckViolation => error
           if error.message.match?(/required evidence failed|missing required restore evidence/)
@@ -228,6 +235,30 @@ module Platform
           with_connection { |connection| load_attempt(connection, attempt_id) }
         rescue Application::ControlFailure
           nil
+        end
+
+        def promotion_already_accepted?(connection, attempt_id:, target_generation:, fencing_token:)
+          result = connection.exec_params(<<~SQL, [ attempt_id, target_generation, fencing_token ])
+            SELECT 1
+            FROM restore_control.attempts AS attempt
+            JOIN restore_control.targets AS target
+              ON target.target_identity = attempt.target_identity COLLATE "C"
+            WHERE attempt.attempt_id = $1
+              AND attempt.state = 'accepted'
+              AND target.state = 'accepted'
+              AND target.current_generation = $2
+              AND target.current_fencing_token = $3
+              AND EXISTS (
+                SELECT 1
+                FROM restore_control.generations AS generation
+                WHERE generation.target_identity = attempt.target_identity COLLATE "C"
+                  AND generation.target_generation = $2
+                  AND generation.accepted_attempt_id = attempt.attempt_id
+                  AND generation.state = 'accepted'
+              )
+            LIMIT 1
+          SQL
+          !result.ntuples.zero?
         end
 
         def verify_attempt_replay!(existing, invocation_id:, target_identity:, target_generation:, fencing_token:,

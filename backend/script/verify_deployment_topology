@@ -65,11 +65,25 @@ printf '%s\n' '{"proof-v1":"YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="}' > "$
 printf '%s\n' 'YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI=' > "$proof_directory/platform_notification_digest_key"
 printf '%s\n' "$security_redis_password" > "$proof_directory/security_redis_password"
 printf '%s\n' "$security_redis_url" > "$proof_directory/security_redis_url"
+cat > "$proof_directory/private_root_tls_openssl.cnf" <<'OPENSSL_CONFIG'
+[ req ]
+distinguished_name = req_distinguished_name
+x509_extensions = v3_server
+prompt = no
+
+[ req_distinguished_name ]
+CN = root.after-four.invalid
+
+[ v3_server ]
+subjectAltName = @alt_names
+keyUsage = critical,digitalSignature,keyEncipherment
+extendedKeyUsage = serverAuth
+
+[ alt_names ]
+DNS.1 = root.after-four.invalid
+OPENSSL_CONFIG
 openssl req -x509 -newkey rsa:2048 -sha256 -days 1 -nodes \
-  -subj "/CN=root.after-four.invalid" \
-  -addext "subjectAltName=DNS:root.after-four.invalid" \
-  -addext "keyUsage=critical,digitalSignature,keyEncipherment" \
-  -addext "extendedKeyUsage=serverAuth" \
+  -config "$proof_directory/private_root_tls_openssl.cnf" \
   -keyout "$proof_directory/private_root_tls_private_key.pem" \
   -out "$proof_directory/private_root_tls_certificate.pem" >/dev/null 2>&1
 chmod 0600 "$proof_directory"/*

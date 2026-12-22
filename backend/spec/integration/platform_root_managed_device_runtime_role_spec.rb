@@ -7,6 +7,7 @@ RSpec.describe "Platform Root managed-device runtime database privileges", :b2_d
   it "allows governed managed-device writes and proof append through the runtime role" do
     DisposableMigrationDatabase.open do |database|
       database.load_structure!
+      database.migrate!
       manifest = provision_database_security!(database)
       runtime_role = manifest.fetch(:runtime)
 

@@ -17,6 +17,27 @@ import type { FieldErrors } from "@/components/ui/form-validation"
 
 type SignInField = "brandId" | "username" | "password"
 const fieldIds: Record<SignInField, string> = { brandId: "brand-id", username: "username", password: "password" }
+const brandIdentifierPattern = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?)$/i
+
+function serverFieldError(error: ApiError): { field: SignInField; message: string } | null {
+  if (error.code === "brand_not_found" || error.code === "brand_inactive") {
+    return { field: "brandId", message: error.message }
+  }
+  if (error.code === "account_not_found" || error.code === "account_inactive") {
+    return { field: "username", message: error.message }
+  }
+  if (error.code === "invalid_password") {
+    return { field: "password", message: error.message }
+  }
+  return null
+}
+
+function signInErrorMessage(error: ApiError): string {
+  if (error.code === "rate_limited" && error.retryAfterSeconds !== null) {
+    return `${error.message} Thời gian chờ khoảng ${error.retryAfterSeconds} giây.`
+  }
+  return error.message
+}
 
 function SignInPage() {
   const { session, signIn } = useAuth()
@@ -51,8 +72,10 @@ function SignInPage() {
             noValidate
             onSubmit={(event) => {
               event.preventDefault()
+              setError(null)
               const errors: FieldErrors<SignInField> = {}
               if (!brandId.trim()) errors.brandId = messages.authentication.errors.sign_in_brand_required
+              else if (!brandIdentifierPattern.test(brandId.trim())) errors.brandId = messages.authentication.errors.sign_in_brand_format
               if (!username.trim()) errors.username = messages.authentication.errors.sign_in_account_required
               if (!password) errors.password = messages.authentication.errors.sign_in_password_required
               if (!validation.applyFieldErrors(errors)) return
@@ -61,7 +84,17 @@ function SignInPage() {
               void signIn({ brandId, username, password })
                 .then(() => navigate(requestedDestination ?? "/start", { replace: true }))
                 .catch((caught: unknown) => {
-                  setError(caught instanceof ApiError ? caught.message : messages.authentication.errors.sign_in_failed)
+                  if (caught instanceof ApiError) {
+                    const fieldError = serverFieldError(caught)
+                    if (fieldError) {
+                      validation.applyFieldErrors({ [fieldError.field]: fieldError.message } as FieldErrors<SignInField>)
+                      setError(null)
+                    } else {
+                      setError(signInErrorMessage(caught))
+                    }
+                  } else {
+                    setError(messages.authentication.errors.sign_in_failed)
+                  }
                 })
                 .finally(() => setSubmitting(false))
             }}

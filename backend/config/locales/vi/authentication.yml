@@ -8,11 +8,19 @@ vi:
       csrf_unavailable: Phiên đăng nhập không còn bằng chứng bảo mật. Vui lòng đăng nhập lại.
       forbidden: Bạn không có quyền thực hiện thao tác này.
       invalid_code: Mã xác thực không chính xác. Vui lòng thử lại.
-      rate_limited: Bạn đã thử quá nhiều lần. Vui lòng chờ rồi thử lại.
+      rate_limited: Bạn đã thử quá nhiều lần. Vui lòng chờ thời gian giới hạn rồi thử lại.
       credentials_required: Nhập đầy đủ mã thương hiệu, mã tài khoản và mật khẩu.
       sign_in_brand_required: Vui lòng nhập mã thương hiệu.
-      sign_in_account_required: Vui lòng nhập tên đăng nhập.
-      sign_in_password_required: Vui lòng nhập mật khẩu đăng nhập.
+      sign_in_account_required: Vui lòng nhập tài khoản.
+      sign_in_password_required: Vui lòng nhập mật khẩu.
+      sign_in_brand_format: Mã thương hiệu không đúng định dạng.
+      brand_not_found: Mã thương hiệu không tồn tại hoặc đã ngừng hoạt động.
+      brand_inactive: Mã thương hiệu không tồn tại hoặc đã ngừng hoạt động.
+      account_not_found: Tài khoản không tồn tại trong thương hiệu này.
+      account_inactive: Tài khoản đã bị khóa hoặc ngừng hoạt động.
+      invalid_password: Mật khẩu không đúng.
+      membership_not_found: Tài khoản chưa được phân công vào thương hiệu/chi nhánh này.
+      authentication_failed: Không thể xác định thông tin đăng nhập. Vui lòng kiểm tra và thử lại.
       reauthentication_identity_mismatch: Tài khoản xác thực lại không khớp với phiên đang khóa.
       reauthentication_failed: Không thể xác thực lại.
       reauthentication_required: Vui lòng xác thực lại trước khi tiếp tục.

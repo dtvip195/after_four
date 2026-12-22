@@ -139,7 +139,10 @@ module AfterFour
       end
 
       def preparation_environment
-        child_environment.merge("SCHEMA" => File.expand_path("../../db/structure.sql", __dir__))
+        source_schema = File.expand_path("../../db/structure.sql", __dir__)
+        isolated_schema = File.join(@directory, "preparation-structure.sql")
+        FileUtils.cp(source_schema, isolated_schema)
+        child_environment.merge("SCHEMA" => isolated_schema)
       end
 
       def verify_ownership!
@@ -421,8 +424,23 @@ module AfterFour
       backend_root = File.expand_path("../..", __dir__)
       supervisor.install
       begin
-        prepare = supervisor.run(environment.preparation_environment, [ "bundle", "exec", "bin/rails", "db:test:prepare" ], chdir: backend_root)
-        raise Error, "isolated database preparation failed" unless prepare.success?
+        # Load the reviewable structure without rewriting it, then apply migrations
+        # added after the dump. `db:test:prepare` leaves a new migration pending,
+        # while `db:prepare` can rewrite SCHEMA and strip data-only evidence rows.
+        # Keeping these operations separate preserves both the committed dump and
+        # the disposable runner's governance fixture contract.
+        schema_load = supervisor.run(
+          environment.preparation_environment,
+          [ "bundle", "exec", "bin/rails", "db:schema:load" ],
+          chdir: backend_root
+        )
+        raise Error, "isolated database schema load failed" unless schema_load.success?
+        migrate = supervisor.run(
+          environment.preparation_environment,
+          [ "bundle", "exec", "bin/rails", "db:migrate" ],
+          chdir: backend_root
+        )
+        raise Error, "isolated database migration failed" unless migrate.success?
         environment.refresh_database_ownership!
         environment.verify_prepared_governance_policy_history!
         status = supervisor.run(environment.child_environment, command || [ "bundle", "exec", "rspec", *test_arguments ], chdir: backend_root)

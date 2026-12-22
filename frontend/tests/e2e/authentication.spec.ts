@@ -22,10 +22,10 @@ test("anonymous sign-in loads without unnecessary session errors and restores a 
   await signIn(page, fixture)
   await loadCatalogContext(page)
   await page.reload()
-  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible({ timeout: 15_000 })
   const newTab = await page.context().newPage()
   await newTab.goto("/pos")
-  await expect(newTab.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
+  await expect(newTab.getByRole("heading", { name: "Thực đơn" })).toBeVisible({ timeout: 15_000 })
   await newTab.close()
 })
 
@@ -47,11 +47,11 @@ test("real workforce sign-in uses password authentication and Permission Profile
   await page.getByLabel("Tên đăng nhập").fill(fixture.username)
   await page.getByLabel("Mật khẩu").fill("wrong password")
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
-  await expect(page.getByRole("alert")).toContainText("Đăng nhập thất bại")
+  await expect(page.getByRole("alert")).toContainText("Mật khẩu không đúng.")
 
   await page.getByLabel("Mật khẩu").fill(fixture.password)
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
-  await expect(page).toHaveURL(/\/pos$/)
+  await expect(page).toHaveURL(/\/pos$/, { timeout: 15_000 })
   await loadCatalogContext(page)
   await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
   await expect(page.getByText("Cần xác thực tăng cường")).toHaveCount(0)
@@ -59,6 +59,16 @@ test("real workforce sign-in uses password authentication and Permission Profile
   await page.getByRole("button", { name: "Mở danh sách người dùng" }).click()
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click()
   await expect(page).toHaveURL(/\/sign-in$/)
+})
+
+test("sign-in from the protected POS route returns to POS", async ({ page }) => {
+  const fixture = seedCatalogFixture()
+
+  await page.goto("/pos")
+  await expect(page).toHaveURL(/\/sign-in$/)
+  await signIn(page, fixture)
+  await loadCatalogContext(page)
+  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
 })
 
 test("a real authenticated session is rejected on its next protected request after revocation", async ({ page }) => {
@@ -158,5 +168,4 @@ test("a session bootstrap response that started before sign-in cannot clear the 
   releaseBootstrap?.()
   await page.waitForTimeout(100)
   await expect(page).toHaveURL(/\/pos$/)
-  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
 })

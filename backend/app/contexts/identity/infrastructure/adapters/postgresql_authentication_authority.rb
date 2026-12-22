@@ -39,6 +39,11 @@ module Identity
             $1::varchar, $2::varchar, $3::varchar
           )
         SQL
+        CLASSIFY_BRAND_SIGN_IN_FAILURE_SQL = <<~SQL.freeze
+          SELECT public.identity_classify_brand_sign_in_failure(
+            $1::varchar, $2::varchar, $3::varchar
+          ) AS failure_code
+        SQL
         BRAND_AUTHENTICATE_SQL = <<~SQL.freeze
           SELECT * FROM public.identity_authenticate_brand_session(
             $1::uuid, $2::varchar
@@ -79,6 +84,14 @@ module Identity
             BRAND_SIGN_IN_SQL,
             [ brand_identifier, username, password ]
           ).first
+        end
+
+        def classify_brand_sign_in_failure(brand_identifier:, username:, password:)
+          execute(
+            credential_connection_class,
+            CLASSIFY_BRAND_SIGN_IN_FAILURE_SQL,
+            [ brand_identifier, username, password ]
+          ).first&.fetch("failure_code")
         end
 
         def authenticate_brand(session_id:, session_secret:)
