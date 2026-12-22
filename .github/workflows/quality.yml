@@ -86,11 +86,11 @@ jobs:
       - name: Check Packwerk dependencies
         run: bin/packwerk check
       - name: Run full RSpec in the authorized disposable environment
-        run: script/run_disposable_tests
+        run: bundle exec ruby script/run_disposable_tests
       - name: Run authorized disposable B2 database proofs
         env:
           B2_DATABASE_PROOF_AUTHORIZED: "1"
-        run: script/run_disposable_tests --command -- bundle exec rspec --tag b2_database
+        run: bundle exec ruby script/run_disposable_tests --command -- bundle exec rspec --tag b2_database
       - run: bin/rubocop
       - run: bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
       - run: bin/bundler-audit check --update
@@ -200,7 +200,7 @@ jobs:
         working-directory: backend
         env:
           PLATFORM_ADMIN_E2E: "1"
-        run: script/run_disposable_tests --command -- ruby script/run_pos_frontend_e2e
+        run: bundle exec ruby script/run_disposable_tests --command -- ruby script/run_pos_frontend_e2e
 
   deployment-proof:
     runs-on: ubuntu-latest

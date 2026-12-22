@@ -55,7 +55,8 @@ end
 browser_run = browser_acceptance&.fetch("run", nil)
 allowed_browser_runs = [
   "script/run_pos_frontend_e2e",
-  "script/run_disposable_tests --command -- ruby script/run_pos_frontend_e2e"
+  "script/run_disposable_tests --command -- ruby script/run_pos_frontend_e2e",
+  "bundle exec ruby script/run_disposable_tests --command -- ruby script/run_pos_frontend_e2e"
 ]
 unless browser_acceptance&.fetch("working-directory", nil) == "backend" &&
     browser_acceptance&.dig("env", "PLATFORM_ADMIN_E2E") == "1" &&
