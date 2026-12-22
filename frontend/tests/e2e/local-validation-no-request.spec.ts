@@ -46,7 +46,21 @@ test("authentication and Root ceremonies reject malformed local input without mu
   const ownerSignIn = page.getByRole("button", { name: "Đăng nhập", exact: true })
   await expect(ownerSignIn).toBeEnabled()
   await ownerSignIn.click()
-  await expect(page.getByRole("alert")).toContainText(messages.authentication.errors.credentials_required)
+  await expect(page.getByRole("alert")).toContainText(messages.authentication.errors.sign_in_brand_required)
+  await expect(page.getByRole("alert")).toContainText(messages.authentication.errors.sign_in_account_required)
+
+  await page.goto("/sign-in")
+  const signIn = page.getByRole("button", { name: "Đăng nhập", exact: true })
+  await signIn.click()
+  await expect(page.getByRole("alert")).toContainText(messages.authentication.errors.sign_in_brand_required)
+  await expect(page.getByRole("alert")).toContainText(messages.authentication.errors.sign_in_account_required)
+  await expect(page.getByRole("alert")).toContainText(messages.authentication.errors.sign_in_password_required)
+
+  await page.getByLabel("Mã thương hiệu").fill("mã không hợp lệ")
+  await page.getByLabel("Tên đăng nhập").fill("manager")
+  await page.getByLabel("Mật khẩu").fill("password")
+  await signIn.click()
+  await expect(page.getByRole("alert")).toContainText(messages.authentication.errors.sign_in_brand_format)
 
   expect(mutationRequests).toBe(0)
 })

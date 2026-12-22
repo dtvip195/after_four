@@ -15,9 +15,10 @@ module IdentityPasswordRateLimiting
   def render_password_rate_limit_failure
     render_api_error(
       code: "rate_limited",
-      message: "Quá nhiều lần xác thực tài khoản.",
+      message: nil,
       status: :too_many_requests,
-      retryable: true
+      retryable: true,
+      details: { retry_after_seconds: response.get_header("Retry-After").to_i }
     )
   end
 

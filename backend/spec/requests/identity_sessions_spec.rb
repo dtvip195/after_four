@@ -112,22 +112,37 @@ RSpec.describe "Identity sessions", type: :request do
     expect(notifications.map { |item| item.fetch("event_type") }).not_to include("workforce.foreign.audit")
   end
 
-  it "returns the same failure contract for an unknown account and an invalid password" do
-    responses = [
-      { brand_id: brand.id, username: "unknown", password: password },
-      { brand_id: brand.id, username: user.username, password: "wrong password value" }
-    ].map do |credentials|
-      post "/api/v1/auth/session", params: credentials, headers: origin_headers
-      expect(response.headers["Cache-Control"]).to include("no-store")
-      [
-        response.status,
-        response.parsed_body.dig("error", "code"),
-        response.parsed_body.dig("error", "message")
-      ]
-    end
+  it "returns a stable Vietnamese failure code for each normal sign-in cause" do
+    inactive_brand = create(:brand_record, platform_status: "suspended")
+    inactive_user = create(
+      :identity_user_record,
+      brand_id: brand.id,
+      username: "inactive-user",
+      password: password,
+      status: "suspended"
+    )
+    cases = [
+      [ "missing-brand", { brand_id: SecureRandom.uuid, username: user.username, password: },
+        "brand_not_found", "Mã thương hiệu không tồn tại hoặc đã ngừng hoạt động." ],
+      [ "inactive-brand", { brand_id: inactive_brand.slug, username: user.username, password: },
+        "brand_inactive", "Mã thương hiệu không tồn tại hoặc đã ngừng hoạt động." ],
+      [ "missing-account", { brand_id: brand.id, username: "unknown-account", password: },
+        "account_not_found", "Tài khoản không tồn tại trong thương hiệu này." ],
+      [ "inactive-account", { brand_id: brand.id, username: inactive_user.username, password: },
+        "account_inactive", "Tài khoản đã bị khóa hoặc ngừng hoạt động." ],
+      [ "wrong-password", { brand_id: brand.id, username: user.username, password: "wrong password value" },
+        "invalid_password", "Mật khẩu không đúng." ]
+    ]
 
-    expect(responses.uniq.one?).to be(true)
-    expect(responses.first.first).to eq(401)
+    cases.each do |_name, credentials, code, message|
+      post "/api/v1/auth/session", params: credentials, headers: origin_headers
+
+      expect(response).to have_http_status(:unauthorized), response.body
+      expect(response.parsed_body.dig("error", "code")).to eq(code)
+      expect(response.parsed_body.dig("error", "message")).to eq(message)
+      expect(response.body).not_to include(user.id, brand.id, "encrypted_password", "stack trace")
+      expect(response.headers["Cache-Control"]).to include("no-store")
+    end
   end
 
   it "limits repeated identifier failures without consuming the quota for valid sign-ins" do
@@ -153,6 +168,8 @@ RSpec.describe "Identity sessions", type: :request do
 
     expect(response).to have_http_status(:too_many_requests)
     expect(response.parsed_body.dig("error", "code")).to eq("rate_limited")
+    expect(response.parsed_body.dig("error", "message")).to include("Vui lòng chờ")
+    expect(response.parsed_body.dig("error", "details", "retry_after_seconds")).to be > 0
 
     post "/api/v1/auth/session",
       params: {

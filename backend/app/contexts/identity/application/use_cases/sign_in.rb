@@ -2,19 +2,22 @@ module Identity
   module Application
     module UseCases
       class SignIn
-        Result = Data.define(:issued_session)
+        Result = Data.define(:issued_session, :failure_code)
 
         def initialize(credential_authenticator:)
           @credential_authenticator = credential_authenticator
         end
 
         def call(brand_id:, username:, password:)
-          issued_session = credential_authenticator.call(
+          authentication = credential_authenticator.call(
             brand_identifier: brand_id,
             username: username,
             password: password
           )
-          Result.new(issued_session: issued_session)
+          Result.new(
+            issued_session: authentication.issued_session,
+            failure_code: authentication.failure_code
+          )
         end
 
         private

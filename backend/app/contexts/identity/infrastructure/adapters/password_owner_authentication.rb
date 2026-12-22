@@ -38,8 +38,9 @@ module Identity
         def authentication_verify(brand_identifier:, owner_identifier:, password:)
           raw_secret = nil
           raw_csrf = nil
+          failure_code = nil
           issued = OwnerRecord.transaction do
-            brand = brand_directory.resolve_active(identifier: brand_identifier)
+            brand = brand_directory.resolve(identifier: brand_identifier)
             brand_id = brand&.value
             owner = find_owner(owner_identifier)
             assignment = owner && AssignmentRecord.lock.find_by(
@@ -49,9 +50,30 @@ module Identity
             )
 
             password_valid = password_matches?(owner, password)
-            unless brand_id && owner&.status == "active" &&
-              assignment && password_valid && !password_locked?(owner)
+            unless brand
+              failure_code = "brand_not_found"
+              break nil
+            end
+            unless brand.status == "active"
+              failure_code = "brand_inactive"
+              break nil
+            end
+            unless owner
+              failure_code = "account_not_found"
+              break nil
+            end
+            unless owner.status == "active" && !password_locked?(owner)
+              failure_code = "account_inactive"
               record_failed_password!(owner) if owner && !password_valid
+              break nil
+            end
+            unless password_valid
+              failure_code = "invalid_password"
+              record_failed_password!(owner)
+              break nil
+            end
+            unless assignment
+              failure_code = "membership_not_found"
               break nil
             end
 
@@ -81,7 +103,7 @@ module Identity
             )
             { owner:, assignment:, session: }
           end
-          return Result.failure unless issued
+          return Result.failure(failure_code || "authentication_failed") unless issued
 
           Result.success(
             owner_identity_id: issued.fetch(:owner).id,
@@ -240,7 +262,7 @@ module Identity
 
         def find_owner(identifier)
           normalized = identifier.to_s.strip
-          scope = OwnerRecord.lock.where(status: "active")
+          scope = OwnerRecord.lock
           Application::Contracts::SafeFailureReference.valid_value?(normalized) ?
             scope.find_by(id: normalized) : scope.find_by("lower(owner_code) = ?", normalized.downcase)
         end

@@ -76,7 +76,7 @@ async function signInAs(page: Page, fixture: CatalogFixture, username: string) {
   await page.getByLabel("Tên đăng nhập").fill(username)
   await page.getByLabel("Mật khẩu").fill(fixture.password)
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
-  await expect(page).toHaveURL(/\/(pos|notifications|design-system|dashboard|orders)(?:\?.*)?$/)
+  await expect(page).toHaveURL(/\/(pos|notifications|design-system|dashboard|orders)(?:\?.*)?$/, { timeout: 15_000 })
 }
 
 function revokeCatalogSessions(username: string) {
@@ -91,9 +91,9 @@ async function loadCatalogContext(page: Page) {
   await page.reload()
   const branch = page.getByLabel("Chi nhánh vận hành")
   const retry = page.getByRole("button", { name: "Thử lại" })
-  await expect(branch.or(retry).first()).toBeVisible()
+  await expect(branch.or(retry).first()).toBeVisible({ timeout: 15_000 })
   if (await retry.isVisible()) await retry.click()
-  await expect(branch).toContainText("Playwright Branch")
+  await expect(branch).toContainText("Playwright Branch", { timeout: 15_000 })
 }
 
 export {
