@@ -52,7 +52,9 @@ test("a stale Order mutation reconciles the authoritative version without retryi
   await page.getByRole("button", { name: "Tăng Paginated Product 001" }).click()
   expect((await staleResponse).status()).toBe(409)
   expect((await reconciliationResponse).status()).toBe(200)
-  await expect(page.getByText(`Phiên bản ${externalReprice.version} ·`, { exact: false })).toBeVisible()
+  // Order number/version are already represented by the selected order tab;
+  // the order body intentionally does not duplicate that header metadata.
+  await expect(page.locator("[aria-label='Nội dung đơn đang chọn']:visible").getByText(/Phiên bản/)).toHaveCount(0)
   await expect(page.getByRole("alert").filter({ hasText: "Không thể hoàn tất" })).toBeVisible()
   await expect(page.getByLabel("Số lượng Paginated Product 001")).toHaveText("1")
   expect(quantityRequests).toBe(1)

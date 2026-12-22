@@ -21,7 +21,7 @@ import { formatVnd } from "@/features/pos/lib/format-vnd"
 import { modifierSummary } from "@/features/pos/lib/modifier-summary"
 import { commandOutcomeStore } from "@/features/pos/lib/command-outcome-store"
 import { reconcileCommand } from "@/features/pos/command-reconciliation-api"
-import { changeTableReference, readOrder } from "@/features/pos/order-api"
+import { readOrder } from "@/features/pos/order-api"
 import { createPrintJob, readPrintJobs, recordPrintEvent } from "@/features/pos/frontline-api"
 import { readPaymentStatus } from "@/features/pos/payment-api"
 
@@ -32,7 +32,6 @@ import type { OrderOperation, PaymentStatus, PrintJob, Settlement } from "@/feat
 type OrderChannel = "takeaway" | "dine_in"
 type Workspace = { key: string; orderId: string | null; channel: OrderChannel; startDraft?: boolean; createAttempted?: boolean }
 type WorkspaceHandler = { pick: (item: CommercialMenuItem) => void; refresh: () => Promise<void> }
-const QUICK_TABLES = Array.from({ length: 12 }, (_, index) => `Bàn ${index + 1}`)
 const QUICK_CASH_AMOUNTS = ["50000", "100000", "200000", "500000"] as const
 
 function PosOrderWorkspace({ workspace, branch, active, commandReady, customize, queues, onPersist, onPatch, onState, register }: {
@@ -54,10 +53,7 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
   const draftOutcome = outcomes.find((outcome) => outcome.idempotencyKey === draftKey && outcome.branchId === branch.id)
   const [channelDialogOpen, setChannelDialogOpen] = useState(false)
   const [pendingChannel, setPendingChannel] = useState(workspace.channel)
-  const [tableReferenceInput, setTableReferenceInput] = useState("")
-  const [savingTable, setSavingTable] = useState(false)
   const channelName = useId()
-  const tableInputId = useId()
   const [initialOrderId] = useState(workspace.orderId)
   const [restoreCreate] = useState(Boolean(workspace.orderId === null && workspace.createAttempted && !workspace.startDraft))
   const [restoredUnknown, setRestoredUnknown] = useState(false)
@@ -79,7 +75,7 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
     repriceCommand, confirmOrderCommand, confirmCashCommand } = usePosOrderCommands({
     branch,
     channel: workspace.channel,
-    tableReference: workspace.channel === "dine_in" ? (tableReferenceInput.trim() || null) : null,
+    tableReference: null,
     draftKey,
     runOrderMutation,
   })
@@ -256,106 +252,27 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
   }, [active, configuring, focusVersion])
 
   const activeChannel = order?.channel ?? workspace.channel
-  const activeTableReference = order?.tableReference ?? tableReferenceInput.trim()
 
-  useEffect(() => {
-    if (order?.tableReference !== undefined) {
-      setTableReferenceInput(order.tableReference ?? "")
-    }
-  }, [order?.tableReference])
-
-  const saveTableReference = useCallback(async (override?: string) => {
-    if (!order || order.status !== "draft" || busy || savingTable || !commandReady) return
-    const nextTable = (override ?? tableReferenceInput).trim() || null
-    if (override !== undefined) setTableReferenceInput(override)
-    if (nextTable === order.tableReference) return
-    setSavingTable(true)
-    try {
-      await runOrderMutation({
-        slot: "table-reference",
-        orderId: order.id,
-        fingerprint: `${order.version}:${nextTable ?? ""}`,
-        commandLabel: "Cập nhật số bàn",
-        resourceReference: order.orderNumber,
-        reconciliation: { operation: "order.table_reference.change", target: { kind: "order", order_id: order.id } },
-        operation: ({ branchId, order: latest, idempotencyKey }) => {
-          if (!latest) throw new Error("Không tìm thấy đơn.")
-          return changeTableReference(branchId, latest, nextTable, null, { idempotencyKey })
-        },
-        orderFromResult: (result) => result,
-      })
-    } catch {
-      // Order feedback displays any server rejection.
-    } finally {
-      setSavingTable(false)
-    }
-  }, [busy, commandReady, order, runOrderMutation, savingTable, tableReferenceInput])
+  const updateItemNote = useCallback(async (item: OrderOperation["items"][number], note: string, temperature: "Nóng" | "Lạnh" | null) => {
+    if (!order || order.status !== "draft") return
+    const nextNote = encodeItemNote(note, temperature)
+    if (nextNote === item.note) return
+    const replacement = orderItemAsMenuItem(item, branch.id)
+    const updated = await addItemCommand(order, replacement, selectionsFromModifiers(item.modifiers), nextNote ?? "", item.quantity)
+    await removeItemCommand(updated, item.id)
+    if (alive.current) setFocusVersion((version) => version + 1)
+  }, [addItemCommand, branch.id, order, removeItemCommand])
 
   return <div ref={root} hidden={!active} className="space-y-3" aria-label="Nội dung đơn đang chọn">
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-start">
+      <div className="flex shrink-0 items-center">
         <Button variant="outline" className="min-h-target" onClick={() => {
           setPendingChannel(workspace.channel)
           setChannelDialogOpen(true)
         }}>{activeChannel === "dine_in" ? "Ngồi tại bàn" : "Mang về"}</Button>
-        {activeChannel === "dine_in" && (
-          editable ? (
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <Label htmlFor={tableInputId} className="sr-only">Số bàn</Label>
-              <Input
-                id={tableInputId}
-                className="min-h-target max-w-44"
-                placeholder="Số bàn (VD: Bàn 4)"
-                maxLength={80}
-                value={tableReferenceInput}
-                disabled={busy || savingTable || (order !== null && !commandReady)}
-                onChange={(event) => setTableReferenceInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault()
-                    if (order) void saveTableReference()
-                  }
-                }}
-              />
-              {order && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-target"
-                  disabled={busy || savingTable || !commandReady || (tableReferenceInput.trim() || null) === order.tableReference}
-                  onClick={() => void saveTableReference()}
-                >Lưu bàn</Button>
-              )}
-            </div>
-          ) : activeTableReference ? (
-            <span className="rounded-md border px-3 py-1.5 text-sm font-medium">{activeTableReference}</span>
-          ) : null
-        )}
       </div>
-      {activeChannel === "dine_in" && editable && (
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Gợi ý nhanh số bàn">
-          {QUICK_TABLES.map((table) => {
-            const selected = activeTableReference === table
-            return (
-              <Button
-                key={table}
-                type="button"
-                size="sm"
-                variant={selected ? "default" : "outline"}
-                className="h-8 px-2.5 text-xs"
-                disabled={busy || savingTable || (order !== null && !commandReady)}
-                onClick={() => {
-                  if (order) {
-                    void saveTableReference(table)
-                  } else {
-                    setTableReferenceInput(table)
-                  }
-                }}
-              >{table}</Button>
-            )
-          })}
-        </div>
-      )}
+      {order && <CustomerOrderPanel branchId={branch.id} order={order} commandReady={commandReady && !busy && active}
+        active={active} runOrderMutation={runOrderMutation} />}
     </div>
     <Dialog open={channelDialogOpen && active} onOpenChange={setChannelDialogOpen}>
       <DialogContent>
@@ -371,32 +288,6 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
             {channel === "dine_in" ? "Ngồi tại bàn" : "Mang về"}
           </label>)}
         </fieldset>
-        {pendingChannel === "dine_in" && !order && (
-          <div className="space-y-2 border-t pt-3">
-            <Label htmlFor={`${tableInputId}-dialog`}>Số bàn (tùy chọn)</Label>
-            <Input
-              id={`${tableInputId}-dialog`}
-              placeholder="VD: Bàn 4"
-              maxLength={80}
-              value={tableReferenceInput}
-              disabled={Boolean(order) || workspace.createAttempted}
-              onChange={(event) => setTableReferenceInput(event.target.value)}
-            />
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_TABLES.map((table) => (
-                <Button
-                  key={table}
-                  type="button"
-                  size="sm"
-                  variant={tableReferenceInput.trim() === table ? "default" : "outline"}
-                  className="h-8 px-2.5 text-xs"
-                  disabled={Boolean(order) || workspace.createAttempted}
-                  onClick={() => setTableReferenceInput(table)}
-                >{table}</Button>
-              ))}
-            </div>
-          </div>
-        )}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => setChannelDialogOpen(false)}>Bỏ qua</Button>
           <Button disabled={Boolean(order) || workspace.createAttempted} onClick={() => {
@@ -415,8 +306,6 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
     {restoredUnknown && <Alert role="status"><AlertTitle>Chưa xác định kết quả tạo đơn</AlertTitle>
       <AlertDescription>Hãy dùng nút làm mới trong thanh POS để đối chiếu đơn với máy chủ.</AlertDescription></Alert>}
     {unknownOutcome && <p className="text-sm text-muted-foreground">Kiểm tra kết quả trong Thông báo trước khi tiếp tục.</p>}
-    {order && <CustomerOrderPanel branchId={branch.id} order={order} commandReady={commandReady && !busy && active}
-      active={active} runOrderMutation={runOrderMutation} />}
     {configuration && editable && <ProductConfiguration item={configuration.item}
       selections={configuration.selections} note={configuration.note}
       onSelections={(selections) => setConfiguration((value) => value && { ...value, selections })}
@@ -425,6 +314,7 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
     {!loading && !loadError && <OrderPanel branchId={branch.id} order={order} payment={payment} settlement={settlement} busy={busy ? "pending" : null} commandReady={commandReady}
       onQuantity={(itemId, quantity) => { if (order) void changeQuantityCommand(order, itemId, quantity).catch(() => undefined) }}
       onRemove={(itemId) => { if (order) void removeItemCommand(order, itemId).catch(() => undefined) }}
+      onNote={(item, note, temperature) => updateItemNote(item, note, temperature).catch(() => undefined)}
       onReprice={() => { if (order) void repriceCommand(order).catch(() => undefined) }}
       onConfirm={() => { if (order) void confirmOrderCommand(order).catch(() => undefined) }}
       onConfirmAndCash={() => {
@@ -476,7 +366,7 @@ function ProductConfiguration({ item, selections, onSelections, note, onNote, on
   </Card>
 }
 
-function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, onQuantity, onRemove, onReprice, onConfirm, onConfirmAndCash, onCash }: {
+function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, onQuantity, onRemove, onNote, onReprice, onConfirm, onConfirmAndCash, onCash }: {
   branchId: string
   order: OrderOperation | null
   payment: PaymentStatus | null
@@ -485,6 +375,7 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
   commandReady: boolean
   onQuantity: (itemId: string, quantity: number) => void
   onRemove: (itemId: string) => void
+  onNote: (item: OrderOperation["items"][number], note: string, temperature: "Nóng" | "Lạnh" | null) => Promise<void> | void
   onReprice: () => void
   onConfirm: () => void
   onConfirmAndCash: () => void
@@ -492,6 +383,9 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
 }) {
   const cashReceivedId = useId()
   const [cashReceived, setCashReceived] = useState("")
+  const [noteItem, setNoteItem] = useState<OrderOperation["items"][number] | null>(null)
+  const [noteText, setNoteText] = useState("")
+  const [temperature, setTemperature] = useState<"Nóng" | "Lạnh" | null>(null)
   if (!order) return <p className="rounded-xl border p-4 text-sm text-muted-foreground">Chọn món trong thực đơn để bắt đầu.</p>
   const editable = order.status === "draft"
   const totalAmount = BigInt(parseWholeVnd(order.total.amount) ?? "0")
@@ -536,13 +430,13 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
     </div>
   )
   return <Card>
-    <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Phiên bản {order.version} · {order.channel === "takeaway" ? "Mang đi" : order.channel === "dine_in" ? "Tại quán" : "Kênh phục vụ không xác định"}{order.tableReference ? ` · ${order.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
+    <CardHeader className="pb-2"><div className="flex justify-end"><OperationalStatusBadge status={order.status} /></div></CardHeader>
     <CardContent className="space-y-4">
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y">
         {order.items.map((item) => {
           const modifiers = modifierSummary(item.modifiers)
           return <li key={item.id} data-order-item tabIndex={-1} className="grid min-w-0 grid-cols-1 items-center gap-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <div className="min-w-0"><p className="break-words font-medium">{item.product.name} · {item.variant.name}</p>{modifiers && <p className="break-words text-xs text-muted-foreground">{modifiers}</p>}{item.note && <p className="break-words text-xs text-muted-foreground">{item.note}</p>}</div>
+            <div className="min-w-0"><p className="break-words font-medium">{item.product.name} · {item.variant.name}</p>{modifiers && <p className="break-words text-xs text-muted-foreground">{modifiers}</p>}{item.note && <p className="break-words text-xs text-muted-foreground">{item.note}</p>}{editable && <button type="button" className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { const parsed = parseItemNote(item.note); setNoteItem(item); setNoteText(parsed.note); setTemperature(parsed.temperature) }}>Ghi chú/Món thêm</button>}</div>
             {editable && <div className="flex items-center gap-1">
               <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Giảm ${item.product.name}`} disabled={busy !== null || item.quantity <= 1} onClick={() => onQuantity(item.id, item.quantity - 1)}><Minus /></Button>
               <output aria-label={`Số lượng ${item.product.name}`} className="min-w-8 text-center">{item.quantity}</output>
@@ -595,6 +489,16 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
         className="inline-flex min-h-target w-full items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
         to={`/service?source_kind=customer_receipt&source_id=${order.id}`}
       ><Printer className="size-4" aria-hidden="true" />Mở trung tâm in</Link>}
+      <Dialog open={noteItem !== null} onOpenChange={(open) => { if (!open) setNoteItem(null) }}>
+        <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader><DialogTitle>{noteItem?.product.name ?? "Ghi chú món"}</DialogTitle><DialogDescription>Thêm hướng dẫn pha chế cho món này trong đơn đang chọn.</DialogDescription></DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2"><Label htmlFor={`${cashReceivedId}-item-note`}>Ghi chú</Label><Textarea id={`${cashReceivedId}-item-note`} value={noteText} maxLength={500} placeholder="Nhập ghi chú" onChange={(event) => setNoteText(event.target.value)} /></div>
+            <fieldset className="flex flex-wrap items-center gap-2"><legend className="mr-2 text-sm font-medium">Nhiệt độ</legend>{(["Nóng", "Lạnh"] as const).map((value) => <Button key={value} type="button" variant={temperature === value ? "default" : "outline"} aria-pressed={temperature === value} onClick={() => setTemperature((current) => current === value ? null : value)}>{value}</Button>)}</fieldset>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => setNoteItem(null)}>Bỏ qua</Button><Button type="button" disabled={!commandReady || busy !== null || !noteItem} onClick={async () => { if (!noteItem) return; await onNote(noteItem, noteText, temperature); setNoteItem(null) }}>Xác nhận</Button></div>
+        </DialogContent>
+      </Dialog>
     </CardContent>
   </Card>
 }
@@ -701,6 +605,51 @@ function printStatusLabel(value: PrintJob["status"]) {
     value === "submitted_to_browser" ? "Đã gửi tới trình duyệt, chờ xác nhận" :
     value === "operator_confirmed" ? "Đã được nhân viên xác nhận" :
     value === "failed" ? "In lỗi" : value === "unknown" ? "Chưa xác định kết quả" : "Đã dùng phiếu tay"
+}
+
+function parseItemNote(value: string | null): { note: string; temperature: "Nóng" | "Lạnh" | null } {
+  if (!value) return { note: "", temperature: null }
+  if (value.startsWith("Nóng · ")) return { note: value.slice("Nóng · ".length), temperature: "Nóng" }
+  if (value.startsWith("Lạnh · ")) return { note: value.slice("Lạnh · ".length), temperature: "Lạnh" }
+  if (value === "Nóng" || value === "Lạnh") return { note: "", temperature: value }
+  return { note: value, temperature: null }
+}
+
+function encodeItemNote(note: string, temperature: "Nóng" | "Lạnh" | null): string | null {
+  const normalized = note.trim()
+  if (!temperature && !normalized) return null
+  return [temperature, normalized].filter(Boolean).join(" · ")
+}
+
+function selectionsFromModifiers(value: unknown): Record<string, string[]> {
+  if (!Array.isArray(value)) return {}
+  const selections: Record<string, string[]> = {}
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue
+    const record = entry as Record<string, unknown>
+    if (typeof record.group_id !== "string" || typeof record.option_id !== "string") continue
+    selections[record.group_id] = [...(selections[record.group_id] ?? []), record.option_id]
+  }
+  return selections
+}
+
+function orderItemAsMenuItem(item: OrderOperation["items"][number], branchId: string): CommercialMenuItem {
+  return {
+    branch_id: branchId,
+    variant_id: item.variant.id,
+    category: item.category,
+    product: item.product,
+    variant_name: item.variant.name,
+    sellable: true,
+    accepted: true,
+    rejection_reasons: [],
+    price: null,
+    modifier_groups: [],
+    selections_valid: true,
+    selection_reasons: [],
+    menu_revision: 0,
+    evaluated_at: new Date().toISOString(),
+  }
 }
 
 function parseWholeVnd(value: string): string | null {

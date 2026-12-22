@@ -78,7 +78,7 @@ test("Manager tạo và gắn khách hàng bằng số điện thoại trong ph�
   await expect(selectedOrder.getByText(phone)).toBeVisible()
   await page.goto("/pos")
   await page.getByRole("button", { name: "Mở đơn mới" }).click()
-  await page.getByLabel("Tìm khách hàng bằng số điện thoại").fill(phone)
+  await page.getByLabel("Tìm khách hàng theo số điện thoại").fill(phone)
   await page.getByRole("button", { name: "Tìm", exact: true }).click()
   await expect(selectedOrder.getByText(phone)).toBeVisible()
   await page.getByRole("button", { name: "Thêm khách hàng" }).click()
