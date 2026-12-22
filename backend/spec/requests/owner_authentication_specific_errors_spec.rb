@@ -72,10 +72,10 @@ RSpec.describe "Owner authentication failure contract", type: :request do
       [ brand.slug, unassigned_owner.owner_code, password, "membership_not_found", "Tài khoản chưa được phân công vào thương hiệu/chi nhánh này." ]
     ]
 
-    cases.each do |brand_identifier, owner_identifier, submitted_password, code, message|
+    cases.each_with_index do |(brand_identifier, owner_identifier, submitted_password, code, message), index|
       post "/api/v1/owner/authentication/verification",
         params: { brand_id: brand_identifier, owner_id: owner_identifier, password: submitted_password },
-        headers: origin_headers,
+        headers: origin_headers.merge("REMOTE_ADDR" => "198.51.100.#{42 + index}"),
         as: :json
 
       expect(response).to have_http_status(:unauthorized), response.body
