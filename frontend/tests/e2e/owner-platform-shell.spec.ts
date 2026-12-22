@@ -6,7 +6,7 @@ const brandId = "00000000-0000-4000-8000-00000000000a"
 const ownerRoutes = [
   { path: "/owner/dashboard", heading: "Tổng quan After four" },
   { path: "/owner/menu", heading: "Thực đơn" },
-  { path: "/owner/administration", heading: "Quản trị thương hiệu" },
+  { path: "/owner/administration", heading: "Thương hiệu" },
   { path: "/owner/settings/permissions", heading: "Cài đặt quyền" },
   { path: "/owner/growth", heading: "Tăng trưởng và mức độ hoàn thiện nền tảng" },
   { path: "/owner/notifications", heading: "Thông báo" },
@@ -22,7 +22,9 @@ test("mọi route Owner dùng chung global shell và context thân thiện", asy
     await expect(page.locator("header")).toHaveCount(1)
     await expect(page.locator('nav[aria-label="Điều hướng chủ sở hữu"]')).toHaveCount(1)
     await expect(page.getByText("AFTER FOUR", { exact: true })).toHaveCount(1)
-    await expect(page.getByRole("button", { name: "Đăng xuất" })).toHaveCount(1)
+    await page.getByRole("button", { name: "Mở tài khoản chủ sở hữu" }).click()
+    await expect(page.getByRole("menuitem", { name: "Đăng xuất" })).toHaveCount(1)
+    await page.keyboard.press("Escape")
     await expect(page.getByText(brandId, { exact: true })).toHaveCount(0)
     await expect(page.locator('select[aria-label="Chi nhánh đang xem"]:visible')).toBeVisible()
     await expect(page.getByRole("button", { name: "Quay lại trang trước" })).toHaveCount(0)
@@ -40,19 +42,24 @@ test("mọi route Owner dùng chung global shell và context thân thiện", asy
   expect(layout.headerWidth).toBe(layout.viewportWidth)
 })
 
-test("điều hướng ngang active state và anchor context hoạt động đúng", async ({ page }) => {
+test("điều hướng compact, nhóm khu vực phụ và anchor context hoạt động đúng", async ({ page }) => {
   await mockOwnerPlatform(page)
   await page.goto("/owner/dashboard")
 
   const navigation = page.locator('nav[aria-label="Điều hướng chủ sở hữu"]')
-  await navigation.getByRole("link", { name: "Quản trị thương hiệu" }).click()
+  await navigation.getByRole("link", { name: "Thương hiệu" }).click()
   await expect(page).toHaveURL(/\/owner\/administration$/)
-  await expect(navigation.getByRole("link", { name: "Quản trị thương hiệu" })).toHaveAttribute("aria-current", "page")
+  await expect(navigation.getByRole("link", { name: "Thương hiệu" })).toHaveAttribute("aria-current", "page")
 
-  await navigation.getByRole("link", { name: "Chi nhánh" }).click()
+  await page.goto("/owner/administration#owner-branches")
   await expect(page).toHaveURL(/\/owner\/administration#owner-branches$/)
   await expect(page.locator("#owner-branches")).toBeVisible()
-  await expect(navigation.getByRole("link", { name: "Chi nhánh" })).toHaveAttribute("aria-current", "page")
+
+  await page.goto("/owner/dashboard")
+  await navigation.getByRole("button", { name: "Mở thêm khu vực chủ sở hữu" }).click()
+  await expect(page.getByRole("menuitem", { name: "Khách hàng & thân thiết" })).toBeVisible()
+  await page.getByRole("menuitem", { name: "Khách hàng & thân thiết" }).click()
+  await expect(page).toHaveURL(/\/owner\/customers$/)
 })
 
 test("Owner có thể đăng xuất từ từng route", async ({ page }) => {
@@ -60,7 +67,8 @@ test("Owner có thể đăng xuất từ từng route", async ({ page }) => {
     const routePage = await page.context().newPage()
     await mockOwnerPlatform(routePage)
     await routePage.goto(route.path)
-    await routePage.locator("header").getByRole("button", { name: "Đăng xuất" }).click()
+    await routePage.locator("header").getByRole("button", { name: "Mở tài khoản chủ sở hữu" }).click()
+    await routePage.getByRole("menuitem", { name: "Đăng xuất" }).click()
     await expect(routePage).toHaveURL(/\/owner\/sign-in$/)
     await routePage.goto(route.path)
     await expect(routePage).toHaveURL(/\/owner\/sign-in$/)
@@ -74,17 +82,40 @@ test("shell không overflow ở desktop, tablet và mobile", async ({ page }) =>
     await page.setViewportSize(viewport)
     await page.goto("/owner/notifications")
     await expect(page.getByRole("heading", { name: "Thông báo", exact: true })).toBeVisible()
-    if (viewport.width < 1280) {
-      await expect(page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" })).toBeVisible()
-    } else {
-      await expect(page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" })).not.toBeVisible()
-    }
+    await expect(page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" })).toBeVisible()
     const dimensions = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
     }))
     expect(dimensions.scrollWidth, `Owner shell overflows at ${viewport.width}px`).toBeLessThanOrEqual(dimensions.clientWidth + 1)
   }
+})
+
+test("ngăn điều hướng và trạng thái active dùng đúng palette xanh trắng thực tế", async ({ page }) => {
+  await mockOwnerPlatform(page)
+  await page.goto("/owner/menu")
+  await page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" }).click()
+
+  const colors = await page.getByTestId("owner-navigation-drawer").evaluate((drawer) => {
+    const header = drawer.querySelector<HTMLElement>('[data-testid="owner-navigation-drawer-header"]')
+    const active = drawer.querySelector<HTMLElement>('[data-owner-nav-active="true"]')
+    const elements = [drawer, ...Array.from(drawer.querySelectorAll<HTMLElement>("*"))]
+    const computed = elements.flatMap((element) => {
+      const style = getComputedStyle(element)
+      return [style.backgroundColor, style.color, style.borderColor]
+    })
+    return {
+      headerBackground: header ? getComputedStyle(header).backgroundColor : "",
+      activeBackground: active ? getComputedStyle(active).backgroundColor : "",
+      activeColor: active ? getComputedStyle(active).color : "",
+      colors: computed,
+    }
+  })
+
+  expect(colors.headerBackground).toBe("rgb(11, 102, 195)")
+  expect(colors.activeBackground).toBe("rgb(11, 102, 195)")
+  expect(colors.activeColor).toBe("rgb(255, 255, 255)")
+  expect(colors.colors.some((color) => /rgb\(91, 58, 41\)|rgb\(231, 217, 199\)|rgb\(152, 84, 47\)/.test(color))).toBe(false)
 })
 
 async function mockOwnerPlatform(page: Page) {

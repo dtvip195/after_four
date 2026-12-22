@@ -50,6 +50,7 @@ async function readOwnerSession(options: { signal?: AbortSignal } = {}) {
   if (typeof session.owner_identity_id !== "string" || typeof session.brand_id !== "string") throw new PlatformApiError(502, "invalid_response", messages.owner.errors.owner_session_invalid)
   return {
     ownerIdentityId: session.owner_identity_id,
+    ownerName: session.owner_name === undefined ? undefined : optionalString(session.owner_name) ?? undefined,
     brandId: session.brand_id,
     selectedBranchId: optionalString(session.selected_branch_id),
   }
@@ -61,7 +62,12 @@ async function signInOwner(brandId: string, ownerId: string, password: string) {
   })).session)
   if (typeof session.owner_identity_id !== "string" || typeof session.brand_id !== "string" || typeof session.csrf_token !== "string") throw new PlatformApiError(502, "invalid_response", messages.owner.errors.owner_session_invalid)
   storeOwnerCsrfToken(session.csrf_token)
-  return { ownerIdentityId: session.owner_identity_id, brandId: session.brand_id, selectedBranchId: null }
+  return {
+    ownerIdentityId: session.owner_identity_id,
+    ownerName: session.owner_name === undefined ? undefined : optionalString(session.owner_name) ?? undefined,
+    brandId: session.brand_id,
+    selectedBranchId: null,
+  }
 }
 
 function decodeOwnerBranchContext(value: unknown) {

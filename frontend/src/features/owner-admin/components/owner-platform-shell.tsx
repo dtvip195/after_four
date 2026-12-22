@@ -47,7 +47,7 @@ function OwnerPlatformShell({
   showPageHeader = true,
   pageEyebrow = "Nền tảng chủ sở hữu",
 }: OwnerPlatformShellProps) {
-  const { signOut } = useOwnerAuth()
+  const { session, signOut } = useOwnerAuth()
   const navigate = useNavigate()
   const [brandName, setBrandName] = useState("Thương hiệu hiện tại")
   const [brandStatus, setBrandStatus] = useState("unknown")
@@ -156,8 +156,9 @@ function OwnerPlatformShell({
 
   return (
     <OwnerPlatformContext.Provider value={contextValue}>
-      <div className="min-h-svh bg-background text-foreground">
+      <div className="min-h-svh overflow-x-hidden bg-background text-foreground">
         <OwnerDashboardHeader
+          ownerName={session?.ownerName ?? "Chủ sở hữu"}
           brandName={brandName}
           brandStatus={brandStatus}
           branches={branches}
@@ -168,7 +169,7 @@ function OwnerPlatformShell({
           onRefresh={handleRefresh}
           onSignOut={() => { void handleSignOut() }}
         />
-        <main id="owner-platform-main" className="min-h-[calc(100svh-8rem)] min-w-0">
+        <main id="owner-platform-main" className="min-h-[calc(100svh-4rem)] min-w-0">
           <div className="mx-auto w-full max-w-[100rem] px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
               {contextError && (
                 <Alert variant="destructive" className="mb-6 flex items-start gap-3" role="alert">

@@ -38,6 +38,7 @@ module Api
         render json: {
           session: {
             owner_identity_id: result.payload.fetch(:owner_identity_id),
+            owner_name: result.payload.fetch(:owner_name),
             brand_id: result.payload.fetch(:brand_id),
             selected_branch_id: nil,
             csrf_token: result.payload.fetch(:csrf_token)
@@ -46,9 +47,14 @@ module Api
       end
 
       def show
+        profile = owner_authentication.call(
+          operation: :owner_profile,
+          owner_identity_id: current_owner_context.owner_identity_id
+        )
         render json: {
           session: {
             owner_identity_id: current_owner_context.owner_identity_id,
+            owner_name: profile.payload[:owner_name],
             brand_id: current_owner_context.brand_id,
             selected_branch_id: current_owner_context.selected_branch_id,
             session_id: current_owner_context.session_id

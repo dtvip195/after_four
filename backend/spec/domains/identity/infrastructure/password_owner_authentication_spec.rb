@@ -60,6 +60,7 @@ RSpec.describe Identity::Infrastructure::Adapters::PasswordOwnerAuthentication d
     expect(result).to be_success
     expect(result.payload).to include(
       owner_identity_id: @owner.id,
+      owner_name: @owner.display_name,
       brand_id: @brand.id,
       owner_brand_assignment_id: @assignment.id
     )
@@ -76,6 +77,14 @@ RSpec.describe Identity::Infrastructure::Adapters::PasswordOwnerAuthentication d
       brand_id: @brand.id,
       owner_brand_assignment_id: @assignment.id
     )
+  end
+
+  it "returns the authenticated owner's display name without exposing an internal identifier" do
+    result = call(:owner_profile, owner_identity_id: @owner.id)
+
+    expect(result).to be_success
+    expect(result.payload).to eq(owner_name: @owner.display_name)
+    expect(result.payload.values).not_to include(@owner.id)
   end
 
   it "denies incorrect Brand/account combinations and Owners without an active assignment" do

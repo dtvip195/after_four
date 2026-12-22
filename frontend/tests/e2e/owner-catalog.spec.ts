@@ -34,6 +34,19 @@ test("Owner tạo món nháp qua API Owner và không giả lập trạng thái 
   await page.goto("/owner/menu")
   await page.getByRole("button", { name: "Món mới" }).first().click()
   await expect(page.getByRole("dialog")).toBeVisible()
+  const dialogColors = await page.getByRole("dialog").evaluate((dialog) => {
+    const content = getComputedStyle(dialog)
+    const buttons = Array.from(dialog.querySelectorAll<HTMLElement>("button"))
+    return {
+      background: content.backgroundColor,
+      foreground: content.color,
+      primaryButton: buttons.find((button) => button.textContent?.includes("Tiếp tục"))
+        ? getComputedStyle(buttons.find((button) => button.textContent?.includes("Tiếp tục"))!).backgroundColor
+        : "",
+    }
+  })
+  expect(dialogColors.background).toBe("rgb(255, 255, 255)")
+  expect(dialogColors.primaryButton).toBe("rgb(11, 102, 195)")
   await page.getByRole("dialog").getByRole("radio", { name: /Món mới/ }).click()
   const dialog = page.getByRole("dialog")
   await dialog.getByLabel("Tên món").fill("Trà đào cam sả")
