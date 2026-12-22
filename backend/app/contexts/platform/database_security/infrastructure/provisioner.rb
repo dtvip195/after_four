@@ -60,6 +60,7 @@ module Platform
         ].freeze
         BRAND_IDENTITY_CREDENTIAL_FUNCTIONS = %w[
           identity_authenticate_brand_credentials
+          identity_classify_brand_sign_in_failure
         ].freeze
         IDENTITY_CREDENTIAL_FUNCTIONS = (
           BASE_IDENTITY_CREDENTIAL_FUNCTIONS + BRAND_IDENTITY_CREDENTIAL_FUNCTIONS
@@ -94,7 +95,8 @@ module Platform
         ).freeze
         IDENTITY_CREDENTIAL_FUNCTION_SIGNATURES = [
           "public.identity_authenticate_credentials(uuid, varchar, varchar)",
-          "public.identity_authenticate_brand_credentials(varchar, varchar, varchar)"
+          "public.identity_authenticate_brand_credentials(varchar, varchar, varchar)",
+          "public.identity_classify_brand_sign_in_failure(varchar, varchar, varchar)"
         ].freeze
         IDENTITY_SESSION_FUNCTION_SIGNATURES = [
           "public.identity_authenticate_session(uuid, varchar)",
