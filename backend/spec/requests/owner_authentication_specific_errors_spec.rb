@@ -1,7 +1,16 @@
 require "rails_helper"
 
 RSpec.describe "Owner authentication failure contract", type: :request do
-  let(:origin_headers) { { "Origin" => "http://localhost:5173" } }
+  # Keep this contract spec isolated from the shared test-suite IP bucket. The
+  # production limiter remains unchanged; only this request spec uses a
+  # reserved documentation IP so failures from unrelated authentication specs
+  # cannot turn the classification assertions into a rate-limit assertion.
+  let(:origin_headers) do
+    {
+      "Origin" => "http://localhost:5173",
+      "REMOTE_ADDR" => "198.51.100.42"
+    }
+  end
   let(:password) { "correct horse battery staple" }
   let!(:brand) do
     BrandManagement::Infrastructure::Persistence::BrandRecord.create!(
