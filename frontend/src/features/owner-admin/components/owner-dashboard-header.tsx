@@ -77,7 +77,7 @@ function OwnerDashboardHeader({
             <DropdownMenuLabel>
               <span className="block">Tài khoản chủ sở hữu</span>
               <span className="mt-2 block truncate text-sm font-semibold text-foreground">{ownerName}</span>
-              <span className="mt-1 block truncate text-xs font-normal text-muted-foreground">{brandName}</span>
+              <span className="mt-1 block truncate text-xs font-normal text-foreground/70">{brandName}</span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="min-h-target" onSelect={onSignOut}>

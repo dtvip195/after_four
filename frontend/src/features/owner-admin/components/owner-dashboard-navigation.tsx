@@ -27,23 +27,27 @@ function isActivePath(currentPath: string, currentHash: string, href: string) {
   return currentPath === path && (hash ? currentHash === `#${hash}` : currentHash === "")
 }
 
-function navigationClassName(active: boolean, compact = false) {
+function navigationClassName(active: boolean, compact = false, inHeader = false) {
   return [
     "group flex min-h-target items-center gap-2 rounded-lg outline-none transition-colors",
     compact ? "px-2 text-xs font-semibold xl:px-2.5 xl:text-sm" : "gap-3 px-3 text-sm font-medium",
     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
     active
-      ? "bg-primary text-primary-foreground shadow-xs"
-      : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+      ? inHeader
+        ? "bg-primary-foreground text-primary shadow-xs"
+        : "bg-primary text-primary-foreground shadow-xs"
+      : inHeader
+        ? "text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground"
+        : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
   ].join(" ")
 }
 
-function NavigationLink({ item, onNavigate, compact = false }: { item: NavigationItem; onNavigate?: () => void; compact?: boolean }) {
+function NavigationLink({ item, onNavigate, compact = false, inHeader = false }: { item: NavigationItem; onNavigate?: () => void; compact?: boolean; inHeader?: boolean }) {
   const location = useLocation()
   const active = isActivePath(location.pathname, location.hash, item.href)
   const Icon = item.icon
   return (
-    <Link to={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} data-owner-nav-active={active ? "true" : "false"} className={navigationClassName(active, compact)}>
+    <Link to={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} data-owner-nav-active={active ? "true" : "false"} className={navigationClassName(active, compact, inHeader)}>
       <Icon aria-hidden="true" className="size-4 shrink-0" />
       <span className="truncate">{item.label}</span>
     </Link>
@@ -55,10 +59,10 @@ function OwnerDashboardTopNavigation() {
   const secondaryActive = secondaryNavigationItems.some((item) => isActivePath(location.pathname, location.hash, item.href))
   return (
     <nav aria-label="Điều hướng chủ sở hữu" className="hidden min-w-0 flex-1 items-center gap-0.5 lg:flex">
-      {primaryNavigationItems.map((item) => <NavigationLink key={item.href} item={item} compact />)}
+      {primaryNavigationItems.map((item) => <NavigationLink key={item.href} item={item} compact inHeader />)}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" className={`${navigationClassName(secondaryActive, true)} min-h-target`} aria-label="Mở thêm khu vực chủ sở hữu">
+          <Button type="button" variant="ghost" className={`${navigationClassName(secondaryActive, true, true)} min-h-target`} aria-label="Mở thêm khu vực chủ sở hữu">
             <span className="truncate">Khác</span>
           </Button>
         </DropdownMenuTrigger>

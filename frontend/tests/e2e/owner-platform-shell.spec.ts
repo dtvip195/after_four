@@ -91,6 +91,68 @@ test("shell không overflow ở desktop, tablet và mobile", async ({ page }) =>
   }
 })
 
+test("Dashboard và Thực đơn dùng đúng một computed Owner header", async ({ page }) => {
+  await mockOwnerPlatform(page)
+  const snapshots = []
+
+  for (const path of ["/owner/dashboard", "/owner/menu"]) {
+    await page.goto(path)
+    await expect(page.locator("header")).toBeVisible()
+
+    snapshots.push(await page.locator("header").evaluate((header) => {
+      const styleSnapshot = (element: Element | null) => {
+        if (!(element instanceof HTMLElement)) return null
+        const computed = getComputedStyle(element)
+        const rect = element.getBoundingClientRect()
+        return {
+          backgroundColor: computed.backgroundColor,
+          color: computed.color,
+          borderBottomColor: computed.borderBottomColor,
+          borderBottomWidth: computed.borderBottomWidth,
+          boxShadow: computed.boxShadow,
+          height: Math.round(rect.height),
+        }
+      }
+
+      return {
+        header: styleSnapshot(header),
+        brand: styleSnapshot(header.querySelector('a[aria-label^="AFTER FOUR"]')),
+        branch: styleSnapshot(header.querySelector('label:has(select[aria-label="Chi nhánh đang xem"])')),
+        navigation: styleSnapshot(header.querySelector('nav[aria-label="Điều hướng chủ sở hữu"]')),
+      }
+    }))
+  }
+
+  expect(snapshots[0]).toEqual(snapshots[1])
+  expect(snapshots[0].header?.backgroundColor).toBe("rgb(11, 102, 195)")
+  expect(snapshots[0].header?.color).toBe("rgb(255, 255, 255)")
+})
+
+test("dropdown tài khoản giữ đúng theme xanh trắng ở Dashboard và Thực đơn", async ({ page }) => {
+  await mockOwnerPlatform(page)
+  const snapshots = []
+
+  for (const path of ["/owner/dashboard", "/owner/menu"]) {
+    await page.goto(path)
+    await page.getByRole("button", { name: "Mở tài khoản chủ sở hữu" }).click()
+    const menu = page.getByRole("menu")
+    await expect(menu).toBeVisible()
+    snapshots.push(await menu.evaluate((element) => {
+      const computed = getComputedStyle(element)
+      return {
+        backgroundColor: computed.backgroundColor,
+        color: computed.color,
+        borderColor: computed.borderColor,
+        boxShadow: computed.boxShadow,
+      }
+    }))
+    await page.keyboard.press("Escape")
+  }
+
+  expect(snapshots[0]).toEqual(snapshots[1])
+  expect(snapshots[0].backgroundColor).toBe("rgb(255, 255, 255)")
+})
+
 test("ngăn điều hướng và trạng thái active dùng đúng palette xanh trắng thực tế", async ({ page }) => {
   await mockOwnerPlatform(page)
   await page.goto("/owner/menu")
