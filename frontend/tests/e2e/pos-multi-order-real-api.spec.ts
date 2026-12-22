@@ -147,7 +147,7 @@ test("POS keeps real drafts and in-flight operations independent across order ta
   await expect(panel.getByText("Ít đá")).toBeVisible()
   await expect(panel.getByLabel(`Số lượng ${secondProduct}`)).toHaveText("2")
   await panel.getByRole("textbox", { name: "Tìm khách hàng theo số điện thoại" }).fill(phone)
-  await panel.getByRole("button", { name: "Tìm", exact: true }).click()
+  await panel.getByRole("textbox", { name: "Tìm khách hàng theo số điện thoại" }).press("Enter")
   await expect(panel.getByRole("button", { name: new RegExp(phone) })).toBeVisible()
 
   await page.getByLabel("Tìm món").clear()
