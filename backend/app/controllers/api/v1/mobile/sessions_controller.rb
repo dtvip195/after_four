@@ -21,11 +21,11 @@ module Api
             return render_password_rate_limit_failure if record_password_failure!
 
             return render_api_error(
-              # Mobile clients intentionally retain the generic authentication
-              # boundary.  The field-specific contract is limited to the web
-              # workforce/owner sign-in surfaces and must not turn this
-              # endpoint into an account-enumeration oracle.
-              code: "authentication_failed",
+              # Mobile clients intentionally retain their established generic
+              # authentication boundary. The field-specific contract is
+              # limited to the web workforce/owner sign-in surfaces and must
+              # not turn this endpoint into an account-enumeration oracle.
+              code: "authentication_required",
               message: nil,
               status: :unauthorized
             )
