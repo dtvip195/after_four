@@ -20,12 +20,12 @@ module Api
           unless result.issued_session
             return render_password_rate_limit_failure if record_password_failure!
 
-            allowed_codes = %w[
-              brand_not_found brand_inactive account_not_found account_inactive
-              invalid_password membership_not_found
-            ]
             return render_api_error(
-              code: allowed_codes.include?(result.failure_code.to_s) ? result.failure_code : "authentication_failed",
+              # Mobile clients intentionally retain the generic authentication
+              # boundary.  The field-specific contract is limited to the web
+              # workforce/owner sign-in surfaces and must not turn this
+              # endpoint into an account-enumeration oracle.
+              code: "authentication_failed",
               message: nil,
               status: :unauthorized
             )
