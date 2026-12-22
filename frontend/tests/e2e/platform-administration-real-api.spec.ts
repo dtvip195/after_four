@@ -228,7 +228,8 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   await page.getByRole("button", { name: "Tạo tài khoản" }).click()
   await expect(page.getByRole("alert").filter({ hasText: messages.workforce.success.account_created })).toBeVisible()
 
-  await page.locator('nav[aria-label="Điều hướng chủ sở hữu"]').getByRole("link", { name: "Quyền truy cập" }).click()
+  await page.getByRole("button", { name: "Mở thêm khu vực chủ sở hữu" }).click()
+  await page.getByRole("menuitem", { name: "Quyền truy cập" }).click()
   await page.getByLabel("Tên hồ sơ").fill("E2E Branch Manager")
   await page.getByLabel("Mô tả").fill("Quyền tiếp nhận quản lý tại chi nhánh được phân công")
   await page.getByLabel(/Xem thực đơn/).check()
