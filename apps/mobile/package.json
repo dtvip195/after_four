@@ -46,6 +46,12 @@
     "react-test-renderer": "19.3.0",
     "typescript": "~6.0.3"
   },
+  "overrides": {
+    "glob": "15.0.9",
+    "minimatch": "11.0.21",
+    "parse5": "8.1.1",
+    "plist": "5.2.2"
+  },
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",

@@ -5,6 +5,7 @@ RSpec.describe "Audit Evidence structure-load contract" do
   it "restores the immutable Brand producer registration and Branch evidence function ACL" do
     DisposableMigrationDatabase.open do |database|
       database.load_structure!
+      database.migrate!
 
       expect(database.query_value(<<~SQL)).to eq("workforce.employee.created")
         SELECT event_type

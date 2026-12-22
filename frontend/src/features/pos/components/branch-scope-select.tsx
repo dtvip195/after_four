@@ -18,7 +18,7 @@ function BranchScopeSelect({ className }: { className?: string }) {
   const hasMemberships = scope.directory?.brands.some((brand) => brand.branches.length > 0)
   if (!hasMemberships) return <span className="text-xs font-medium text-destructive">Không có Chi nhánh được cấp quyền</span>
   return (
-    <Select value={scope.branch?.id} onValueChange={scope.selectBranch}>
+    <Select value={scope.branch?.id ?? ""} onValueChange={scope.selectBranch}>
       <SelectTrigger className={cn("min-h-target w-full max-w-none sm:max-w-64", className)} aria-label="Chi nhánh vận hành">
         <MapPin aria-hidden="true" />
         <SelectValue placeholder="Chọn Chi nhánh được cấp quyền" />

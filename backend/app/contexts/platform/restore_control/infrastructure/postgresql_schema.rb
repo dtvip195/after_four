@@ -434,19 +434,6 @@ module Platform
              WHERE target_identity = retained_attempt.target_identity COLLATE "C"
              FOR UPDATE;
 
-            IF retained_target.state = 'accepted'
-               AND retained_target.current_generation = p_target_generation
-               AND retained_target.current_fencing_token = p_fencing_token
-               AND retained_attempt.state = 'accepted'
-               AND EXISTS (
-                 SELECT 1 FROM restore_control.generations AS generation
-                  WHERE generation.target_identity = retained_attempt.target_identity COLLATE "C"
-                    AND generation.target_generation = p_target_generation
-                    AND generation.accepted_attempt_id = p_attempt_id
-                    AND generation.state = 'accepted'
-               ) THEN
-              RETURN true;
-            END IF;
             IF retained_target.current_generation <> p_target_generation
                OR retained_target.current_fencing_token <> p_fencing_token
                OR retained_target.state <> 'quarantined'
@@ -673,7 +660,7 @@ module Platform
         REQUIRED_CONSTRAINT_COUNT = 83
         REQUIRED_CONSTRAINT_MANIFEST_SHA256 = "5e060e4cfe925b3f7102bc70001adf13a08c41d85e67ed97fdd67f688b5436d6".freeze
         REQUIRED_FUNCTION_COUNT = 12
-        REQUIRED_FUNCTION_MANIFEST_SHA256 = "45385c4f0ca4b097d44122f1a78c6db0be54e4c05809fa7af41970c9757e8219".freeze
+        REQUIRED_FUNCTION_MANIFEST_SHA256 = "8bc79fa48c8cc23387558d0022d11fc1297733f76e35ba52d75c29994a9bab58".freeze
         LEGACY_FUNCTION_COUNT = 4
         LEGACY_FUNCTION_MANIFEST_SHA256 = "af1f3c2e3dfe6a958fb8254730973cd972ad39141748a41a76af20b38e87d4f5".freeze
         OPERATION_FUNCTIONS_BEGIN = "-- AFTER_FOUR_RESTORE_OPERATION_FUNCTIONS_BEGIN".freeze
