@@ -264,11 +264,214 @@
 }
 
 .pos-workspace {
-  --primary: #0759b7;
+  --pos-navy: #0b2f66;
+  --pos-blue: #0759b7;
+  --pos-sky: #eaf3fc;
+  --pos-ink: #14233d;
+  --pos-border: #cad8e8;
+  --pos-surface: #ffffff;
+  --pos-gutter: 0.5rem;
+  --pos-radius: 1rem;
+  --primary: var(--pos-blue);
   --primary-foreground: #ffffff;
-  --background: #eef3f8;
-  --card: #ffffff;
-  --ring: #0759b7;
+  --background: #eef4fa;
+  --foreground: var(--pos-ink);
+  --card: var(--pos-surface);
+  --card-foreground: var(--pos-ink);
+  --popover: var(--pos-surface);
+  --popover-foreground: var(--pos-ink);
+  --border: var(--pos-border);
+  --input: #71859d;
+  --ring: var(--pos-blue);
+  --muted: #edf3f9;
+  --muted-foreground: #52647a;
+  --accent: var(--pos-sky);
+  --accent-foreground: var(--pos-navy);
+  --secondary: #dceafa;
+  --secondary-foreground: var(--pos-navy);
+  --shadow-xs: 0 1px 2px rgb(11 79 156 / 0.04);
+  --shadow-sm: 0 1px 3px rgb(11 79 156 / 0.08);
+  --shadow-md: 0 8px 24px rgb(11 79 156 / 0.1);
+}
+
+/*
+ * POS workspace proportions follow the reference cashier layout: a compact
+ * toolbar, two equal-height surfaces, and independent scroll regions. The
+ * selectors are deliberately scoped to POS so operational pages keep their
+ * existing shell geometry.
+ */
+.pos-page {
+  height: 100%;
+  min-height: 0;
+}
+
+.pos-columns {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.pos-menu-panel,
+.pos-order-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pos-panel {
+  border-color: var(--pos-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.pos-status-stack:empty {
+  display: none;
+}
+
+.pos-status-alert {
+  font-size: 0.8125rem;
+}
+
+.pos-status-alert [data-slot="alert-title"] {
+  display: inline;
+  margin-right: 0.35rem;
+}
+
+.pos-status-alert [data-slot="alert-description"] {
+  display: inline;
+}
+
+.pos-menu-toolbar,
+.pos-order-tabs {
+  background: var(--pos-surface);
+}
+
+.pos-menu-toolbar {
+  border-color: var(--pos-border);
+}
+
+.pos-category-tabs {
+  scrollbar-width: thin;
+}
+
+.pos-menu-scroll,
+.pos-order-scroll {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.pos-product-card > * {
+  min-width: 0;
+}
+
+.pos-product-card > .rounded-xl {
+  border-color: color-mix(in srgb, var(--pos-border) 75%, transparent);
+  box-shadow: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.pos-product-card:hover > .rounded-xl,
+.pos-product-card:focus-visible > .rounded-xl {
+  border-color: color-mix(in srgb, var(--pos-blue) 65%, var(--pos-border));
+  box-shadow: 0 4px 14px rgb(11 79 156 / 0.1);
+}
+
+.pos-product-card:disabled > .rounded-xl {
+  box-shadow: none;
+}
+
+.pos-product-card .rounded-xl {
+  border-radius: 0.875rem;
+}
+
+.pos-order-workspace {
+  min-height: 100%;
+  gap: 0.75rem;
+}
+
+.pos-order-context {
+  flex: 0 0 auto;
+}
+
+.pos-channel-button {
+  border-color: var(--pos-border);
+  background: var(--pos-sky);
+  color: var(--pos-ink);
+}
+
+.pos-order-card-header {
+  border-bottom: 1px solid color-mix(in srgb, var(--pos-border) 75%, transparent);
+}
+
+.pos-order-card {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+}
+
+.pos-order-card-content {
+  flex: 1 1 auto;
+}
+
+.pos-order-line {
+  border-color: color-mix(in srgb, var(--border) 78%, transparent);
+}
+
+.pos-order-actions {
+  border-color: var(--pos-border);
+}
+
+.pos-footer {
+  min-height: 1.5rem;
+}
+
+@media (max-width: 639px) {
+  .pos-menu-toolbar {
+    padding-inline: 0.75rem;
+  }
+
+  .pos-menu-scroll,
+  .pos-order-scroll {
+    padding-inline: 0.75rem;
+  }
+
+  .pos-footer {
+    font-size: 0.6875rem;
+  }
+
+  .pos-columns {
+    grid-template-rows: minmax(20rem, 1fr) minmax(20rem, 1fr);
+  }
+
+  .pos-menu-toolbar > .flex:first-child {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .pos-product-grid {
+    gap: 0.5rem;
+  }
+
+  .pos-product-card .rounded-xl {
+    border-radius: 0.75rem;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .pos-columns {
+    grid-template-rows: minmax(20rem, 1fr) minmax(20rem, 1fr);
+  }
+}
+
+@media (max-width: 1279px) {
+  .pos-product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .pos-product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .operational-workspace {

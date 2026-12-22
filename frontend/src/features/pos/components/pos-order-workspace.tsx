@@ -21,7 +21,7 @@ import { formatVnd } from "@/features/pos/lib/format-vnd"
 import { modifierSummary } from "@/features/pos/lib/modifier-summary"
 import { commandOutcomeStore } from "@/features/pos/lib/command-outcome-store"
 import { reconcileCommand } from "@/features/pos/command-reconciliation-api"
-import { changeTableReference, readOrder } from "@/features/pos/order-api"
+import { readOrder } from "@/features/pos/order-api"
 import { createPrintJob, readPrintJobs, recordPrintEvent } from "@/features/pos/frontline-api"
 import { readPaymentStatus } from "@/features/pos/payment-api"
 
@@ -32,7 +32,6 @@ import type { OrderOperation, PaymentStatus, PrintJob, Settlement } from "@/feat
 type OrderChannel = "takeaway" | "dine_in"
 type Workspace = { key: string; orderId: string | null; channel: OrderChannel; startDraft?: boolean; createAttempted?: boolean }
 type WorkspaceHandler = { pick: (item: CommercialMenuItem) => void; refresh: () => Promise<void> }
-const QUICK_TABLES = Array.from({ length: 12 }, (_, index) => `Bàn ${index + 1}`)
 const QUICK_CASH_AMOUNTS = ["50000", "100000", "200000", "500000"] as const
 
 function PosOrderWorkspace({ workspace, branch, active, commandReady, customize, queues, onPersist, onPatch, onState, register }: {
@@ -54,10 +53,7 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
   const draftOutcome = outcomes.find((outcome) => outcome.idempotencyKey === draftKey && outcome.branchId === branch.id)
   const [channelDialogOpen, setChannelDialogOpen] = useState(false)
   const [pendingChannel, setPendingChannel] = useState(workspace.channel)
-  const [tableReferenceInput, setTableReferenceInput] = useState("")
-  const [savingTable, setSavingTable] = useState(false)
   const channelName = useId()
-  const tableInputId = useId()
   const [initialOrderId] = useState(workspace.orderId)
   const [restoreCreate] = useState(Boolean(workspace.orderId === null && workspace.createAttempted && !workspace.startDraft))
   const [restoredUnknown, setRestoredUnknown] = useState(false)
@@ -79,7 +75,7 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
     repriceCommand, confirmOrderCommand, confirmCashCommand } = usePosOrderCommands({
     branch,
     channel: workspace.channel,
-    tableReference: workspace.channel === "dine_in" ? (tableReferenceInput.trim() || null) : null,
+    tableReference: null,
     draftKey,
     runOrderMutation,
   })
@@ -256,106 +252,15 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
   }, [active, configuring, focusVersion])
 
   const activeChannel = order?.channel ?? workspace.channel
-  const activeTableReference = order?.tableReference ?? tableReferenceInput.trim()
 
-  useEffect(() => {
-    if (order?.tableReference !== undefined) {
-      setTableReferenceInput(order.tableReference ?? "")
-    }
-  }, [order?.tableReference])
-
-  const saveTableReference = useCallback(async (override?: string) => {
-    if (!order || order.status !== "draft" || busy || savingTable || !commandReady) return
-    const nextTable = (override ?? tableReferenceInput).trim() || null
-    if (override !== undefined) setTableReferenceInput(override)
-    if (nextTable === order.tableReference) return
-    setSavingTable(true)
-    try {
-      await runOrderMutation({
-        slot: "table-reference",
-        orderId: order.id,
-        fingerprint: `${order.version}:${nextTable ?? ""}`,
-        commandLabel: "Cập nhật số bàn",
-        resourceReference: order.orderNumber,
-        reconciliation: { operation: "order.table_reference.change", target: { kind: "order", order_id: order.id } },
-        operation: ({ branchId, order: latest, idempotencyKey }) => {
-          if (!latest) throw new Error("Không tìm thấy đơn.")
-          return changeTableReference(branchId, latest, nextTable, null, { idempotencyKey })
-        },
-        orderFromResult: (result) => result,
-      })
-    } catch {
-      // Order feedback displays any server rejection.
-    } finally {
-      setSavingTable(false)
-    }
-  }, [busy, commandReady, order, runOrderMutation, savingTable, tableReferenceInput])
-
-  return <div ref={root} hidden={!active} className="space-y-3" aria-label="Nội dung đơn đang chọn">
-    <div className="space-y-2">
+  return <div ref={root} hidden={!active} className="pos-order-workspace flex min-h-full min-w-0 flex-col gap-3" aria-label="Nội dung đơn đang chọn">
+    <div className="pos-order-context space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" className="min-h-target" onClick={() => {
+        <Button variant="outline" className="pos-channel-button min-h-target shrink-0" onClick={() => {
           setPendingChannel(workspace.channel)
           setChannelDialogOpen(true)
         }}>{activeChannel === "dine_in" ? "Ngồi tại bàn" : "Mang về"}</Button>
-        {activeChannel === "dine_in" && (
-          editable ? (
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <Label htmlFor={tableInputId} className="sr-only">Số bàn</Label>
-              <Input
-                id={tableInputId}
-                className="min-h-target max-w-44"
-                placeholder="Số bàn (VD: Bàn 4)"
-                maxLength={80}
-                value={tableReferenceInput}
-                disabled={busy || savingTable || (order !== null && !commandReady)}
-                onChange={(event) => setTableReferenceInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault()
-                    if (order) void saveTableReference()
-                  }
-                }}
-              />
-              {order && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-target"
-                  disabled={busy || savingTable || !commandReady || (tableReferenceInput.trim() || null) === order.tableReference}
-                  onClick={() => void saveTableReference()}
-                >Lưu bàn</Button>
-              )}
-            </div>
-          ) : activeTableReference ? (
-            <span className="rounded-md border px-3 py-1.5 text-sm font-medium">{activeTableReference}</span>
-          ) : null
-        )}
       </div>
-      {activeChannel === "dine_in" && editable && (
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Gợi ý nhanh số bàn">
-          {QUICK_TABLES.map((table) => {
-            const selected = activeTableReference === table
-            return (
-              <Button
-                key={table}
-                type="button"
-                size="sm"
-                variant={selected ? "default" : "outline"}
-                className="h-8 px-2.5 text-xs"
-                disabled={busy || savingTable || (order !== null && !commandReady)}
-                onClick={() => {
-                  if (order) {
-                    void saveTableReference(table)
-                  } else {
-                    setTableReferenceInput(table)
-                  }
-                }}
-              >{table}</Button>
-            )
-          })}
-        </div>
-      )}
     </div>
     <Dialog open={channelDialogOpen && active} onOpenChange={setChannelDialogOpen}>
       <DialogContent>
@@ -371,32 +276,6 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
             {channel === "dine_in" ? "Ngồi tại bàn" : "Mang về"}
           </label>)}
         </fieldset>
-        {pendingChannel === "dine_in" && !order && (
-          <div className="space-y-2 border-t pt-3">
-            <Label htmlFor={`${tableInputId}-dialog`}>Số bàn (tùy chọn)</Label>
-            <Input
-              id={`${tableInputId}-dialog`}
-              placeholder="VD: Bàn 4"
-              maxLength={80}
-              value={tableReferenceInput}
-              disabled={Boolean(order) || workspace.createAttempted}
-              onChange={(event) => setTableReferenceInput(event.target.value)}
-            />
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_TABLES.map((table) => (
-                <Button
-                  key={table}
-                  type="button"
-                  size="sm"
-                  variant={tableReferenceInput.trim() === table ? "default" : "outline"}
-                  className="h-8 px-2.5 text-xs"
-                  disabled={Boolean(order) || workspace.createAttempted}
-                  onClick={() => setTableReferenceInput(table)}
-                >{table}</Button>
-              ))}
-            </div>
-          </div>
-        )}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => setChannelDialogOpen(false)}>Bỏ qua</Button>
           <Button disabled={Boolean(order) || workspace.createAttempted} onClick={() => {
@@ -535,17 +414,17 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
       )}
     </div>
   )
-  return <Card>
-    <CardHeader><div className="flex items-center justify-between gap-2"><div><CardTitle>Đơn {order.orderNumber}</CardTitle><CardDescription>Phiên bản {order.version} · {order.channel === "takeaway" ? "Mang đi" : order.channel === "dine_in" ? "Tại quán" : "Kênh phục vụ không xác định"}{order.tableReference ? ` · ${order.tableReference}` : ""}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
-    <CardContent className="space-y-4">
+  return <Card className="pos-order-card overflow-hidden">
+    <CardHeader className="pos-order-card-header gap-1 p-4 pb-3"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><CardTitle className="truncate text-lg">Đơn {order.orderNumber}</CardTitle><CardDescription className="truncate">Phiên bản {order.version} · {order.channel === "takeaway" ? "Mang về" : order.channel === "dine_in" ? "Tại quán" : "Kênh phục vụ không xác định"}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
+    <CardContent className="pos-order-card-content space-y-4 p-4 pt-0">
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y">
         {order.items.map((item) => {
           const modifiers = modifierSummary(item.modifiers)
-          return <li key={item.id} data-order-item tabIndex={-1} className="grid min-w-0 grid-cols-1 items-center gap-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+          return <li key={item.id} data-order-item tabIndex={-1} className="pos-order-line grid min-w-0 grid-cols-1 items-center gap-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
             <div className="min-w-0"><p className="break-words font-medium">{item.product.name} · {item.variant.name}</p>{modifiers && <p className="break-words text-xs text-muted-foreground">{modifiers}</p>}{item.note && <p className="break-words text-xs text-muted-foreground">{item.note}</p>}</div>
             {editable && <div className="flex items-center gap-1">
               <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Giảm ${item.product.name}`} disabled={busy !== null || item.quantity <= 1} onClick={() => onQuantity(item.id, item.quantity - 1)}><Minus /></Button>
-              <output aria-label={`Số lượng ${item.product.name}`} className="min-w-8 text-center">{item.quantity}</output>
+              <output aria-label={`Số lượng ${item.product.name}`} className="min-w-8 text-center font-semibold">{item.quantity}</output>
               <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Tăng ${item.product.name}`} disabled={busy !== null} onClick={() => onQuantity(item.id, item.quantity + 1)}><Plus /></Button>
               <Button size="icon-sm" className="min-h-target min-w-target" variant="destructive" aria-label={`Xóa ${item.product.name}`} disabled={busy !== null} onClick={() => onRemove(item.id)}><Trash2 /></Button>
             </div>}
@@ -554,8 +433,8 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
         })}
       </ul>}
       <div className="space-y-1 border-t pt-4"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Số lượng</span><span>{order.items.reduce((total, item) => total + item.quantity, 0).toLocaleString("vi-VN")}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Tổng trước điều chỉnh</span><span>{formatVnd(order.grossTotal.amount)}</span></div>{Number(order.loyaltyRedemption.amount) > 0 && <div className="flex items-center justify-between text-sm text-primary"><span>Khách hàng thân thiết</span><span>−{formatVnd(order.loyaltyRedemption.amount)}</span></div>}<div className="flex items-center justify-between"><span className="font-medium">Tổng chính thức</span><strong className="numeric-data text-right text-xl [overflow-wrap:anywhere]">{formatVnd(order.total.amount)}</strong></div></div>
-      {editable && <div className="space-y-3">
-        <div className="grid grid-cols-2 gap-2">
+      {editable && <div className="pos-order-actions space-y-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Button variant="outline" className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw />Định giá lại</Button>
           <ConfirmCommandButton
             className="min-h-target"

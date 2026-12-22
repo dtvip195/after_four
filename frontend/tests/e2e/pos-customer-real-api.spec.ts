@@ -53,7 +53,9 @@ test("Manager tạo và gắn khách hàng bằng số điện thoại trong ph�
     const menu = document.querySelector<HTMLElement>("[aria-label='Thực đơn thương mại']")
     const order = document.querySelector<HTMLElement>("[aria-label='Đơn hiện tại']")
     if (!menu || !order) throw new Error("Không tìm thấy khu vực POS")
-    return { menuScrolls: menu.scrollHeight > menu.clientHeight, orderTop: order.getBoundingClientRect().top, viewport: window.innerHeight }
+    const menuScroll = menu.querySelector<HTMLElement>(".pos-menu-scroll")
+    if (!menuScroll) throw new Error("Không tìm thấy vùng cuộn thực đơn")
+    return { menuScrolls: menuScroll.scrollHeight > menuScroll.clientHeight, orderTop: order.getBoundingClientRect().top, viewport: window.innerHeight }
   })
   expect(mobileLayout.menuScrolls).toBe(true)
   expect(mobileLayout.orderTop).toBeLessThan(mobileLayout.viewport)
