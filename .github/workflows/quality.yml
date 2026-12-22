@@ -81,22 +81,16 @@ jobs:
           sudo apt-get install --no-install-recommends -y postgresql-client-18
       - name: Verify Vietnamese message catalogue freshness
         run: script/message_catalogues verify
-      - run: bin/rails db:prepare
-      - name: Verify migrations and SQL schema are semantically equivalent
-        run: bundle exec rspec spec/integration/catalog_schema_spec.rb
       - name: Validate Packwerk configuration
         run: bin/packwerk validate
       - name: Check Packwerk dependencies
         run: bin/packwerk check
-      - name: Run architecture specs
-        run: bundle exec rspec spec/architecture
-      - name: Run deployment security contract specs
-        run: bundle exec rspec spec/deployment
-      - run: bundle exec rspec
+      - name: Run full RSpec in the authorized disposable environment
+        run: script/run_disposable_tests
       - name: Run authorized disposable B2 database proofs
         env:
           B2_DATABASE_PROOF_AUTHORIZED: "1"
-        run: bundle exec rspec --tag b2_database
+        run: script/run_disposable_tests --command -- bundle exec rspec --tag b2_database
       - run: bin/rubocop
       - run: bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
       - run: bin/bundler-audit check --update
@@ -200,16 +194,13 @@ jobs:
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get update -qq
           sudo apt-get install --no-install-recommends -y postgresql-client-18
-      - name: Prepare real API browser database
-        working-directory: backend
-        run: bin/rails db:prepare
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Run real API browser acceptance
         working-directory: backend
         env:
           PLATFORM_ADMIN_E2E: "1"
-        run: script/run_pos_frontend_e2e
+        run: script/run_disposable_tests --command -- ruby script/run_pos_frontend_e2e
 
   deployment-proof:
     runs-on: ubuntu-latest
