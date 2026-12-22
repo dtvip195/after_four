@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react"
 
-type OwnerSession = { ownerIdentityId: string; brandId: string; selectedBranchId: string | null }
+type OwnerSession = { ownerIdentityId: string; ownerName?: string; brandId: string; selectedBranchId: string | null }
 type OwnerAuthContextValue = { session: OwnerSession | null; loading: boolean; commandReady: boolean;
   signIn: (brandId: string, ownerId: string, password: string) => Promise<void>; signOut: () => Promise<void> }
 

@@ -140,7 +140,7 @@ function OwnerPlatformPage() {
   }
 
   return <OwnerPlatformShell
-    pageTitle="Quản trị thương hiệu"
+    pageTitle="Thương hiệu"
     pageDescription="Quản lý chi nhánh, tài khoản quản lý và nhân viên trong phạm vi thương hiệu."
     pageActions={<Button variant="outline" disabled={busy} onClick={() => void load()}><RefreshCw aria-hidden="true" className={busy ? "animate-spin" : undefined} />Làm mới</Button>}
   >

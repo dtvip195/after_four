@@ -31,15 +31,27 @@ test("Dashboard có navigation, làm mới và không overflow ở desktop/table
     await page.setViewportSize(viewport)
     await page.goto("/owner/dashboard")
     await expect(page.getByRole("heading", { name: "Tổng quan After four" })).toBeVisible()
-    await expect(page.getByRole("link", { name: /Quản trị thương hiệu/ }).last()).toHaveAttribute("href", "/owner/administration")
-    await expect(page.getByRole("link", { name: /^Cài đặt quyền/ }).last()).toHaveAttribute("href", "/owner/settings/permissions")
-    await expect(page.getByRole("link", { name: /^Theo dõi tăng trưởng/ }).last()).toHaveAttribute("href", "/owner/growth")
-    await expect(page.locator('select[aria-label="Chi nhánh đang xem"]:visible')).toBeVisible()
-    if (viewport.width < 768) {
+    if (viewport.width >= 1024) {
+      await expect(page.getByRole("link", { name: /^Thương hiệu$/ }).last()).toHaveAttribute("href", "/owner/administration")
+    } else {
       await page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" }).click()
-      await expect(page.getByRole("dialog").getByRole("link", { name: "Quản trị thương hiệu" })).toBeVisible()
+      await expect(page.getByRole("dialog").getByRole("link", { name: "Thương hiệu" })).toHaveAttribute("href", "/owner/administration")
       await page.keyboard.press("Escape")
     }
+    if (viewport.width >= 1024) {
+      await page.getByRole("button", { name: "Mở thêm khu vực chủ sở hữu" }).click()
+      await expect(page.getByRole("menuitem", { name: "Quyền truy cập" })).toHaveAttribute("href", "/owner/settings/permissions")
+      await expect(page.getByRole("menuitem", { name: "Tăng trưởng" })).toHaveAttribute("href", "/owner/growth")
+      await page.keyboard.press("Escape")
+    } else {
+      await page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" }).click()
+      await expect(page.getByRole("dialog").getByRole("link", { name: "Quyền truy cập" })).toHaveAttribute("href", "/owner/settings/permissions")
+      await page.keyboard.press("Escape")
+    }
+    await expect(page.locator('select[aria-label="Chi nhánh đang xem"]:visible')).toBeVisible()
+    await page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" }).click()
+    await expect(page.getByRole("dialog").getByRole("link", { name: "Thương hiệu" })).toBeVisible()
+    await page.keyboard.press("Escape")
     const dimensions = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
@@ -48,7 +60,7 @@ test("Dashboard có navigation, làm mới và không overflow ở desktop/table
   }
 
   const beforeRefresh = dashboardReads
-  await page.getByRole("button", { name: "Làm mới tổng quan" }).click()
+  await page.getByRole("button", { name: "Làm mới ngữ cảnh chủ sở hữu" }).click()
   await expect.poll(() => dashboardReads).toBe(beforeRefresh + 1)
 })
 
@@ -138,7 +150,7 @@ async function mockOwnerApi(page: Page, input: {
     }
     if (path === "/api/v1/owner/authentication/verification") {
       input.onSignIn?.()
-      return json(route, { session: { owner_identity_id: ownerId, brand_id: brandId, csrf_token: "owner-dashboard-csrf" } }, 201)
+      return json(route, { session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: null, csrf_token: "owner-dashboard-csrf" } }, 201)
     }
     if (path === "/api/v1/owner/dashboard") {
       input.onDashboard?.()
