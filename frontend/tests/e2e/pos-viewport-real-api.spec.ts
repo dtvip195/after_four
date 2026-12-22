@@ -27,14 +27,16 @@ test("POS panels scroll independently above the viewport footer", async ({ page 
     const dimensions = await page.evaluate(() => {
       const menu = document.querySelector<HTMLElement>("[aria-label='Thực đơn thương mại']")!
       const order = document.querySelector<HTMLElement>("[aria-label='Đơn hiện tại']")!
+      const menuScroll = menu.querySelector<HTMLElement>(".pos-menu-scroll")!
+      const orderScroll = order.querySelector<HTMLElement>(".pos-order-scroll")!
       const footer = document.querySelector<HTMLElement>("main footer")!
       const header = document.querySelector<HTMLElement>("header")!
       const rect = (element: HTMLElement) => element.getBoundingClientRect().toJSON()
       return { menu: rect(menu), order: rect(order), footer: rect(footer), header: rect(header),
         width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth,
         documentHeight: document.documentElement.scrollHeight,
-        height: window.innerHeight, menuScrollable: menu.scrollHeight > menu.clientHeight,
-        orderScrollable: order.scrollHeight > order.clientHeight }
+        height: window.innerHeight, menuScrollable: menuScroll.scrollHeight > menuScroll.clientHeight,
+        orderScrollable: orderScroll.scrollHeight > orderScroll.clientHeight }
     })
     expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width)
     expect(dimensions.documentHeight).toBeLessThanOrEqual(dimensions.height)
@@ -47,15 +49,17 @@ test("POS panels scroll independently above the viewport footer", async ({ page 
     expect(dimensions.height - dimensions.footer.bottom).toBeLessThanOrEqual(20)
     expect(dimensions.menuScrollable).toBe(true)
     expect(dimensions.orderScrollable).toBe(true)
-    await menu.evaluate((element) => { element.scrollTop = 0 })
-    await order.evaluate((element) => { element.scrollTop = 0 })
+    const menuScroll = menu.locator(".pos-menu-scroll")
+    const orderScroll = order.locator(".pos-order-scroll")
+    await menuScroll.evaluate((element) => { element.scrollTop = 0 })
+    await orderScroll.evaluate((element) => { element.scrollTop = 0 })
     await page.screenshot({ path: testInfo.outputPath(`pos-${viewport.width}.png`) })
-    await menu.evaluate((element) => { element.scrollTop = element.scrollHeight })
-    expect(await menu.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
-    expect(await order.evaluate((element) => element.scrollTop)).toBe(0)
+    await menuScroll.evaluate((element) => { element.scrollTop = element.scrollHeight })
+    expect(await menuScroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+    expect(await orderScroll.evaluate((element) => element.scrollTop)).toBe(0)
     if (viewport.width === 1440) await page.screenshot({ path: testInfo.outputPath("menu-scrolled.png") })
-    await order.evaluate((element) => { element.scrollTop = element.scrollHeight })
-    expect(await order.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+    await orderScroll.evaluate((element) => { element.scrollTop = element.scrollHeight })
+    expect(await orderScroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
     await expect(order.getByRole("button", { name: "Xác nhận đơn" })).toBeInViewport()
     const footerAfterScroll = await page.locator("main footer").boundingBox()
     expect(footerAfterScroll).not.toBeNull()
@@ -70,7 +74,7 @@ test("POS panels scroll independently above the viewport footer", async ({ page 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 },
     { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport)
-    await order.evaluate((element) => { element.scrollTop = element.scrollHeight })
+    await order.locator(".pos-order-scroll").evaluate((element) => { element.scrollTop = element.scrollHeight })
     await expect(payment).toBeInViewport()
     const buttonBox = await payment.boundingBox()
     const footerBox = await page.locator("main footer").boundingBox()
