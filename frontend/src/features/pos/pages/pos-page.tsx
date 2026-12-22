@@ -252,7 +252,7 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
             {menuLoading && <PageStatus label="Đang tải thực đơn đã công bố…" />}
             <OperationFeedback error={menuError} />
             {!menuLoading && items.length === 0 && !menuError && <EmptyState label="Không có món phù hợp trong thực đơn Chi nhánh." />}
-          <div className="pos-product-grid grid gap-2 lg:grid-cols-2 xl:grid-cols-3">
+          <div className="pos-product-grid grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {items.map((item) => (
               <button
                 key={item.variant_id}
@@ -261,13 +261,13 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
                 className="pos-product-card rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-55"
                 onClick={() => handlers.current.get(active.key)?.pick(item)}
               >
-                <Card className="h-full transition-colors hover:bg-accent/40">
-                  <CardHeader className="gap-1.5 p-3 pb-1.5">
-                    <div className="flex items-center justify-between gap-2"><Coffee aria-hidden="true" className="size-5 text-primary" /><Badge variant={item.sellable ? "default" : "secondary"}>{item.sellable ? "Có thể bán" : "Không khả dụng"}</Badge></div>
-                    <CardTitle className="line-clamp-2 text-base">{item.product.name}</CardTitle>
-                    <CardDescription className="line-clamp-1 text-xs">{item.variant_name} · {item.category.name}</CardDescription>
+                <Card className="h-full rounded-lg transition-colors hover:bg-accent/40">
+                  <CardHeader className="gap-1 p-3">
+                    <div className="flex items-center justify-between gap-1"><Coffee aria-hidden="true" className="size-4 shrink-0 text-primary" /><Badge className="px-1.5 py-0 text-[10px] leading-4" variant={item.sellable ? "default" : "secondary"}>{item.sellable ? "Có thể bán" : "Không khả dụng"}</Badge></div>
+                    <CardTitle className="line-clamp-2 text-sm leading-5">{item.product.name}</CardTitle>
+                    <CardDescription className="line-clamp-1 text-xs leading-4">{item.variant_name} · {item.category.name}</CardDescription>
                   </CardHeader>
-                  <CardContent className="p-3 pt-0">{item.price ? <strong className="numeric-data text-base [overflow-wrap:anywhere]">{formatVnd(item.price.amount_minor)}</strong> : <span className="text-destructive">Chưa có giá</span>}</CardContent>
+                  <CardContent className="p-3 pt-0">{item.price ? <strong className="numeric-data text-sm [overflow-wrap:anywhere]">{formatVnd(item.price.amount_minor)}</strong> : <span className="text-sm text-destructive">Chưa có giá</span>}</CardContent>
                 </Card>
               </button>
             ))}

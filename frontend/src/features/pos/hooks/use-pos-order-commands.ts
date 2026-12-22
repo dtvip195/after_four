@@ -49,12 +49,12 @@ function usePosOrderCommands({ branch, channel, tableReference = null, draftKey,
   }, [branch, channel, draftKey, runOrderMutation, tableReference])
 
   const addItemCommand = useCallback((
-    order: OrderOperation, item: CommercialMenuItem, selections: Record<string, string[]>, note: string,
+    order: OrderOperation, item: CommercialMenuItem, selections: Record<string, string[]>, note: string, quantity = 1,
   ) => {
     return runOrderMutation({
       slot: `add:${item.variant_id}`,
       orderId: order.id,
-      fingerprint: (latest) => JSON.stringify([latest?.version, item.variant_id, selections, note]),
+      fingerprint: (latest) => JSON.stringify([latest?.version, item.variant_id, selections, note, quantity]),
       commandLabel: "Thêm món vào đơn",
       resourceReference: order.orderNumber,
       reconciliation: { operation: "order.item.add", target: { kind: "order", order_id: order.id } },
@@ -68,7 +68,7 @@ function usePosOrderCommands({ branch, channel, tableReference = null, draftKey,
         return addOrderItem(branchId, latest, {
           variantId: item.variant_id,
           selections,
-          quantity: 1,
+          quantity,
           note: note.trim() || null,
         }, { idempotencyKey })
       },

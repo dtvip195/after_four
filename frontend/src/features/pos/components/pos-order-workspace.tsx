@@ -253,13 +253,36 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
 
   const activeChannel = order?.channel ?? workspace.channel
 
+  const updateItemNote = useCallback(async (item: OrderOperation["items"][number], note: string, temperature: "Nóng" | "Lạnh" | null) => {
+    if (!order || order.status !== "draft") return
+    const nextNote = encodeItemNote(note, temperature)
+    if (nextNote === item.note) return
+    const replacement = orderItemAsMenuItem(item, branch.id)
+    const updated = await addItemCommand(order, replacement, selectionsFromModifiers(item.modifiers), nextNote ?? "", item.quantity)
+    await removeItemCommand(updated, item.id)
+    if (alive.current) setFocusVersion((version) => version + 1)
+  }, [addItemCommand, branch.id, order, removeItemCommand])
+
+  const addItemWithDifferentNote = useCallback(async (item: OrderOperation["items"][number], note: string, temperature: "Nóng" | "Lạnh" | null) => {
+    if (!order || order.status !== "draft") return
+    const replacement = orderItemAsMenuItem(item, branch.id)
+    await addItemCommand(order, replacement, selectionsFromModifiers(item.modifiers), encodeItemNote(note, temperature) ?? "", 1)
+    if (alive.current) setFocusVersion((version) => version + 1)
+  }, [addItemCommand, branch.id, order])
+
   return <div ref={root} hidden={!active} className="pos-order-workspace flex min-h-full min-w-0 flex-col gap-3" aria-label="Nội dung đơn đang chọn">
     <div className="pos-order-context space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" className="pos-channel-button min-h-target shrink-0" onClick={() => {
+      <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-start">
+        <div className="flex shrink-0 items-center">
+          <Button variant="outline" className="pos-channel-button min-h-target shrink-0" onClick={() => {
           setPendingChannel(workspace.channel)
           setChannelDialogOpen(true)
-        }}>{activeChannel === "dine_in" ? "Ngồi tại bàn" : "Mang về"}</Button>
+          }}>{activeChannel === "dine_in" ? "Ngồi tại bàn" : "Mang về"}</Button>
+        </div>
+      {order && <div className="min-w-0 flex-1">
+        <CustomerOrderPanel branchId={branch.id} order={order} commandReady={commandReady && !busy && active}
+          active={active} runOrderMutation={runOrderMutation} />
+      </div>}
       </div>
     </div>
     <Dialog open={channelDialogOpen && active} onOpenChange={setChannelDialogOpen}>
@@ -294,8 +317,6 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
     {restoredUnknown && <Alert role="status"><AlertTitle>Chưa xác định kết quả tạo đơn</AlertTitle>
       <AlertDescription>Hãy dùng nút làm mới trong thanh POS để đối chiếu đơn với máy chủ.</AlertDescription></Alert>}
     {unknownOutcome && <p className="text-sm text-muted-foreground">Kiểm tra kết quả trong Thông báo trước khi tiếp tục.</p>}
-    {order && <CustomerOrderPanel branchId={branch.id} order={order} commandReady={commandReady && !busy && active}
-      active={active} runOrderMutation={runOrderMutation} />}
     {configuration && editable && <ProductConfiguration item={configuration.item}
       selections={configuration.selections} note={configuration.note}
       onSelections={(selections) => setConfiguration((value) => value && { ...value, selections })}
@@ -304,6 +325,8 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
     {!loading && !loadError && <OrderPanel branchId={branch.id} order={order} payment={payment} settlement={settlement} busy={busy ? "pending" : null} commandReady={commandReady}
       onQuantity={(itemId, quantity) => { if (order) void changeQuantityCommand(order, itemId, quantity).catch(() => undefined) }}
       onRemove={(itemId) => { if (order) void removeItemCommand(order, itemId).catch(() => undefined) }}
+      onNote={(item, note, temperature) => updateItemNote(item, note, temperature).catch(() => undefined)}
+      onDuplicate={(item, note, temperature) => addItemWithDifferentNote(item, note, temperature).catch(() => undefined)}
       onReprice={() => { if (order) void repriceCommand(order).catch(() => undefined) }}
       onConfirm={() => { if (order) void confirmOrderCommand(order).catch(() => undefined) }}
       onConfirmAndCash={() => {
@@ -355,7 +378,7 @@ function ProductConfiguration({ item, selections, onSelections, note, onNote, on
   </Card>
 }
 
-function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, onQuantity, onRemove, onReprice, onConfirm, onConfirmAndCash, onCash }: {
+function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, onQuantity, onRemove, onNote, onDuplicate, onReprice, onConfirm, onConfirmAndCash, onCash }: {
   branchId: string
   order: OrderOperation | null
   payment: PaymentStatus | null
@@ -364,6 +387,8 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
   commandReady: boolean
   onQuantity: (itemId: string, quantity: number) => void
   onRemove: (itemId: string) => void
+  onNote: (item: OrderOperation["items"][number], note: string, temperature: "Nóng" | "Lạnh" | null) => Promise<void> | void
+  onDuplicate: (item: OrderOperation["items"][number], note: string, temperature: "Nóng" | "Lạnh" | null) => Promise<void> | void
   onReprice: () => void
   onConfirm: () => void
   onConfirmAndCash: () => void
@@ -371,6 +396,10 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
 }) {
   const cashReceivedId = useId()
   const [cashReceived, setCashReceived] = useState("")
+  const [noteItem, setNoteItem] = useState<OrderOperation["items"][number] | null>(null)
+  const [duplicateItem, setDuplicateItem] = useState<OrderOperation["items"][number] | null>(null)
+  const [noteText, setNoteText] = useState("")
+  const [temperature, setTemperature] = useState<"Nóng" | "Lạnh" | null>(null)
   if (!order) return <p className="rounded-xl border p-4 text-sm text-muted-foreground">Chọn món trong thực đơn để bắt đầu.</p>
   const editable = order.status === "draft"
   const totalAmount = BigInt(parseWholeVnd(order.total.amount) ?? "0")
@@ -414,21 +443,24 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
       )}
     </div>
   )
-  return <Card className="pos-order-card overflow-hidden">
-    <CardHeader className="pos-order-card-header gap-1 p-4 pb-3"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><CardTitle className="truncate text-lg">Đơn {order.orderNumber}</CardTitle><CardDescription className="truncate">Phiên bản {order.version} · {order.channel === "takeaway" ? "Mang về" : order.channel === "dine_in" ? "Tại quán" : "Kênh phục vụ không xác định"}</CardDescription></div><OperationalStatusBadge status={order.status} /></div></CardHeader>
-    <CardContent className="pos-order-card-content space-y-4 p-4 pt-0">
+  return <Card>
+    <CardHeader className="pb-2"><div className="flex justify-end"><OperationalStatusBadge status={order.status} /></div></CardHeader>
+    <CardContent className="space-y-4">
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y">
         {order.items.map((item) => {
           const modifiers = modifierSummary(item.modifiers)
-          return <li key={item.id} data-order-item tabIndex={-1} className="pos-order-line grid min-w-0 grid-cols-1 items-center gap-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <div className="min-w-0"><p className="break-words font-medium">{item.product.name} · {item.variant.name}</p>{modifiers && <p className="break-words text-xs text-muted-foreground">{modifiers}</p>}{item.note && <p className="break-words text-xs text-muted-foreground">{item.note}</p>}</div>
+          return <li key={item.id} data-order-item tabIndex={-1} className="group grid min-w-0 grid-cols-1 items-center gap-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,1fr)_auto_minmax(8rem,auto)_auto]">
+            <div className="min-w-0"><p className="break-words font-medium">{item.product.name} · {item.variant.name}</p>{modifiers && <p className="break-words text-xs text-muted-foreground">{modifiers}</p>}{item.note && <p className="break-words text-xs text-muted-foreground">{item.note}</p>}{editable && <button type="button" className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { const parsed = parseItemNote(item.note); setNoteItem(item); setNoteText(parsed.note); setTemperature(parsed.temperature) }}>Ghi chú/Món thêm</button>}</div>
             {editable && <div className="flex items-center gap-1">
               <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Giảm ${item.product.name}`} disabled={busy !== null || item.quantity <= 1} onClick={() => onQuantity(item.id, item.quantity - 1)}><Minus /></Button>
               <output aria-label={`Số lượng ${item.product.name}`} className="min-w-8 text-center font-semibold">{item.quantity}</output>
               <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Tăng ${item.product.name}`} disabled={busy !== null} onClick={() => onQuantity(item.id, item.quantity + 1)}><Plus /></Button>
-              <Button size="icon-sm" className="min-h-target min-w-target" variant="destructive" aria-label={`Xóa ${item.product.name}`} disabled={busy !== null} onClick={() => onRemove(item.id)}><Trash2 /></Button>
             </div>}
             <div className="min-w-0 break-words text-right"><span className="block text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} / món</span><strong>{formatVnd(item.lineTotal.amount)}</strong></div>
+            {editable && <div className="flex shrink-0 items-center gap-1 sm:pointer-events-none sm:opacity-0 sm:transition-opacity sm:group-focus-within:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-hover:pointer-events-auto sm:group-hover:opacity-100">
+              <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Thêm lại ${item.product.name} với ghi chú khác`} title="Thêm lại với ghi chú khác" disabled={busy !== null} onClick={() => { setDuplicateItem(item); setNoteItem(item); setNoteText(""); setTemperature(null) }}><Plus /></Button>
+              <Button size="icon-sm" className="min-h-target min-w-target" variant="destructive" aria-label={`Xóa ${item.product.name}`} title="Xóa món" disabled={busy !== null} onClick={() => onRemove(item.id)}><Trash2 /></Button>
+            </div>}
           </li>
         })}
       </ul>}
@@ -474,6 +506,16 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
         className="inline-flex min-h-target w-full items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
         to={`/service?source_kind=customer_receipt&source_id=${order.id}`}
       ><Printer className="size-4" aria-hidden="true" />Mở trung tâm in</Link>}
+      <Dialog open={noteItem !== null} onOpenChange={(open) => { if (!open) { setNoteItem(null); setDuplicateItem(null) } }}>
+        <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader><DialogTitle>{noteItem?.product.name ?? "Ghi chú món"}</DialogTitle><DialogDescription>{duplicateItem ? "Nhập ghi chú khác để thêm một dòng món mới trong đơn đang chọn." : "Thêm hướng dẫn pha chế cho món này trong đơn đang chọn."}</DialogDescription></DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2"><Label htmlFor={`${cashReceivedId}-item-note`}>Ghi chú</Label><Textarea id={`${cashReceivedId}-item-note`} value={noteText} maxLength={500} placeholder="Nhập ghi chú" onChange={(event) => setNoteText(event.target.value)} /></div>
+            <fieldset className="flex flex-wrap items-center gap-2"><legend className="mr-2 text-sm font-medium">Nhiệt độ</legend>{(["Nóng", "Lạnh"] as const).map((value) => <Button key={value} type="button" variant={temperature === value ? "default" : "outline"} aria-pressed={temperature === value} onClick={() => setTemperature((current) => current === value ? null : value)}>{value}</Button>)}</fieldset>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => { setNoteItem(null); setDuplicateItem(null) }}>Bỏ qua</Button><Button type="button" disabled={!commandReady || busy !== null || !noteItem || (duplicateItem !== null && (encodeItemNote(noteText, temperature) ?? "") === (duplicateItem.note ?? ""))} onClick={async () => { if (!noteItem) return; if (duplicateItem) await onDuplicate(noteItem, noteText, temperature); else await onNote(noteItem, noteText, temperature); setNoteItem(null); setDuplicateItem(null) }}>Xác nhận</Button></div>
+        </DialogContent>
+      </Dialog>
     </CardContent>
   </Card>
 }
@@ -580,6 +622,51 @@ function printStatusLabel(value: PrintJob["status"]) {
     value === "submitted_to_browser" ? "Đã gửi tới trình duyệt, chờ xác nhận" :
     value === "operator_confirmed" ? "Đã được nhân viên xác nhận" :
     value === "failed" ? "In lỗi" : value === "unknown" ? "Chưa xác định kết quả" : "Đã dùng phiếu tay"
+}
+
+function parseItemNote(value: string | null): { note: string; temperature: "Nóng" | "Lạnh" | null } {
+  if (!value) return { note: "", temperature: null }
+  if (value.startsWith("Nóng · ")) return { note: value.slice("Nóng · ".length), temperature: "Nóng" }
+  if (value.startsWith("Lạnh · ")) return { note: value.slice("Lạnh · ".length), temperature: "Lạnh" }
+  if (value === "Nóng" || value === "Lạnh") return { note: "", temperature: value }
+  return { note: value, temperature: null }
+}
+
+function encodeItemNote(note: string, temperature: "Nóng" | "Lạnh" | null): string | null {
+  const normalized = note.trim()
+  if (!temperature && !normalized) return null
+  return [temperature, normalized].filter(Boolean).join(" · ")
+}
+
+function selectionsFromModifiers(value: unknown): Record<string, string[]> {
+  if (!Array.isArray(value)) return {}
+  const selections: Record<string, string[]> = {}
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue
+    const record = entry as Record<string, unknown>
+    if (typeof record.group_id !== "string" || typeof record.option_id !== "string") continue
+    selections[record.group_id] = [...(selections[record.group_id] ?? []), record.option_id]
+  }
+  return selections
+}
+
+function orderItemAsMenuItem(item: OrderOperation["items"][number], branchId: string): CommercialMenuItem {
+  return {
+    branch_id: branchId,
+    variant_id: item.variant.id,
+    category: item.category,
+    product: item.product,
+    variant_name: item.variant.name,
+    sellable: true,
+    accepted: true,
+    rejection_reasons: [],
+    price: null,
+    modifier_groups: [],
+    selections_valid: true,
+    selection_reasons: [],
+    menu_revision: 0,
+    evaluated_at: new Date().toISOString(),
+  }
 }
 
 function parseWholeVnd(value: string): string | null {
