@@ -85,12 +85,20 @@ module Identity
 
           Result.success(
             owner_identity_id: issued.fetch(:owner).id,
+            owner_name: issued.fetch(:owner).display_name,
             brand_id: issued.fetch(:assignment).brand_id,
             owner_brand_assignment_id: issued.fetch(:assignment).id,
             session_id: issued.fetch(:session).id,
             cookie_value: "#{issued.fetch(:session).id}.#{raw_secret}",
             csrf_token: raw_csrf
           )
+        end
+
+        def owner_profile(owner_identity_id:)
+          owner = OwnerRecord.find_by(id: owner_identity_id)
+          return Result.failure unless owner
+
+          Result.success(owner_name: owner.display_name)
         end
 
         def authenticate_session(cookie_value:)

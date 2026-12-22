@@ -231,7 +231,7 @@ function OwnerDashboardRecentActivity() {
 
 function OwnerDashboardQuickActions() {
   const actions = [
-    { title: "Quản trị thương hiệu", description: "Thiết lập chi nhánh và tài khoản nhân sự.", href: "/owner/administration", icon: Building2 },
+    { title: "Thương hiệu", description: "Thiết lập chi nhánh và tài khoản nhân sự.", href: "/owner/administration", icon: Building2 },
     { title: "Cài đặt quyền", description: "Kiểm tra hồ sơ quyền và phân công hiện tại.", href: "/owner/settings/permissions", icon: KeyRound },
     { title: "Theo dõi tăng trưởng", description: "Xem tiến độ hoàn thiện của thương hiệu.", href: "/owner/growth", icon: ChartNoAxesCombined },
   ]

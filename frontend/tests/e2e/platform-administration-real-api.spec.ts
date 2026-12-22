@@ -212,7 +212,7 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
   })
   expect(ownerRootImpersonationStatus).toBe(401)
 
-  await page.locator('nav[aria-label="Điều hướng chủ sở hữu"]').getByRole("link", { name: "Quản trị thương hiệu" }).click()
+  await page.locator('nav[aria-label="Điều hướng chủ sở hữu"]').getByRole("link", { name: "Thương hiệu" }).click()
   await expect(page).toHaveURL(/\/owner\/administration$/)
 
   await page.getByLabel("Tên chi nhánh").fill("E2E Branch")
