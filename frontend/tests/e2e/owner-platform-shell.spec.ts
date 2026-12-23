@@ -6,7 +6,8 @@ const brandId = "00000000-0000-4000-8000-00000000000a"
 const ownerRoutes = [
   { path: "/owner/dashboard", heading: "Tổng quan After four" },
   { path: "/owner/menu", heading: "Thực đơn" },
-  { path: "/owner/administration", heading: "Thương hiệu" },
+  { path: "/owner/branches", heading: "Chi nhánh" },
+  { path: "/owner/employees", heading: "Nhân sự" },
   { path: "/owner/settings/permissions", heading: "Cài đặt quyền" },
   { path: "/owner/growth", heading: "Tăng trưởng và mức độ hoàn thiện nền tảng" },
   { path: "/owner/notifications", heading: "Thông báo" },
@@ -48,12 +49,11 @@ test("điều hướng compact, nhóm khu vực phụ và anchor context hoạt 
 
   const navigation = page.locator('nav[aria-label="Điều hướng chủ sở hữu"]')
   await navigation.getByRole("link", { name: "Thương hiệu" }).click()
-  await expect(page).toHaveURL(/\/owner\/administration$/)
+  await expect(page).toHaveURL(/\/owner\/branches$/)
   await expect(navigation.getByRole("link", { name: "Thương hiệu" })).toHaveAttribute("aria-current", "page")
 
-  await page.goto("/owner/administration#owner-branches")
-  await expect(page).toHaveURL(/\/owner\/administration#owner-branches$/)
-  await expect(page.locator("#owner-branches")).toBeVisible()
+  await page.goto("/owner/branches")
+  await expect(page.getByRole("heading", { name: "Chi nhánh", exact: true })).toBeVisible()
 
   await page.goto("/owner/dashboard")
   await navigation.getByRole("button", { name: "Mở thêm khu vực chủ sở hữu" }).click()
