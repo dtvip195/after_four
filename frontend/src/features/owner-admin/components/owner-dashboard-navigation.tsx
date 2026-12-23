@@ -9,10 +9,11 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 const primaryNavigationItems = [
   { label: "Tổng quan", href: "/owner/dashboard", icon: LayoutDashboard },
   { label: "Thực đơn", href: "/owner/menu", icon: ClipboardList },
-  { label: "Thương hiệu", href: "/owner/administration", icon: Store },
+  { label: "Thương hiệu", href: "/owner/branches", icon: Store },
 ] as const
 
 const secondaryNavigationItems = [
+  { label: "Nhân sự", href: "/owner/employees", icon: UsersRound },
   { label: "Quyền truy cập", href: "/owner/settings/permissions", icon: Settings2 },
   { label: "Tăng trưởng", href: "/owner/growth", icon: ChartNoAxesCombined },
   { label: "Khách hàng & thân thiết", href: "/owner/customers", icon: UsersRound },

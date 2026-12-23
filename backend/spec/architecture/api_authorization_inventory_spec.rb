@@ -22,7 +22,7 @@ RSpec.describe "API authorization inventory" do
       definition.fetch("actions").keys.map { |action| [ controller, action ] }
     end
 
-    expect(api_routes.length).to eq(247)
+    expect(api_routes.length).to eq(248)
     expect(api_routes.uniq).to eq(api_routes)
     expect(declared).to contain_exactly(*api_routes)
   end
@@ -31,7 +31,7 @@ RSpec.describe "API authorization inventory" do
     actions = inventory.values.flat_map { |definition| definition.fetch("actions").values }
     public_actions, protected_actions = actions.partition { |definition| definition.key?("public_reason") }
 
-    expect(protected_actions.length).to eq(221)
+    expect(protected_actions.length).to eq(222)
     expect(public_actions.length).to eq(26)
     expect(public_actions).to all(include("public_reason"))
   end

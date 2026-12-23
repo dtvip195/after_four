@@ -1,4 +1,4 @@
-import { Check, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { Check, Plus, RefreshCw, UsersRound } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { messages } from "@after-four/contracts"
 
@@ -10,13 +10,8 @@ import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-v
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  assignPermissionProfile,
-  createPermissionProfile,
-  endPermissionAssignment,
-  publishPermissionRevision,
-  readPermissionSettings,
-} from "@/features/owner-admin/owner-api"
+import { createPermissionProfile, publishPermissionRevision, readPermissionSettings } from "@/features/owner-admin/owner-api"
+import { Link } from "react-router"
 import { asRecord } from "@/lib/representation"
 import { useFormValidation } from "@/hooks/use-form-validation"
 import { operationalStatusLabel } from "@/lib/operational-status"
@@ -34,9 +29,7 @@ type CapabilityMetadata = {
 }
 type Settings = Awaited<ReturnType<typeof readPermissionSettings>>
 type ProfileField = "name" | "description" | "capabilities"
-type AssignmentField = "account" | "branch" | "revision"
 const profileFieldIds: Record<ProfileField, string> = { name: "profile-name", description: "profile-description", capabilities: "profile-capabilities" }
-const assignmentFieldIds: Record<AssignmentField, string> = { account: "assignment-account", branch: "assignment-branch", revision: "assignment-published-profile" }
 
 function rows(value: unknown): Row[] { return Array.isArray(value) ? value.map(asRecord) : [] }
 function text(value: unknown) { return typeof value === "string" ? value : "—" }
@@ -51,14 +44,10 @@ function PermissionSettingsPage() {
   const [periodScope, setPeriodScope] = useState("daily")
   const [branchScope, setBranchScope] = useState("current_branch")
   const [includeReportGrant, setIncludeReportGrant] = useState(false)
-  const [userId, setUserId] = useState("")
-  const [branchId, setBranchId] = useState("")
-  const [revisionId, setRevisionId] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const profileValidation = useFormValidation<ProfileField>()
-  const assignmentValidation = useFormValidation<AssignmentField>()
 
   const load = useCallback(async () => {
     setError(null)
@@ -69,10 +58,6 @@ function PermissionSettingsPage() {
 
   const capabilityGroups = useMemo(() => permissionCapabilityGroups(settings?.catalogue.capabilities), [settings])
   const profiles = rows(settings?.profiles.profiles)
-  const accounts = rows(settings?.directory.accounts)
-  const branches = rows(settings?.directory.branches)
-  const revisions = rows(settings?.directory.published_revisions)
-  const assignments = rows(settings?.assignments.assignments)
 
   async function run(action: () => Promise<unknown>, success: string) {
     setBusy(true); setError(null); setMessage(null)
@@ -97,14 +82,6 @@ function PermissionSettingsPage() {
     if (!description.trim()) errors.description = messages.permissions.errors.profile_description_required
     if (selectedCapabilities.size === 0) errors.capabilities = messages.permissions.errors.capability_required
     if (profileValidation.applyFieldErrors(errors)) void run(() => createPermissionProfile({ name: name.trim(), description: description.trim(), capabilityCodes: Array.from(selectedCapabilities), reportGrants: includeReportGrant ? [{ report_category: reportCategory, period_scope: periodScope, branch_scope: branchScope }] : [] }), messages.permissions.success.draft_created)
-  }
-
-  function assignProfile() {
-    const errors: FieldErrors<AssignmentField> = {}
-    if (!userId) errors.account = messages.permissions.errors.assignment_account_required
-    if (!branchId) errors.branch = messages.permissions.errors.assignment_branch_required
-    if (!revisionId) errors.revision = messages.permissions.errors.assignment_revision_required
-    if (assignmentValidation.applyFieldErrors(errors)) void run(() => assignPermissionProfile({ userId, branchId, permissionProfileRevisionId: revisionId }), messages.permissions.success.account_assigned)
   }
 
   return <OwnerPlatformShell
@@ -133,8 +110,8 @@ function PermissionSettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Phân công tài khoản tại chi tiết chi nhánh</CardTitle><CardDescription>Chọn tài khoản hiện có, chi nhánh và phiên bản Hồ sơ quyền đã xuất bản. Máy chủ bảo đảm mọi dữ liệu thuộc cùng thương hiệu.</CardDescription></CardHeader>
-        <CardContent className="space-y-4">{Object.keys(assignmentValidation.fieldErrors).length > 0 && <FormValidationSummary errors={assignmentValidation.fieldErrors} fieldIds={assignmentFieldIds} />}<div className="grid gap-3 md:grid-cols-3"><SelectRows id={assignmentFieldIds.account} label="Tài khoản" value={userId} error={assignmentValidation.fieldErrors.account} onChange={(value) => { setUserId(value); assignmentValidation.clearFieldError("account") }} rows={accounts} valueKey="id" labelKey="account_name" /><SelectRows id={assignmentFieldIds.branch} label="Chi nhánh" value={branchId} error={assignmentValidation.fieldErrors.branch} onChange={(value) => { setBranchId(value); assignmentValidation.clearFieldError("branch") }} rows={branches} valueKey="id" labelKey="name" /><SelectRows id={assignmentFieldIds.revision} label="Hồ sơ đã xuất bản" value={revisionId} error={assignmentValidation.fieldErrors.revision} onChange={(value) => { setRevisionId(value); assignmentValidation.clearFieldError("revision") }} rows={revisions} valueKey="id" labelKey="profile_name" /></div><Button disabled={busy} onClick={assignProfile}><Plus />Phân công tài khoản</Button><div className="space-y-2">{assignments.map((assignment) => <div key={text(assignment.id)} className="flex flex-wrap items-center gap-2 rounded-lg border p-3"><div className="min-w-0 flex-1"><p className="font-medium">{text(assignment.account_name)} → {text(assignment.branch_name)}</p><p className="text-xs text-muted-foreground">{text(assignment.permission_profile_name)} · phiên bản {numeric(assignment.permission_profile_version)}</p></div><Badge variant="secondary">{operationalStatusLabel(text(assignment.status))}</Badge>{assignment.status !== "ended" && <Button variant="destructive" size="sm" disabled={busy} onClick={() => void run(() => endPermissionAssignment(text(assignment.id), "Đã xóa khỏi phần Cài đặt quyền"), messages.permissions.success.assignment_ended)}><Trash2 />Kết thúc</Button>}</div>)}</div></CardContent>
+        <CardHeader><CardTitle className="flex items-center gap-2"><UsersRound aria-hidden="true" />Phân công tài khoản</CardTitle><CardDescription>Việc phân công và kết thúc quyền truy cập được quản lý trong hồ sơ từng tài khoản, theo danh sách nhân sự vận hành.</CardDescription></CardHeader>
+        <CardContent><Button asChild variant="outline" className="min-h-target"><Link to="/owner/employees"><UsersRound aria-hidden="true" />Mở danh sách nhân sự và phân công</Link></Button></CardContent>
       </Card>
     </div>
   </OwnerPlatformShell>
@@ -190,10 +167,6 @@ function reportDimensionLabel(value: string) {
     current_branch: "Chi nhánh hiện tại", assigned_branches: "Các chi nhánh được phân công", all_brand_branches: "Mọi chi nhánh của thương hiệu",
   }
   return labels[value] ?? "Giá trị không xác định"
-}
-
-function SelectRows({ id, label, value, error, onChange, rows: options, valueKey, labelKey }: { id: string; label: string; value: string; error?: string; onChange: (value: string) => void; rows: Row[]; valueKey: string; labelKey: string }) {
-  return <div className="space-y-2"><Label htmlFor={id}>{label}</Label><select id={id} className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={value} onChange={(event) => onChange(event.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}><option value="">Chọn…</option>{options.map((item) => <option key={text(item[valueKey])} value={text(item[valueKey])}>{text(item[labelKey])}</option>)}</select><FieldErrorMessage id={`${id}-error`} error={error} /></div>
 }
 
 export { PermissionSettingsPage }

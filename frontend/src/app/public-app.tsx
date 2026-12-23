@@ -11,7 +11,6 @@ import { BrandOperationalLandingRoute } from "@/features/auth/components/brand-o
 import { OwnerProtectedRoute } from "@/features/owner-admin/components/owner-protected-route"
 
 const SignInPage = lazy(() => import("@/features/auth/pages/sign-in-page").then((module) => ({ default: module.SignInPage })))
-const OwnerPlatformPage = lazy(() => import("@/features/owner-admin/pages/owner-platform-page").then((module) => ({ default: module.OwnerPlatformPage })))
 const OwnerDashboardPage = lazy(() => import("@/features/owner-admin/pages/owner-dashboard-page").then((module) => ({ default: module.OwnerDashboardPage })))
 const PermissionSettingsPage = lazy(() => import("@/features/owner-admin/pages/permission-settings-page").then((module) => ({ default: module.PermissionSettingsPage })))
 const OwnerSignInPage = lazy(() => import("@/features/owner-admin/pages/owner-sign-in-page").then((module) => ({ default: module.OwnerSignInPage })))
@@ -34,6 +33,8 @@ const OwnerNotificationsPage = lazy(() => import("@/features/owner-admin/pages/o
 const OwnerCatalogPage = lazy(() => import("@/features/owner-admin/pages/owner-catalog-page").then((module) => ({ default: module.OwnerCatalogPage })))
 const OwnerCustomersPage = lazy(() => import("@/features/owner-admin/pages/owner-customers-page").then((module) => ({ default: module.OwnerCustomersPage })))
 const OwnerInventoryPage = lazy(() => import("@/features/owner-admin/pages/owner-inventory-page").then((module) => ({ default: module.OwnerInventoryPage })))
+const OwnerBranchesPage = lazy(() => import("@/features/owner-admin/pages/owner-branches-page").then((module) => ({ default: module.OwnerBranchesPage })))
+const OwnerEmployeesPage = lazy(() => import("@/features/owner-admin/pages/owner-employees-page").then((module) => ({ default: module.OwnerEmployeesPage })))
 const InventoryPage = lazy(() => import("@/features/inventory/pages/inventory-page").then((module) => ({ default: module.InventoryPage })))
 
 function suspended(element: React.ReactNode) { return <Suspense fallback={<PageLoading />}>{element}</Suspense> }
@@ -53,7 +54,9 @@ function PublicApp() {
     <Route element={<OwnerProtectedRoute />}>
       <Route path="/owner/dashboard" element={suspended(<OwnerDashboardPage />)} />
       <Route path="/owner/menu" element={suspended(<OwnerCatalogPage />)} />
-      <Route path="/owner/administration" element={suspended(<OwnerPlatformPage />)} />
+      <Route path="/owner/administration" element={<Navigate to="/owner/branches" replace />} />
+      <Route path="/owner/branches" element={suspended(<OwnerBranchesPage />)} />
+      <Route path="/owner/employees" element={suspended(<OwnerEmployeesPage />)} />
       <Route path="/owner/settings/permissions" element={suspended(<PermissionSettingsPage />)} />
       <Route path="/owner/growth" element={suspended(<OwnerGrowthPage />)} />
       <Route path="/owner/notifications" element={suspended(<OwnerNotificationsPage />)} />

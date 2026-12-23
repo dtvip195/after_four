@@ -32,10 +32,10 @@ test("Dashboard có navigation, làm mới và không overflow ở desktop/table
     await page.goto("/owner/dashboard")
     await expect(page.getByRole("heading", { name: "Tổng quan After four" })).toBeVisible()
     if (viewport.width >= 1024) {
-      await expect(page.getByRole("link", { name: /^Thương hiệu$/ }).last()).toHaveAttribute("href", "/owner/administration")
+      await expect(page.getByRole("link", { name: /^Thương hiệu$/ }).last()).toHaveAttribute("href", "/owner/branches")
     } else {
       await page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" }).click()
-      await expect(page.getByRole("dialog").getByRole("link", { name: "Thương hiệu" })).toHaveAttribute("href", "/owner/administration")
+      await expect(page.getByRole("dialog").getByRole("link", { name: "Thương hiệu" })).toHaveAttribute("href", "/owner/branches")
       await page.keyboard.press("Escape")
     }
     if (viewport.width >= 1024) {

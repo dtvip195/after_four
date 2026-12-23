@@ -21,6 +21,10 @@ module BrandManagement
         def transition_branch(brand_id:, id:, status:, expected_version: nil)
           raise NotImplementedError
         end
+
+        def update_branch(brand_id:, id:, name:, timezone_name:, expected_version:)
+          raise NotImplementedError
+        end
       end
     end
   end

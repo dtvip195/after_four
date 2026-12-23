@@ -6,10 +6,10 @@ module Api
       before_action { response.headers["Cache-Control"] = "no-store" }
       before_action :authenticate_owner!
       before_action :require_owner_same_origin!, only: %i[
-        create_branch transition_branch create_account transition_account
+        create_branch update_branch transition_branch create_account transition_account
       ]
       before_action :verify_owner_csrf!, only: %i[
-        create_branch transition_branch create_account transition_account
+        create_branch update_branch transition_branch create_account transition_account
       ]
 
       def list_branches
@@ -37,6 +37,20 @@ module Api
           context: current_owner_context,
           id: params[:id],
           status: params[:status],
+          expected_version: version
+        ))
+      end
+
+      def update_branch
+        version = expected_version
+        return unless version
+
+        render_result(branches.call(
+          operation: :update_branch,
+          context: current_owner_context,
+          id: params[:id],
+          name: params[:name],
+          timezone_name: params[:timezone_name],
           expected_version: version
         ))
       end

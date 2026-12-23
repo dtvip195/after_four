@@ -146,6 +146,7 @@ controllers:
     actions:
       list_branches: { authentication: owner_session, scope: true }
       create_branch: { authentication: owner_session, scope: false }
+      update_branch: { authentication: owner_session, scope: false }
       transition_branch: { authentication: owner_session, scope: false }
       list_accounts: { authentication: owner_session, scope: true }
       create_account: { authentication: owner_session, scope: false }

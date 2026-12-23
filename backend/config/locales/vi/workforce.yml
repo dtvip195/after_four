@@ -2,6 +2,9 @@ vi:
   workforce:
     errors:
       workforce_account_creation_failed: Không thể tạo tài khoản. Vui lòng kiểm tra thông tin và thử lại.
+      account_form_invalid: Vui lòng kiểm tra mã tài khoản, tên tài khoản và hai lần nhập mật khẩu.
+      account_data_invalid: Dữ liệu tài khoản không hợp lệ.
+      account_status_update_failed: Không thể thay đổi trạng thái tài khoản. Vui lòng tải lại và thử lại.
       workforce_invitation_acceptance_failed: Không thể chấp nhận lời mời. Vui lòng thử lại.
       workforce_invitation_creation_failed: Không thể tạo lời mời trong phạm vi được ủy quyền. Vui lòng thử lại.
       workforce_recovery_failed: Không thể khôi phục tài khoản. Vui lòng thử lại.
@@ -23,9 +26,12 @@ vi:
       recovery_failed_title: Khôi phục không thành công
     success:
       account_created: Tạo tài khoản thành công. Hãy gán tài khoản vào chi nhánh trong Cài đặt quyền.
+      account_created_owner: Tạo tài khoản thành công. Hãy mở chi tiết tài khoản để phân công chi nhánh và Hồ sơ quyền.
       invitation_created: Tạo lời mời nhân viên thành công trong đúng phạm vi chi nhánh được ủy quyền.
       invitation_created_title: Tạo lời mời thành công
       account_activated: Kích hoạt tài khoản thành công
+      account_suspended: Đã tạm ngưng tài khoản.
+      account_deactivated: Đã vô hiệu hóa tài khoản.
       account_deactivated_confirmation: Tài khoản sẽ bị vô hiệu hóa và không thể đăng nhập cho đến khi được chủ sở hữu kích hoạt lại.
       password_replaced: Thay mật khẩu thành công
       recovery_token_consumed: Mã khôi phục đã hết hiệu lực và không thể sử dụng lại.

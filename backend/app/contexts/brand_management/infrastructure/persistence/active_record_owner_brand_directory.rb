@@ -63,6 +63,15 @@ module BrandManagement
           { branch: snapshot(branch) }
         end
 
+        def update_branch(brand_id:, id:, name:, timezone_name:, expected_version:)
+          branch = Branch.lock.find_by(id:, brand_id:)
+          return unless branch
+          return :stale if branch.lock_version != expected_version
+
+          branch.update!(name:, timezone_name:)
+          { branch: snapshot(branch) }
+        end
+
         private
 
         def snapshot(branch)

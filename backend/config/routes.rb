@@ -83,6 +83,7 @@ Rails.application.routes.draw do
         get "owner/dashboard", to: "owner_dashboard#show"
         get "owner/brand/branches", to: "owner_brand_management#list_branches"
         post "owner/brand/branches", to: "owner_brand_management#create_branch"
+        patch "owner/brand/branches/:id", to: "owner_brand_management#update_branch"
         patch "owner/brand/branches/:id/status", to: "owner_brand_management#transition_branch"
         get "owner/brand/accounts", to: "owner_brand_management#list_accounts"
         post "owner/brand/accounts", to: "owner_brand_management#create_account"

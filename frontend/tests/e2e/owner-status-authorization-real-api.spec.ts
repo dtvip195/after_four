@@ -15,7 +15,7 @@ async function signInOwner(page: Page, fixture: CatalogFixture) {
 
 async function confirm(page: Page, row: Locator, action: string) {
   await row.getByRole("button", { name: action, exact: true }).click()
-  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận", exact: true }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: action, exact: true }).click()
 }
 
 async function directOwnerMutationStatus(page: Page, path: string) {
@@ -41,25 +41,29 @@ test("Owner changes Branch and Manager/Staff status; Manager and Staff are read-
   page.on("pageerror", (error) => pageErrors.push(error.message))
 
   await signInOwner(page, fixture)
-  await page.goto("/owner/administration")
-  await expect(page.locator("#owner-branches").getByText("Playwright Branch", { exact: true })).toBeVisible()
+  await page.goto("/owner/branches")
+  const ownerMain = page.locator("#owner-platform-main")
+  await expect(ownerMain.getByText("Playwright Branch", { exact: true })).toBeVisible()
 
-  const branchRow = page.locator("#owner-branches").getByText("Playwright Branch", { exact: true }).locator("..").locator("..")
-  await confirm(page, branchRow, "Tạm ngưng chi nhánh")
+  const branchRow = ownerMain.locator("div.rounded-xl.border").filter({ hasText: "Playwright Branch" }).first()
+  await confirm(page, branchRow, "Tạm ngưng")
   await expect(branchRow).toContainText("Tạm ngưng")
-  await confirm(page, branchRow, "Kích hoạt chi nhánh")
+  await confirm(page, branchRow, "Kích hoạt")
   await expect(branchRow).toContainText("Đang hoạt động")
 
-  const managerRow = page.getByText("catalog-e2e-manager", { exact: true }).locator("..").locator("..")
-  await confirm(page, managerRow, "Tạm ngưng tài khoản")
+  await page.goto("/owner/employees")
+  await expect(ownerMain.getByText("catalog-e2e-manager", { exact: true })).toBeVisible()
+
+  const managerRow = ownerMain.locator("div.rounded-xl.border").filter({ hasText: "catalog-e2e-manager" }).first()
+  await confirm(page, managerRow, "Tạm ngưng")
   await expect(managerRow).toContainText("Tạm ngưng")
-  await confirm(page, managerRow, "Kích hoạt tài khoản")
+  await confirm(page, managerRow, "Kích hoạt")
   await expect(managerRow).toContainText("Đang hoạt động")
 
-  const staffRow = page.getByText("catalog-e2e-staff", { exact: true }).locator("..").locator("..")
-  await confirm(page, staffRow, "Vô hiệu hóa tài khoản")
+  const staffRow = ownerMain.locator("div.rounded-xl.border").filter({ hasText: "catalog-e2e-staff" }).first()
+  await confirm(page, staffRow, "Vô hiệu hóa")
   await expect(staffRow).toContainText("Đã vô hiệu hóa")
-  await confirm(page, staffRow, "Kích hoạt tài khoản")
+  await confirm(page, staffRow, "Kích hoạt")
   await expect(staffRow).toContainText("Đang hoạt động")
 
   for (const [username, accountId] of [
@@ -69,7 +73,7 @@ test("Owner changes Branch and Manager/Staff status; Manager and Staff are read-
     await page.context().clearCookies()
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear() })
     await signInAs(page, fixture, username)
-    await page.goto("/owner/administration")
+    await page.goto("/owner/branches")
     await expect(page).toHaveURL(/\/owner\/sign-in$/)
 
     const branchDenied = await directOwnerMutationStatus(

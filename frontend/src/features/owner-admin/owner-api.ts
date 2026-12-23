@@ -177,6 +177,15 @@ async function createOwnerBrandBranch(name: string, timezoneName: string) {
   }))
 }
 
+async function updateOwnerBrandBranch(id: string, name: string, timezoneName: string, version: number) {
+  return asRecord(await ownerRequest(`/api/v1/owner/brand/branches/${id}`, {
+    method: "PATCH",
+    csrf: true,
+    body: { name, timezone_name: timezoneName },
+    headers: { "If-Match": `"v${version}"` },
+  }))
+}
+
 async function readOwnerBrandAccounts() {
   return asRecord(await ownerRequest("/api/v1/owner/brand/accounts"))
 }
@@ -293,4 +302,4 @@ export { acceptOwnerInvitation, acceptWorkforceInvitation, clearOwnerCsrf, comma
   readOwnerDashboard,
   publishPermissionRevision, readOwnerBrandAccounts, readOwnerBrandBranches, readPermissionSettings,
   recoverWorkforceAccount, signInOwner, signOutOwner, transitionOwnerBrandAccount,
-  transitionOwnerBrandBranch, ownerRequest }
+  transitionOwnerBrandBranch, updateOwnerBrandBranch, ownerRequest }

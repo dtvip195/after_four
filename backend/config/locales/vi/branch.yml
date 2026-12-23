@@ -6,6 +6,9 @@ vi:
       branch_context_stale: Chi nhánh vận hành đã thay đổi ở phiên khác. Trạng thái mới nhất đã được tải lại.
       branch_membership_required: Tài khoản này không có quyền truy cập chi nhánh đã chọn.
       branch_creation_failed: Không thể tạo chi nhánh. Vui lòng kiểm tra thông tin và thử lại.
+      branch_data_invalid: Dữ liệu chi nhánh không hợp lệ.
+      branch_update_failed: Không thể cập nhật chi nhánh. Dữ liệu có thể đã thay đổi, hãy tải lại.
+      branch_status_update_failed: Không thể thay đổi trạng thái chi nhánh. Vui lòng tải lại và thử lại.
       branch_name_required: Vui lòng nhập tên chi nhánh.
       branch_name_invalid: Tên chi nhánh không được vượt quá 200 ký tự.
       timezone_required: Vui lòng nhập múi giờ IANA.
@@ -16,3 +19,6 @@ vi:
       branch_not_selected: Chưa chọn chi nhánh.
     success:
       created: Tạo chi nhánh trực tiếp thuộc thương hiệu thành công.
+      created_suspended: Tạo chi nhánh thành công. Chi nhánh mới bắt đầu ở trạng thái tạm ngưng.
+      updated: Đã cập nhật thông tin chi nhánh.
+      archived: Đã lưu trữ chi nhánh.
