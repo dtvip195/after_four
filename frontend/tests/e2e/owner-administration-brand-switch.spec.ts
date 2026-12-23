@@ -113,3 +113,41 @@ test("Owner Platform validates Branch and workforce input locally without API tr
   await expect(page.locator("#account-password-error")).toHaveText("Mật khẩu phải có từ 12 đến 128 ký tự.")
   expect(mutationRequests).toBe(0)
 })
+
+test("Owner sees status mutations behind Vietnamese confirmation dialogs", async ({ page }) => {
+  const mutationRequests: { path: string; body: Record<string, unknown> }[] = []
+  await page.addInitScript(() => sessionStorage.setItem("after-four.owner-csrf-token", "owner-csrf-fixture"))
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (path === "/api/v1/auth/session-availability") return route.fulfill({ json: { kind: "owner" } })
+    if (request.method() === "PATCH") {
+      mutationRequests.push({ path, body: request.postDataJSON() as Record<string, unknown> })
+      return route.fulfill({ json: { branch: { id: "branch-a", status: "suspended", version: 2 }, account: { id: "account-a", status: "suspended", version: 2 } } })
+    }
+    if (path === "/api/v1/owner/session") {
+      return route.fulfill({ json: { session: { owner_identity_id: ownerId, brand_id: brandId, selected_branch_id: null } } })
+    }
+    if (path === "/api/v1/owner/session/branches") {
+      return route.fulfill({ json: { data: { type: "owner_branch_context", id: "owner-context", attributes: { selected_branch_id: null, version: 1, role_key: "owner", capability_codes: [], branches: [] } } } })
+    }
+    if (path === "/api/v1/owner/brand/branches") {
+      return route.fulfill({ json: { branches: [{ id: "branch-a", brand_id: brandId, name: "Hội An", timezone_name: "Asia/Ho_Chi_Minh", status: "active", version: 1 }] } })
+    }
+    if (path === "/api/v1/owner/brand/accounts") {
+      return route.fulfill({ json: { accounts: [{ id: "account-a", brand_id: brandId, account_id: "staff.one", account_name: "Staff One", classification: "staff", status: "active", version: 1 }] } })
+    }
+    return route.fulfill({ status: 404, json: { error: { code: "not_found" } } })
+  })
+
+  await page.goto("/owner/administration")
+  await expect(page.getByText("Hội An", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Tạm ngưng chi nhánh" }).click()
+  await expect(page.getByRole("alertdialog")).toContainText("Tạm ngưng chi nhánh")
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận" }).click()
+  await expect.poll(() => mutationRequests.length).toBe(1)
+  expect(mutationRequests[0]).toEqual({
+    path: "/api/v1/owner/brand/branches/branch-a/status",
+    body: { status: "suspended" },
+  })
+})

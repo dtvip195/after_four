@@ -29,11 +29,15 @@ module Api
       end
 
       def transition_branch
+        version = expected_version
+        return unless version
+
         render_result(branches.call(
           operation: :transition_branch,
           context: current_owner_context,
           id: params[:id],
-          status: params[:status]
+          status: params[:status],
+          expected_version: version
         ))
       end
 
@@ -57,11 +61,15 @@ module Api
       end
 
       def transition_account
+        version = expected_version
+        return unless version
+
         render_result(accounts.call(
           operation: :transition_account,
           context: current_owner_context,
           id: params[:id],
-          status: params[:status]
+          status: params[:status],
+          expected_version: version
         ))
       end
 
@@ -81,8 +89,23 @@ module Api
         render_api_error(
           code: result.error_code,
           message: "Không thể hoàn tất yêu cầu quản lý thương hiệu.",
-          status: result.error_code == "invalid_input" ? :unprocessable_content : :forbidden
+          status: { "invalid_input" => :unprocessable_content, "conflict" => :conflict }
+            .fetch(result.error_code, :forbidden)
         )
+      end
+
+      def expected_version
+        value = request.headers["If-Match"]&.match(/\A"v(0|[1-9]\d*)"\z/)&.[](1)
+        unless value
+          render_api_error(
+            code: "invalid_input",
+            message: "Thông tin phiên bản không hợp lệ.",
+            status: :unprocessable_content
+          )
+          return
+        end
+
+        value.to_i
       end
 
       def require_owner_same_origin!

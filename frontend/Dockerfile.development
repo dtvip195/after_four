@@ -5,12 +5,13 @@ ENV NODE_ENV=development
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY frontend/package.json frontend/package-lock.json ./
+COPY packages/contracts/ /packages/contracts/
 RUN npm ci \
     && sha256sum package-lock.json | cut -d ' ' -f 1 > node_modules/.after-four-package-lock.sha256
 
-COPY . .
-COPY bin/development-entrypoint /usr/local/bin/after-four-frontend-entrypoint
+COPY frontend/ ./
+COPY frontend/bin/development-entrypoint /usr/local/bin/after-four-frontend-entrypoint
 
 RUN chmod 0755 /usr/local/bin/after-four-frontend-entrypoint
 

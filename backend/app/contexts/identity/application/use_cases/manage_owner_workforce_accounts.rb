@@ -20,6 +20,9 @@ module Identity
             brand_id: context.brand_id,
             input: normalized.freeze
           )
+          return Result.failure("conflict") if payload == :stale
+          return Result.failure("invalid_input") if payload == :invalid_transition
+
           payload ? Result.success(payload) : Result.failure("workforce_management_denied")
         rescue ArgumentError, KeyError, TypeError
           Result.failure("invalid_input")
@@ -56,8 +59,16 @@ module Identity
             raise ArgumentError unless Contracts::SafeFailureReference.valid_value?(id)
             raise ArgumentError unless %w[active suspended deactivated].include?(status)
 
-            { id:, status: }
+            expected_version = normalize_expected_version(input[:expected_version])
+            { id:, status:, expected_version: }
           end
+        end
+
+        def normalize_expected_version(value)
+          return if value.nil?
+          raise ArgumentError unless value.is_a?(Integer) && value >= 0
+
+          value
         end
       end
     end

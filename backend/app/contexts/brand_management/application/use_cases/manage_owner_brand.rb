@@ -26,6 +26,9 @@ module BrandManagement
             brand_id: context.brand_id,
             input: normalized
           )
+          return Result.failure("conflict") if payload == :stale
+          return Result.failure("invalid_input") if payload == :invalid_transition
+
           payload ? Result.success(payload) : Result.failure("brand_management_denied")
         rescue ArgumentError, KeyError, TypeError
           Result.failure("invalid_input")
@@ -70,10 +73,11 @@ module BrandManagement
           end
         end
 
-        def transition_branch(owner_identity_id:, brand_id:, id:, status:)
+        def transition_branch(owner_identity_id:, brand_id:, id:, status:, expected_version: nil)
           unit_of_work.call do
-            payload = repository.transition_branch(brand_id:, id:, status:)
+            payload = repository.transition_branch(brand_id:, id:, status:, expected_version:)
             next unless payload
+            next payload if payload.is_a?(Symbol)
 
             append_event!(
               owner_identity_id:,
@@ -122,8 +126,16 @@ module BrandManagement
             raise ArgumentError unless Contracts::TrustedOwnerScope::UUID_PATTERN.match?(id)
             raise ArgumentError unless %w[active suspended closed].include?(status)
 
-            { id:, status: }
+            expected_version = normalize_expected_version(input[:expected_version])
+            { id:, status:, expected_version: }
           end
+        end
+
+        def normalize_expected_version(value)
+          return if value.nil?
+          raise ArgumentError unless value.is_a?(Integer) && value >= 0
+
+          value
         end
       end
     end

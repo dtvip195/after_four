@@ -65,10 +65,14 @@ module Identity
           { account: snapshot(user) }
         end
 
-        def transition_account(owner_identity_id:, brand_id:, id:, status:)
+        def transition_account(owner_identity_id:, brand_id:, id:, status:, expected_version: nil)
           user = User.transaction do
             current = User.lock.find_by(id:, brand_id:)
             break nil unless current
+            break :stale if expected_version && current.lock_version != expected_version
+            break :invalid_transition unless Domain::Policies::WorkforceAccountLifecyclePolicy.new.transition_allowed?(
+              from: current.status, to: status
+            )
 
             if current.status != status
               transition_time = clock.call.utc
@@ -87,6 +91,7 @@ module Identity
             )
             current
           end
+          return user if user.is_a?(Symbol)
           return unless user
 
           { account: snapshot(user) }
@@ -104,6 +109,7 @@ module Identity
             account_name: user.account_name,
             classification: user.classification,
             status: user.status,
+            version: user.lock_version,
             created_at: user.created_at,
             updated_at: user.updated_at
           }
