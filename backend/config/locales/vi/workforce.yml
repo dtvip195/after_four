@@ -26,5 +26,6 @@ vi:
       invitation_created: Tạo lời mời nhân viên thành công trong đúng phạm vi chi nhánh được ủy quyền.
       invitation_created_title: Tạo lời mời thành công
       account_activated: Kích hoạt tài khoản thành công
+      account_deactivated_confirmation: Tài khoản sẽ bị vô hiệu hóa và không thể đăng nhập cho đến khi được chủ sở hữu kích hoạt lại.
       password_replaced: Thay mật khẩu thành công
       recovery_token_consumed: Mã khôi phục đã hết hiệu lực và không thể sử dụng lại.
