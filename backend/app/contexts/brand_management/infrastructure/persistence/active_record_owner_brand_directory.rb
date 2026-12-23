@@ -51,9 +51,13 @@ module BrandManagement
           { branch: snapshot(branch) }
         end
 
-        def transition_branch(brand_id:, id:, status:)
+        def transition_branch(brand_id:, id:, status:, expected_version: nil)
           branch = Branch.lock.find_by(id:, brand_id:)
           return unless branch
+          return :stale if expected_version && branch.lock_version != expected_version
+          return :invalid_transition unless Domain::Policies::DirectoryLifecyclePolicy.new.transition_allowed?(
+            from: branch.platform_status, to: status
+          )
 
           branch.update!(platform_status: status)
           { branch: snapshot(branch) }
@@ -68,6 +72,7 @@ module BrandManagement
             name: branch.name,
             timezone_name: branch.timezone_name,
             status: branch.platform_status,
+            version: branch.lock_version,
             created_at: branch.created_at,
             updated_at: branch.updated_at
           }

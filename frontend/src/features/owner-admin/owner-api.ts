@@ -201,6 +201,24 @@ async function createOwnerBrandAccount(input: {
   }))
 }
 
+async function transitionOwnerBrandBranch(id: string, status: "active" | "suspended" | "closed", version: number) {
+  return asRecord(await ownerRequest(`/api/v1/owner/brand/branches/${id}/status`, {
+    method: "PATCH",
+    csrf: true,
+    body: { status },
+    headers: { "If-Match": `"v${version}"` },
+  }))
+}
+
+async function transitionOwnerBrandAccount(id: string, status: "active" | "suspended" | "deactivated", version: number) {
+  return asRecord(await ownerRequest(`/api/v1/owner/brand/accounts/${id}/status`, {
+    method: "PATCH",
+    csrf: true,
+    body: { status },
+    headers: { "If-Match": `"v${version}"` },
+  }))
+}
+
 async function readPermissionSettings() {
   const [catalogue, profiles, directory, assignments] = await Promise.all([
     ownerRequest("/api/v1/owner/settings/permissions/catalogue"),
@@ -274,4 +292,5 @@ export { acceptOwnerInvitation, acceptWorkforceInvitation, clearOwnerCsrf, comma
   readOwnerBranchContext, selectOwnerBranch,
   readOwnerDashboard,
   publishPermissionRevision, readOwnerBrandAccounts, readOwnerBrandBranches, readPermissionSettings,
-  recoverWorkforceAccount, signInOwner, signOutOwner, ownerRequest }
+  recoverWorkforceAccount, signInOwner, signOutOwner, transitionOwnerBrandAccount,
+  transitionOwnerBrandBranch, ownerRequest }

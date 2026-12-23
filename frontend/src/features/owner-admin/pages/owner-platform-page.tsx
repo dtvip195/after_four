@@ -10,12 +10,15 @@ import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-v
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { OwnerPlatformShell } from "@/features/owner-admin/components/owner-platform-shell"
+import { ConfirmCommandButton } from "@/features/pos/components/confirm-command-button"
 import { operationalStatusLabel } from "@/lib/operational-status"
 import {
   createOwnerBrandAccount,
   createOwnerBrandBranch,
   readOwnerBrandAccounts,
   readOwnerBrandBranches,
+  transitionOwnerBrandAccount,
+  transitionOwnerBrandBranch,
 } from "@/features/owner-admin/owner-api"
 import { asRecord } from "@/lib/representation"
 import { timezoneLabel } from "@/features/owner-admin/lib/owner-dashboard-model"
@@ -41,6 +44,10 @@ function rows(value: unknown): Row[] {
 
 function text(value: unknown) {
   return typeof value === "string" ? value : "—"
+}
+
+function version(value: unknown) {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null
 }
 
 function OwnerPlatformPage() {
@@ -123,6 +130,40 @@ function OwnerPlatformPage() {
     } finally { setBusy(false) }
   }
 
+  async function changeBranchStatus(branch: Row, status: "active" | "suspended") {
+    const id = text(branch.id)
+    const currentVersion = version(branch.version)
+    if (id === "—" || currentVersion === null) {
+      setError(messages.common.errors.invalid_response)
+      return
+    }
+    setBusy(true); setError(null); setMessage(null)
+    try {
+      await transitionOwnerBrandBranch(id, status, currentVersion)
+      setMessage(status === "active" ? messages.brand.success.branch_activated : messages.brand.success.branch_suspended)
+      await load()
+    } catch (caught: unknown) {
+      setError(ownerErrorMessage(caught, messages.common.errors.request_failed))
+    } finally { setBusy(false) }
+  }
+
+  async function changeAccountStatus(account: Row, status: "active" | "suspended" | "deactivated") {
+    const id = text(account.id)
+    const currentVersion = version(account.version)
+    if (id === "—" || currentVersion === null) {
+      setError(messages.common.errors.invalid_response)
+      return
+    }
+    setBusy(true); setError(null); setMessage(null)
+    try {
+      await transitionOwnerBrandAccount(id, status, currentVersion)
+      setMessage(status === "active" ? messages.workforce.success.account_activated : messages.common.success.updated)
+      await load()
+    } catch (caught: unknown) {
+      setError(ownerErrorMessage(caught, messages.common.errors.request_failed))
+    } finally { setBusy(false) }
+  }
+
   function clearBranchError(field: BranchField) {
     setBranchFieldErrors((current) => {
       const next = { ...current }
@@ -157,7 +198,7 @@ function OwnerPlatformPage() {
             <TimezoneField id={branchFieldIds.timezone} value={timezoneName} error={branchFieldErrors.timezone} onChange={(value) => { setTimezoneName(value); clearBranchError("timezone") }} />
             <Button className="sm:col-span-2" disabled={busy}><Plus />Tạo chi nhánh</Button>
           </form>
-          <div className="space-y-2">{branches.map((branch) => <div key={text(branch.id)} className="flex items-center justify-between rounded-lg border p-3"><div><p className="font-medium">{text(branch.name)}</p><p className="text-xs text-muted-foreground">{timezoneLabel(text(branch.timezone_name))}</p></div><Badge variant="secondary">{operationalStatusLabel(text(branch.status))}</Badge></div>)}</div>
+          <div className="space-y-2">{branches.map((branch) => <div key={text(branch.id)} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"><div><p className="font-medium">{text(branch.name)}</p><p className="text-xs text-muted-foreground">{timezoneLabel(text(branch.timezone_name))}</p></div><div className="flex flex-wrap items-center justify-end gap-2"><Badge variant="secondary">{operationalStatusLabel(text(branch.status))}</Badge>{text(branch.status) === "active" && <ConfirmCommandButton confirmLabel="Xác nhận" description="Chi nhánh sẽ tạm ngưng và không thể tiếp tục vận hành cho đến khi được kích hoạt lại." disabled={busy} onConfirm={() => { void changeBranchStatus(branch, "suspended") }} title="Tạm ngưng chi nhánh" variant="destructive">Tạm ngưng chi nhánh</ConfirmCommandButton>}{text(branch.status) === "suspended" && <ConfirmCommandButton confirmLabel="Xác nhận" description="Chi nhánh sẽ được kích hoạt để tiếp tục vận hành trong thương hiệu hiện tại." disabled={busy} onConfirm={() => { void changeBranchStatus(branch, "active") }} title="Kích hoạt chi nhánh">Kích hoạt chi nhánh</ConfirmCommandButton>}</div></div>)}</div>
         </CardContent>
       </Card>
 
@@ -174,7 +215,7 @@ function OwnerPlatformPage() {
             <ValidatedField id={accountFieldIds.passwordConfirmation} label="Xác nhận mật khẩu" type="password" autoComplete="new-password" value={passwordConfirmation} error={accountFieldErrors.passwordConfirmation} onChange={(value) => { setPasswordConfirmation(value); clearAccountError("passwordConfirmation") }} />
             <Button className="sm:col-span-2" disabled={busy}><Plus />Tạo tài khoản</Button>
           </form>
-          <div className="space-y-2">{accounts.map((account) => <div key={text(account.id)} className="flex items-center justify-between rounded-lg border p-3"><div><p className="font-medium">{text(account.account_name)}</p><p className="font-mono text-xs text-muted-foreground">{text(account.account_id)}</p></div><div className="flex gap-2"><Badge variant="outline">{text(account.classification) === "manager" ? "Quản lý" : "Nhân viên"}</Badge><Badge variant="secondary">{operationalStatusLabel(text(account.status))}</Badge></div></div>)}</div>
+          <div className="space-y-2">{accounts.map((account) => <div key={text(account.id)} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"><div><p className="font-medium">{text(account.account_name)}</p><p className="font-mono text-xs text-muted-foreground">{text(account.account_id)}</p></div><div className="flex flex-wrap items-center justify-end gap-2"><Badge variant="outline">{text(account.classification) === "manager" ? "Quản lý" : "Nhân viên"}</Badge><Badge variant="secondary">{operationalStatusLabel(text(account.status))}</Badge>{text(account.status) === "active" && <ConfirmCommandButton confirmLabel="Xác nhận" description="Tài khoản sẽ tạm ngưng và mọi phiên đăng nhập đang hoạt động sẽ bị thu hồi." disabled={busy} onConfirm={() => { void changeAccountStatus(account, "suspended") }} title="Tạm ngưng tài khoản" variant="destructive">Tạm ngưng tài khoản</ConfirmCommandButton>}{(text(account.status) === "active" || text(account.status) === "suspended") && <ConfirmCommandButton confirmLabel="Xác nhận" description={messages.workforce.success.account_deactivated_confirmation} disabled={busy} onConfirm={() => { void changeAccountStatus(account, "deactivated") }} title="Vô hiệu hóa tài khoản" variant="destructive">Vô hiệu hóa tài khoản</ConfirmCommandButton>}{(text(account.status) === "suspended" || text(account.status) === "deactivated") && <ConfirmCommandButton confirmLabel="Xác nhận" description="Tài khoản sẽ được kích hoạt và có thể truy cập theo quyền được phân công." disabled={busy} onConfirm={() => { void changeAccountStatus(account, "active") }} title="Kích hoạt tài khoản">Kích hoạt tài khoản</ConfirmCommandButton>}</div></div>)}</div>
         </CardContent>
       </Card>
     </div>

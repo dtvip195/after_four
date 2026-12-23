@@ -9,6 +9,7 @@ const statusPresentation: Record<string, { label: string; className: string }> =
   confirmed: { label: "Đã xác nhận", className: "border-information-foreground/20 bg-information text-information-foreground" },
   configuring: { label: "Đang cấu hình", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
   configuration_required: { label: "Cần cấu hình", className: "border-warning-foreground/20 bg-warning text-warning-foreground" },
+  deactivated: { label: "Đã vô hiệu hóa", className: "border-error-foreground/20 bg-error text-error-foreground" },
   draft: { label: "Nháp", className: "border-border bg-muted text-muted-foreground" },
   dispatched: { label: "Đã chuyển pha chế", className: "border-information-foreground/20 bg-information text-information-foreground" },
   expired: { label: "Hết hạn", className: "border-error-foreground/20 bg-error text-error-foreground" },
