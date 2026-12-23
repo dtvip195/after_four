@@ -27,7 +27,7 @@ type AccountStatus = "active" | "suspended" | "deactivated"
 type Settings = Awaited<ReturnType<typeof readPermissionSettings>>
 
 function rows(value: unknown): Row[] { return Array.isArray(value) ? value.map(asRecord) : [] }
-function text(value: unknown) { return typeof value === "string" ? value : "—" }
+function text(value: unknown) { return typeof value === "string" || typeof value === "number" ? String(value) : "—" }
 function version(value: unknown) { return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null }
 
 function OwnerEmployeesPage() {
