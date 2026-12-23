@@ -54,6 +54,12 @@ RSpec.describe "Owner Employee Directory", type: :request do
       display_name: name,
       phone: "0901234567",
       national_id: "012345678901",
+      date_of_birth: "1992-04-15",
+      gender: "female",
+      address: "12 Nguyễn Huệ",
+      province_city: "Thành phố Hồ Chí Minh",
+      district: "Quận 1",
+      ward: "Phường Bến Nghé",
       note: "Ghi chú kiểm thử",
       employee_type: "manager",
       status: "active",
@@ -81,6 +87,10 @@ RSpec.describe "Owner Employee Directory", type: :request do
       brand_id: brand.id, employee_code: "directory.employee", display_name: "Directory Employee",
       employee_type: "manager", status: "active", phone: "0901234567", national_id: "012345678901"
     )
+    expect(employee).to have_attributes(
+      date_of_birth: Date.new(1992, 4, 15), gender: "female", address: "12 Nguyễn Huệ",
+      province_city: "Thành phố Hồ Chí Minh", district: "Quận 1", ward: "Phường Bến Nghé"
+    )
     expect(AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord.where(user_id: user.id, status: "active").count).to eq(2)
     orphan = Workforce::Infrastructure::Persistence::EmployeeRecord.create!(
       brand_id: brand.id, employee_code: "directory.orphan", display_name: "Hồ sơ chưa cấp tài khoản",
@@ -98,6 +108,12 @@ RSpec.describe "Owner Employee Directory", type: :request do
       "display_name" => "Directory Employee",
       "phone" => "0901234567",
       "national_id" => "012345678901",
+      "date_of_birth" => "1992-04-15",
+      "gender" => "female",
+      "address" => "12 Nguyễn Huệ",
+      "province_city" => "Thành phố Hồ Chí Minh",
+      "district" => "Quận 1",
+      "ward" => "Phường Bến Nghé",
       "employee_type" => "manager",
       "status" => "active"
     )
@@ -119,6 +135,16 @@ RSpec.describe "Owner Employee Directory", type: :request do
     expect(response.parsed_body.dig("error", "code")).to eq("employee_conflict")
     expect(employee.reload.display_name).to eq("Updated Employee")
     expect(Platform::Administration::Infrastructure::Persistence::EventRecord.where(action: "identity.workforce_employee.updated").exists?).to be(true)
+  end
+
+  it "rejects a future date of birth without creating an employee" do
+    post "/api/v1/owner/brand/employees",
+      params: employee_params.merge(date_of_birth: (Date.current + 1.day).iso8601),
+      headers: owner_headers, as: :json
+
+    expect(response).to have_http_status(:unprocessable_entity), response.body
+    expect(response.parsed_body.dig("error", "code")).to eq("employee_invalid_input")
+    expect(Identity::Infrastructure::Persistence::UserRecord.find_by(username: "directory.employee")).to be_nil
   end
 
   it "keeps the directory Brand-scoped and rejects a cross-Brand assignment" do

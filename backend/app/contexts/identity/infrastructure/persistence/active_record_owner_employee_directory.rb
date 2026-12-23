@@ -74,6 +74,12 @@ module Identity
               display_name: input.fetch(:display_name),
               phone: input[:phone],
               national_id: input[:national_id],
+              date_of_birth: input[:date_of_birth],
+              gender: input[:gender],
+              address: input[:address],
+              province_city: input[:province_city],
+              district: input[:district],
+              ward: input[:ward],
               note: input[:note],
               employee_type: input.fetch(:employee_type),
               status: input.fetch(:status)
@@ -109,7 +115,8 @@ module Identity
         end
 
         def update_employee(owner_identity_id:, owner_assignment:, brand_id:, id:, expected_version:,
-          employee_code:, display_name:, phone:, national_id:, note:, employee_type:, status:, assignments:)
+          employee_code:, display_name:, phone:, national_id:, date_of_birth:, gender:, address:,
+          province_city:, district:, ward:, note:, employee_type:, status:, assignments:)
           User.transaction do
             employee, user = lock_employee_and_user!(brand_id:, id:, owner_assignment:)
             return unless employee && user
@@ -117,8 +124,17 @@ module Identity
             return :invalid_transition unless lifecycle_allowed?(user.status, status)
 
             validate_assignments!(brand_id:, employee_type:, assignments:)
+            changed_fields = employee.attributes.slice(
+              "employee_code", "display_name", "phone", "national_id", "date_of_birth", "gender",
+              "address", "province_city", "district", "ward", "note", "employee_type", "status"
+            ).each_with_object([]) do |(field, current), changed|
+              changed << field if current != employee_value(field, employee_code:, display_name:, phone:,
+                national_id:, date_of_birth:, gender:, address:, province_city:, district:, ward:, note:,
+                employee_type:, status:)
+            end
             employee.update!(
-              employee_code:, display_name:, phone:, national_id:, note:, employee_type:, status:
+              employee_code:, display_name:, phone:, national_id:, date_of_birth:, gender:, address:,
+              province_city:, district:, ward:, note:, employee_type:, status:
             )
             user.update!(
               account_name: display_name,
@@ -132,7 +148,8 @@ module Identity
             )
             append_event!(
               owner_identity_id:, action: "identity.workforce_employee.updated",
-              target_id: employee.id, metadata: { brand_id:, user_id: user.id, status: }
+              target_id: employee.id,
+              metadata: { brand_id:, user_id: user.id, status:, changed_fields: }
             )
             snapshot(user:, employee:, memberships: memberships_for([ user.id ], brand_id:).fetch(user.id, []),
               branches: branch_record.where(brand_id:).index_by { |branch| branch.id.to_s })
@@ -254,6 +271,12 @@ module Identity
             display_name: employee&.display_name || user&.account_name,
             phone: employee&.phone,
             national_id: employee&.national_id,
+            date_of_birth: employee&.date_of_birth&.iso8601,
+            gender: employee&.gender,
+            address: employee&.address,
+            province_city: employee&.province_city,
+            district: employee&.district,
+            ward: employee&.ward,
             note: employee&.note,
             employee_type: employee&.employee_type || user&.classification,
             status: profile_status,
@@ -316,6 +339,25 @@ module Identity
         end
 
         def now = clock.call
+
+        def employee_value(field, employee_code:, display_name:, phone:, national_id:, date_of_birth:, gender:,
+          address:, province_city:, district:, ward:, note:, employee_type:, status:)
+          {
+            "employee_code" => employee_code,
+            "display_name" => display_name,
+            "phone" => phone,
+            "national_id" => national_id,
+            "date_of_birth" => date_of_birth,
+            "gender" => gender,
+            "address" => address,
+            "province_city" => province_city,
+            "district" => district,
+            "ward" => ward,
+            "note" => note,
+            "employee_type" => employee_type,
+            "status" => status
+          }.fetch(field)
+        end
       end
     end
   end

@@ -63,6 +63,12 @@ module Identity
           display_name = input.fetch(:display_name).to_s.strip.first(120)
           phone = optional_text(input[:phone], 20)
           national_id = optional_text(input[:national_id], 24)
+          date_of_birth = optional_date(input[:date_of_birth])
+          gender = optional_enum(input[:gender], %w[male female other])
+          address = optional_text(input[:address], 500)
+          province_city = optional_text(input[:province_city], 100)
+          district = optional_text(input[:district], 100)
+          ward = optional_text(input[:ward], 100)
           note = optional_text(input[:note], 500)
           employee_type = input.fetch(:employee_type).to_s
           status = (input[:status] || "active").to_s
@@ -78,6 +84,12 @@ module Identity
             display_name:,
             phone:,
             national_id:,
+            date_of_birth:,
+            gender:,
+            address:,
+            province_city:,
+            district:,
+            ward:,
             note:,
             employee_type:,
             status:,
@@ -111,6 +123,23 @@ module Identity
 
           normalized = value.to_s.strip.first(maximum)
           normalized.empty? ? nil : normalized
+        end
+
+        def optional_date(value)
+          return nil if value.nil? || value.to_s.strip.empty?
+
+          Date.iso8601(value.to_s)
+        rescue Date::Error
+          raise ArgumentError
+        end
+
+        def optional_enum(value, allowed)
+          return nil if value.nil? || value.to_s.strip.empty?
+
+          normalized = value.to_s
+          raise ArgumentError unless allowed.include?(normalized)
+
+          normalized
         end
 
         def normalize_expected_version(value)
