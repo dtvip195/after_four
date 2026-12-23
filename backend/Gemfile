@@ -50,7 +50,7 @@ gem "sidekiq", "~> 8.1.7"
 gem "tzinfo-data", platforms: %i[ windows jruby ]
 
 # Reduces boot times through caching; required in config/boot.rb
-gem "bootsnap", "~> 1.26.1", require: false
+gem "bootsnap", "~> 1.27.1", require: false
 
 # Use Rack CORS for handling Cross-Origin Resource Sharing (CORS), making cross-origin Ajax possible
 # gem "rack-cors"
