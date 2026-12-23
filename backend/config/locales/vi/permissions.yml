@@ -10,6 +10,7 @@ vi:
       assignment_account_required: Vui lòng chọn tài khoản.
       assignment_branch_required: Vui lòng chọn chi nhánh.
       assignment_revision_required: Vui lòng chọn Hồ sơ quyền đã xuất bản.
+      assignment_selection_required: Vui lòng chọn chi nhánh và Hồ sơ quyền đã xuất bản.
     success:
       profile_created: Tạo Hồ sơ quyền thành công.
       profile_updated: Cập nhật Hồ sơ quyền thành công.

@@ -157,6 +157,32 @@ RSpec.describe "Owner Brand management and Permission Settings", type: :request 
       .to eq(0)
   end
 
+  it "updates a same-Brand Branch with optimistic concurrency control" do
+    branch_record = create(:branch_record, brand:, name: "Chi nhánh cũ", timezone_name: "UTC", platform_status: "suspended")
+    version = branch_record.lock_version
+
+    patch "/api/v1/owner/brand/branches/#{branch_record.id}",
+      params: { name: "Chi nhánh mới", timezone_name: "Asia/Ho_Chi_Minh" },
+      headers: owner_headers.merge("If-Match" => %Q("v#{version}")),
+      as: :json
+
+    expect(response).to have_http_status(:ok), response.body
+    expect(response.parsed_body.fetch("branch")).to include(
+      "name" => "Chi nhánh mới",
+      "timezone_name" => "Asia/Ho_Chi_Minh",
+      "version" => version + 1
+    )
+
+    patch "/api/v1/owner/brand/branches/#{branch_record.id}",
+      params: { name: "Không được ghi đè", timezone_name: "UTC" },
+      headers: owner_headers.merge("If-Match" => %Q("v#{version}")),
+      as: :json
+
+    expect(response).to have_http_status(:conflict), response.body
+    expect(response.parsed_body.dig("error", "code")).to eq("conflict")
+    expect(branch_record.reload).to have_attributes(name: "Chi nhánh mới", timezone_name: "Asia/Ho_Chi_Minh")
+  end
+
   it "lists only accounts belonging to the authenticated Owner Brand" do
     own_account = create(:identity_user_record, brand_id: brand.id, username: "owner-query-account")
     foreign_brand = create(:brand_record)

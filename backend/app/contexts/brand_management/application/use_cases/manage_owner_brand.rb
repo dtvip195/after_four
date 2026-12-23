@@ -3,7 +3,7 @@ module BrandManagement
     module UseCases
       class ManageOwnerBrand
         Result = Contracts::OwnerBrandManagementResult
-        OPERATIONS = %i[list_branches create_branch transition_branch].freeze
+        OPERATIONS = %i[list_branches create_branch update_branch transition_branch].freeze
 
         def initialize(repository:, unit_of_work:, onboarding_registrar:, audit_log:,
           clock: -> { Time.current }, id_generator: -> { SecureRandom.uuid })
@@ -47,6 +47,8 @@ module BrandManagement
             repository.list_branches(brand_id:)
           when :create_branch
             create_branch(owner_identity_id:, brand_id:, **input)
+          when :update_branch
+            update_branch(owner_identity_id:, brand_id:, **input)
           when :transition_branch
             transition_branch(owner_identity_id:, brand_id:, **input)
           end
@@ -84,6 +86,24 @@ module BrandManagement
               action: "brand_management.branch.status_changed",
               target_id: payload.fetch(:branch).fetch(:id),
               metadata: { brand_id:, status: }
+            )
+            payload
+          end
+        end
+
+        def update_branch(owner_identity_id:, brand_id:, id:, name:, timezone_name:, expected_version:)
+          unit_of_work.call do
+            payload = repository.update_branch(
+              brand_id:, id:, name:, timezone_name:, expected_version:
+            )
+            next payload if payload.is_a?(Symbol)
+            next unless payload
+
+            append_event!(
+              owner_identity_id:,
+              action: "brand_management.branch.updated",
+              target_id: payload.fetch(:branch).fetch(:id),
+              metadata: { brand_id: }
             )
             payload
           end
@@ -128,6 +148,15 @@ module BrandManagement
 
             expected_version = normalize_expected_version(input[:expected_version])
             { id:, status:, expected_version: }
+          when :update_branch
+            id = input.fetch(:id).to_s
+            name = input.fetch(:name).to_s.strip.first(200)
+            timezone = input.fetch(:timezone_name).to_s.strip.first(100)
+            raise ArgumentError unless Contracts::TrustedOwnerScope::UUID_PATTERN.match?(id)
+            raise ArgumentError if name.empty? || timezone.empty?
+
+            expected_version = normalize_expected_version(input.fetch(:expected_version))
+            { id:, name:, timezone_name: timezone, expected_version: }
           end
         end
 

@@ -151,6 +151,11 @@ route_evidence:
         id: m1.api.v1.owner_brand_management.create_branch.unauthenticated
         example: M1 evidence m1.api.v1.owner_brand_management.create_branch.unauthenticated
           [api/v1/owner_brand_management#create_branch]
+    api/v1/owner_brand_management#update_branch:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.update_branch.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.update_branch.unauthenticated
+          [api/v1/owner_brand_management#update_branch]
     api/v1/owner_brand_management#transition_branch:
       unauthenticated:
         id: m1.api.v1.owner_brand_management.transition_branch.unauthenticated

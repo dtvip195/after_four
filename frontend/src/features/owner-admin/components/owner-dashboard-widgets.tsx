@@ -102,7 +102,7 @@ function OwnerDashboardSummary({ data }: { data: OwnerDashboardData }) {
           <SummaryBar label="Đang hoạt động" value={data.branches.active} total={data.branches.total} percentage={(data.branches.active / branchTotal) * 100} tone="bg-primary" />
           <SummaryBar label="Tạm ngưng" value={data.branches.suspended} total={data.branches.total} percentage={(data.branches.suspended / branchTotal) * 100} tone="bg-warning-foreground" />
           <SummaryBar label="Đã đóng" value={data.branches.closed} total={data.branches.total} percentage={(data.branches.closed / branchTotal) * 100} tone="bg-muted-foreground" />
-          {data.branches.total === 0 && <InlineEmptyState text="Chưa có chi nhánh để hiển thị trạng thái." href="/owner/administration" action="Tạo chi nhánh" />}
+          {data.branches.total === 0 && <InlineEmptyState text="Chưa có chi nhánh để hiển thị trạng thái." href="/owner/branches" action="Tạo chi nhánh" />}
         </CardContent>
       </Card>
 
@@ -189,7 +189,7 @@ function OwnerDashboardBranches({ data }: { data: OwnerDashboardData }) {
             <CardDescription className="mt-1">Các điểm bán thuộc phạm vi quản trị của chủ sở hữu.</CardDescription>
           </div>
           <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex">
-            <Link to="/owner/administration">Quản lý <ArrowRight aria-hidden="true" /></Link>
+            <Link to="/owner/branches">Quản lý <ArrowRight aria-hidden="true" /></Link>
           </Button>
         </div>
       </CardHeader>
@@ -208,7 +208,7 @@ function OwnerDashboardBranches({ data }: { data: OwnerDashboardData }) {
             ))}
           </div>
         ) : (
-          <EmptyPanel icon={Building2} title="Chưa có chi nhánh" description="Tạo chi nhánh đầu tiên để bắt đầu thiết lập vận hành cho thương hiệu." actionHref="/owner/administration" actionLabel="Mở quản trị thương hiệu" />
+          <EmptyPanel icon={Building2} title="Chưa có chi nhánh" description="Tạo chi nhánh đầu tiên để bắt đầu thiết lập vận hành cho thương hiệu." actionHref="/owner/branches" actionLabel="Mở quản trị thương hiệu" />
         )}
       </CardContent>
     </Card>
@@ -231,7 +231,7 @@ function OwnerDashboardRecentActivity() {
 
 function OwnerDashboardQuickActions() {
   const actions = [
-    { title: "Thương hiệu", description: "Thiết lập chi nhánh và tài khoản nhân sự.", href: "/owner/administration", icon: Building2 },
+    { title: "Thương hiệu", description: "Thiết lập chi nhánh và tài khoản nhân sự.", href: "/owner/branches", icon: Building2 },
     { title: "Cài đặt quyền", description: "Kiểm tra hồ sơ quyền và phân công hiện tại.", href: "/owner/settings/permissions", icon: KeyRound },
     { title: "Theo dõi tăng trưởng", description: "Xem tiến độ hoàn thiện của thương hiệu.", href: "/owner/growth", icon: ChartNoAxesCombined },
   ]

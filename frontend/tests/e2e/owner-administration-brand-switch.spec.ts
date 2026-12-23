@@ -37,6 +37,10 @@ test("Owner Platform is bound to the session Brand and exposes no Brand switch",
       ] } })
       return
     }
+    if (path === "/api/v1/owner/settings/permissions/catalogue") return route.fulfill({ json: { capabilities: {}, report_categories: [], period_scopes: [], branch_scopes: [] } })
+    if (path === "/api/v1/owner/settings/permissions/profiles") return route.fulfill({ json: { profiles: [] } })
+    if (path === "/api/v1/owner/settings/permissions/directory") return route.fulfill({ json: { accounts: [], branches: [], published_revisions: [] } })
+    if (path === "/api/v1/owner/settings/permissions/assignments") return route.fulfill({ json: { assignments: [] } })
     if (path === "/api/v1/platform/root/session" || path === "/api/v1/auth/session") {
       await route.fulfill({ status: 401, json: { error: { code: "authentication_required" } } })
       return
@@ -44,10 +48,11 @@ test("Owner Platform is bound to the session Brand and exposes no Brand switch",
     await route.fulfill({ status: 404, json: { error: { code: "not_found" } } })
   })
 
-  await page.goto("/owner/administration")
+  await page.goto("/owner/branches")
   await expect(page.getByText("After four", { exact: true }).first()).toBeVisible()
   await expect(page.getByText(brandId, { exact: true })).toHaveCount(0)
   await expect(page.getByText("Hội An", { exact: true })).toBeVisible()
+  await page.goto("/owner/employees")
   await expect(page.getByText("Staff One", { exact: true })).toBeVisible()
   await expect(page.getByLabel("Thương hiệu", { exact: true })).toHaveCount(0)
   expect(branchReads).toBeGreaterThan(0)
@@ -93,24 +98,24 @@ test("Owner Platform validates Branch and workforce input locally without API tr
       await route.fulfill({ json: { accounts: [] } })
       return
     }
+    if (path === "/api/v1/owner/settings/permissions/catalogue") return route.fulfill({ json: { capabilities: {}, report_categories: [], period_scopes: [], branch_scopes: [] } })
+    if (path === "/api/v1/owner/settings/permissions/profiles") return route.fulfill({ json: { profiles: [] } })
+    if (path === "/api/v1/owner/settings/permissions/directory") return route.fulfill({ json: { accounts: [], branches: [], published_revisions: [] } })
+    if (path === "/api/v1/owner/settings/permissions/assignments") return route.fulfill({ json: { assignments: [] } })
     await route.fulfill({ status: 401, json: { error: { code: "authentication_required" } } })
   })
 
-  await page.goto("/owner/administration")
+  await page.goto("/owner/branches")
   const branchButton = page.getByRole("button", { name: "Tạo chi nhánh" })
   await expect(branchButton).toBeEnabled()
   await branchButton.click()
-  await expect(page.getByLabel("Tên chi nhánh")).toHaveAttribute("aria-invalid", "true")
-  await expect(page.locator("#branch-name-error")).toHaveText("Vui lòng nhập tên chi nhánh.")
+  await expect(page.getByRole("alert")).toContainText("Thông tin không hợp lệ. Vui lòng kiểm tra lại.")
 
+  await page.goto("/owner/employees")
   const accountButton = page.getByRole("button", { name: "Tạo tài khoản" })
   await expect(accountButton).toBeEnabled()
-  await page.getByLabel("Mật khẩu", { exact: true }).fill("short")
-  await page.getByLabel("Xác nhận mật khẩu").fill("short")
   await accountButton.click()
-  await expect(page.getByLabel("Mã tài khoản")).toHaveAttribute("aria-invalid", "true")
-  await expect(page.locator("#account-id-error")).toHaveText("Vui lòng nhập mã tài khoản.")
-  await expect(page.locator("#account-password-error")).toHaveText("Mật khẩu phải có từ 12 đến 128 ký tự.")
+  await expect(page.getByRole("alert")).toContainText("Vui lòng kiểm tra mã tài khoản, tên tài khoản và hai lần nhập mật khẩu.")
   expect(mutationRequests).toBe(0)
 })
 
@@ -140,11 +145,11 @@ test("Owner sees status mutations behind Vietnamese confirmation dialogs", async
     return route.fulfill({ status: 404, json: { error: { code: "not_found" } } })
   })
 
-  await page.goto("/owner/administration")
+  await page.goto("/owner/branches")
   await expect(page.getByText("Hội An", { exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "Tạm ngưng chi nhánh" }).click()
+  await page.getByRole("button", { name: "Tạm ngưng", exact: true }).click()
   await expect(page.getByRole("alertdialog")).toContainText("Tạm ngưng chi nhánh")
-  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Tạm ngưng", exact: true }).click()
   await expect.poll(() => mutationRequests.length).toBe(1)
   expect(mutationRequests[0]).toEqual({
     path: "/api/v1/owner/brand/branches/branch-a/status",
