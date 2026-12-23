@@ -25,7 +25,7 @@ RSpec.describe "API authorization route coverage", type: :request do
       [ route, entry ]
     end
 
-    expect(protected_routes.length).to eq(222)
+    expect(protected_routes.length).to eq(225)
     aggregate_failures do
       protected_routes.each do |route, entry|
         method = route.verb.split("|").first.downcase

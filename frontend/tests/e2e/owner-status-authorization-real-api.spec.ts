@@ -13,11 +13,6 @@ async function signInOwner(page: Page, fixture: CatalogFixture) {
   await expect(page).toHaveURL(/\/owner\/dashboard$/, { timeout: 15_000 })
 }
 
-async function confirm(page: Page, row: Locator, action: string) {
-  await row.getByRole("button", { name: action, exact: true }).click()
-  await page.getByRole("alertdialog").getByRole("button", { name: action, exact: true }).click()
-}
-
 async function directOwnerMutationStatus(page: Page, path: string) {
   return page.evaluate(async (requestPath) => {
     const response = await fetch(requestPath, {
@@ -29,6 +24,11 @@ async function directOwnerMutationStatus(page: Page, path: string) {
     const payload = await response.json().catch(() => ({})) as { error?: { code?: string } }
     return { status: response.status, code: payload.error?.code ?? null }
   }, path)
+}
+
+async function confirm(page: Page, row: Locator, action: string) {
+  await row.getByRole("button", { name: action, exact: true }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: action, exact: true }).click()
 }
 
 test("Owner changes Branch and Manager/Staff status; Manager and Staff are read-only and denied by API", async ({ page }) => {
@@ -51,21 +51,6 @@ test("Owner changes Branch and Manager/Staff status; Manager and Staff are read-
   await confirm(page, branchRow, "Kích hoạt")
   await expect(branchRow).toContainText("Đang hoạt động")
 
-  await page.goto("/owner/employees")
-  await expect(ownerMain.getByText("catalog-e2e-manager", { exact: true })).toBeVisible()
-
-  const managerRow = ownerMain.locator("div.rounded-xl.border").filter({ hasText: "catalog-e2e-manager" }).first()
-  await confirm(page, managerRow, "Tạm ngưng")
-  await expect(managerRow).toContainText("Tạm ngưng")
-  await confirm(page, managerRow, "Kích hoạt")
-  await expect(managerRow).toContainText("Đang hoạt động")
-
-  const staffRow = ownerMain.locator("div.rounded-xl.border").filter({ hasText: "catalog-e2e-staff" }).first()
-  await confirm(page, staffRow, "Vô hiệu hóa")
-  await expect(staffRow).toContainText("Đã vô hiệu hóa")
-  await confirm(page, staffRow, "Kích hoạt")
-  await expect(staffRow).toContainText("Đang hoạt động")
-
   for (const [username, accountId] of [
     [fixture.username, "catalog-e2e-manager"],
     [fixture.staff_username, "catalog-e2e-staff"],
@@ -84,9 +69,38 @@ test("Owner changes Branch and Manager/Staff status; Manager and Staff are read-
       page,
       `/api/v1/owner/brand/accounts/${accountId}/status`,
     )
+    const employeeDenied = await page.evaluate(async () => {
+      const response = await fetch("/api/v1/owner/brand/employees/catalog-e2e-manager", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { Accept: "application/json", "Content-Type": "application/json", "If-Match": '"v0"' },
+        body: JSON.stringify({ employee_code: "catalog-e2e-manager", display_name: "Denied", employee_type: "manager", status: "suspended", assignments: [] }),
+      })
+      const payload = await response.json().catch(() => ({})) as { error?: { code?: string } }
+      return { status: response.status, code: payload.error?.code ?? null }
+    })
     expect(branchDenied).toEqual({ status: 401, code: "authentication_required" })
     expect(accountDenied).toEqual({ status: 401, code: "authentication_required" })
+    expect(employeeDenied).toEqual({ status: 401, code: "authentication_required" })
   }
+
+  await signInOwner(page, fixture)
+  await page.goto("/owner/employees")
+  await expect(ownerMain.getByRole("cell", { name: "catalog-e2e-manager", exact: true })).toBeVisible()
+
+  const managerRow = ownerMain.locator("tr").filter({ hasText: "catalog-e2e-manager" }).first()
+  await managerRow.getByRole("button", { name: "Cập nhật" }).click()
+  await page.getByLabel("Trạng thái làm việc").selectOption("suspended")
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận" }).click()
+  await page.getByRole("button", { name: "Lưu", exact: true }).click()
+  await expect(managerRow).toContainText("Tạm ngưng")
+
+  const staffRow = ownerMain.locator("tr").filter({ hasText: "catalog-e2e-staff" }).first()
+  await staffRow.getByRole("button", { name: "Cập nhật" }).click()
+  await page.getByLabel("Trạng thái làm việc").selectOption("deactivated")
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận" }).click()
+  await page.getByRole("button", { name: "Lưu", exact: true }).click()
+  await expect(staffRow).toContainText("Đã vô hiệu hóa")
 
   expect(consoleErrors).toEqual([])
   expect(pageErrors).toEqual([])
