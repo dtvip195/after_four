@@ -151,6 +151,9 @@ controllers:
       list_accounts: { authentication: owner_session, scope: true }
       create_account: { authentication: owner_session, scope: false }
       transition_account: { authentication: owner_session, scope: false }
+      list_employees: { authentication: owner_session, scope: true }
+      create_employee: { authentication: owner_session, scope: false }
+      update_employee: { authentication: owner_session, scope: false }
 
   api/v1/owner_permission_settings:
     resource: permission_settings

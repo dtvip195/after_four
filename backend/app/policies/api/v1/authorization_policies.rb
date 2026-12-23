@@ -172,7 +172,8 @@ module Api
 
       class OwnerBrandManagementPolicy < SealedApplicationAuthorizationPolicy
         authorizes :list_branches, :create_branch, :update_branch, :transition_branch,
-          :list_accounts, :create_account, :transition_account
+          :list_accounts, :create_account, :transition_account,
+          :list_employees, :create_employee, :update_employee
       end
 
       class PermissionSettingsPolicy < SealedApplicationAuthorizationPolicy

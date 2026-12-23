@@ -5,7 +5,7 @@ const brandId = "00000000-0000-4000-8000-00000000000a"
 
 test("Owner Platform is bound to the session Brand and exposes no Brand switch", async ({ page }) => {
   let branchReads = 0
-  let accountReads = 0
+  let employeeReads = 0
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === "/api/v1/auth/session-availability") return route.fulfill({ json: { kind: "owner" } })
@@ -30,10 +30,10 @@ test("Owner Platform is bound to the session Brand and exposes no Brand switch",
       ] } })
       return
     }
-    if (path === "/api/v1/owner/brand/accounts") {
-      accountReads += 1
-      await route.fulfill({ json: { accounts: [
-        { id: "account-a", brand_id: brandId, account_id: "staff.one", account_name: "Staff One", classification: "staff", status: "active" },
+    if (path === "/api/v1/owner/brand/employees") {
+      employeeReads += 1
+      await route.fulfill({ json: { employees: [
+        { id: "employee-a", user_id: "account-a", brand_id: brandId, employee_code: "staff.one", display_name: "Staff One", phone: "0900000000", national_id: null, note: null, employee_type: "staff", status: "active", version: 0, assignments: [] },
       ] } })
       return
     }
@@ -53,10 +53,10 @@ test("Owner Platform is bound to the session Brand and exposes no Brand switch",
   await expect(page.getByText(brandId, { exact: true })).toHaveCount(0)
   await expect(page.getByText("Hội An", { exact: true })).toBeVisible()
   await page.goto("/owner/employees")
-  await expect(page.getByText("Staff One", { exact: true })).toBeVisible()
+  await expect(page.getByRole("cell", { name: "Staff One", exact: true })).toBeVisible()
   await expect(page.getByLabel("Thương hiệu", { exact: true })).toHaveCount(0)
   expect(branchReads).toBeGreaterThan(0)
-  expect(accountReads).toBeGreaterThan(0)
+  expect(employeeReads).toBeGreaterThan(0)
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }]) {
     await page.setViewportSize(viewport)
@@ -94,8 +94,8 @@ test("Owner Platform validates Branch and workforce input locally without API tr
       await route.fulfill({ json: { branches: [] } })
       return
     }
-    if (path === "/api/v1/owner/brand/accounts") {
-      await route.fulfill({ json: { accounts: [] } })
+    if (path === "/api/v1/owner/brand/employees") {
+      await route.fulfill({ json: { employees: [] } })
       return
     }
     if (path === "/api/v1/owner/settings/permissions/catalogue") return route.fulfill({ json: { capabilities: {}, report_categories: [], period_scopes: [], branch_scopes: [] } })
@@ -112,10 +112,11 @@ test("Owner Platform validates Branch and workforce input locally without API tr
   await expect(page.getByRole("alert")).toContainText("Thông tin không hợp lệ. Vui lòng kiểm tra lại.")
 
   await page.goto("/owner/employees")
-  const accountButton = page.getByRole("button", { name: "Tạo tài khoản" })
-  await expect(accountButton).toBeEnabled()
-  await accountButton.click()
-  await expect(page.getByRole("alert")).toContainText("Vui lòng kiểm tra mã tài khoản, tên tài khoản và hai lần nhập mật khẩu.")
+  const employeeButton = page.getByRole("button", { name: "Nhân viên", exact: true })
+  await expect(employeeButton).toBeEnabled()
+  await employeeButton.click()
+  await page.getByRole("button", { name: "Lưu", exact: true }).click()
+  await expect(page.getByRole("alert")).toContainText("Vui lòng nhập mã nhân viên.")
   expect(mutationRequests).toBe(0)
 })
 

@@ -190,6 +190,45 @@ async function readOwnerBrandAccounts() {
   return asRecord(await ownerRequest("/api/v1/owner/brand/accounts"))
 }
 
+async function readOwnerEmployees() {
+  return asRecord(await ownerRequest("/api/v1/owner/brand/employees"))
+}
+
+export type OwnerEmployeeAssignmentInput = {
+  branch_id: string
+  permission_profile_revision_id: string
+}
+
+export type OwnerEmployeeInput = {
+  employee_code: string
+  display_name: string
+  phone: string
+  national_id: string
+  note: string
+  employee_type: "manager" | "staff"
+  status: "active" | "suspended" | "deactivated"
+  assignments: OwnerEmployeeAssignmentInput[]
+  password?: string
+  password_confirmation?: string
+}
+
+async function createOwnerEmployee(input: OwnerEmployeeInput) {
+  return asRecord(await ownerRequest("/api/v1/owner/brand/employees", {
+    method: "POST",
+    csrf: true,
+    body: input,
+  }))
+}
+
+async function updateOwnerEmployee(id: string, input: OwnerEmployeeInput, version: number) {
+  return asRecord(await ownerRequest(`/api/v1/owner/brand/employees/${id}`, {
+    method: "PATCH",
+    csrf: true,
+    body: input,
+    headers: { "If-Match": `"v${version}"` },
+  }))
+}
+
 async function createOwnerBrandAccount(input: {
   accountId: string
   accountName: string
@@ -300,6 +339,8 @@ export { acceptOwnerInvitation, acceptWorkforceInvitation, clearOwnerCsrf, comma
   hasOwnerCsrf, readOwnerAdministration, readOwnerSession,
   readOwnerBranchContext, selectOwnerBranch,
   readOwnerDashboard,
-  publishPermissionRevision, readOwnerBrandAccounts, readOwnerBrandBranches, readPermissionSettings,
+  publishPermissionRevision, readOwnerBrandAccounts, readOwnerBrandBranches, readOwnerEmployees,
+  readPermissionSettings,
   recoverWorkforceAccount, signInOwner, signOutOwner, transitionOwnerBrandAccount,
-  transitionOwnerBrandBranch, updateOwnerBrandBranch, ownerRequest }
+  transitionOwnerBrandBranch, updateOwnerBrandBranch, createOwnerEmployee, updateOwnerEmployee,
+  ownerRequest }

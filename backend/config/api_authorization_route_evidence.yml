@@ -188,6 +188,33 @@ route_evidence:
         id: m1.api.v1.owner_brand_management.transition_account.unauthenticated
         example: M1 evidence m1.api.v1.owner_brand_management.transition_account.unauthenticated
           [api/v1/owner_brand_management#transition_account]
+    api/v1/owner_brand_management#list_employees:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.list_employees.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.list_employees.unauthenticated
+          [api/v1/owner_brand_management#list_employees]
+      query_scope:
+        status: connected
+        spec: spec/requests/owner_employee_directory_spec.rb
+        example: lists only the authenticated Owner Brand employee directory [api/v1/owner_brand_management#list_employees]
+        execution: query
+        assertions:
+        - successful_response
+        - response_shape
+        - scope_consumed
+        - tenant_or_branch_isolation
+        route: /api/v1/owner/brand/employees
+        id: m1.api.v1.owner_brand_management.list_employees.query_scope
+    api/v1/owner_brand_management#create_employee:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.create_employee.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.create_employee.unauthenticated
+          [api/v1/owner_brand_management#create_employee]
+    api/v1/owner_brand_management#update_employee:
+      unauthenticated:
+        id: m1.api.v1.owner_brand_management.update_employee.unauthenticated
+        example: M1 evidence m1.api.v1.owner_brand_management.update_employee.unauthenticated
+          [api/v1/owner_brand_management#update_employee]
     api/v1/owner_permission_settings#catalogue:
       unauthenticated:
         id: m1.api.v1.owner_permission_settings.catalogue.unauthenticated

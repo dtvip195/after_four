@@ -41,4 +41,19 @@ module OwnerBrandManagementComposition
         )
     )
   end
+
+  def employees
+    Identity::Application::UseCases::ManageOwnerEmployees.new(
+      repository: Identity::Infrastructure::Persistence::ActiveRecordOwnerEmployeeDirectory.new(
+        audit_log: PlatformAdministrationAuditLog.new,
+        branch_onboarding: BranchOnboardingComposition.use_case,
+        brand_directory: IdentityAdministrationComposition.brand_directory,
+        employee_record: Workforce::Infrastructure::Persistence::EmployeeRecord,
+        user_employee_link_record: Identity::Infrastructure::Persistence::UserEmployeeLinkRecord,
+        membership_record: AccessControl::Infrastructure::Persistence::WorkforceBranchMembershipRecord,
+        branch_record: BrandManagement::Infrastructure::Persistence::BranchRecord,
+        permission_profile_revision_record: AccessControl::Infrastructure::Persistence::PermissionProfileRevisionRecord
+      )
+    )
+  end
 end

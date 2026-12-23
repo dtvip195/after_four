@@ -7,7 +7,7 @@ const ownerRoutes = [
   { path: "/owner/dashboard", heading: "Tổng quan After four" },
   { path: "/owner/menu", heading: "Thực đơn" },
   { path: "/owner/branches", heading: "Chi nhánh" },
-  { path: "/owner/employees", heading: "Nhân sự" },
+  { path: "/owner/employees", heading: "Danh sách nhân viên" },
   { path: "/owner/settings/permissions", heading: "Cài đặt quyền" },
   { path: "/owner/growth", heading: "Tăng trưởng và mức độ hoàn thiện nền tảng" },
   { path: "/owner/notifications", heading: "Thông báo" },
