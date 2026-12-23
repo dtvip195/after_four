@@ -244,7 +244,8 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
 
   await page.goto("/owner/employees")
   const managerRow = page.locator("tr").filter({ hasText: "manager.e2e" }).first()
-  await managerRow.getByRole("button", { name: "Cập nhật" }).click()
+  await managerRow.click()
+  await page.locator("#employee-detail").getByRole("button", { name: "Cập nhật", exact: true }).click()
   await page.getByRole("button", { name: "Thêm chi nhánh" }).click()
   await page.getByLabel("Chi nhánh", { exact: true }).selectOption({ label: "E2E Branch" })
   await page.getByLabel("Hồ sơ quyền đã xuất bản").selectOption({ label: "E2E Branch Manager · phiên bản 1" })

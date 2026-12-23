@@ -204,6 +204,12 @@ export type OwnerEmployeeInput = {
   display_name: string
   phone: string
   national_id: string
+  date_of_birth: string
+  gender: "" | "male" | "female" | "other"
+  address: string
+  province_city: string
+  district: string
+  ward: string
   note: string
   employee_type: "manager" | "staff"
   status: "active" | "suspended" | "deactivated"
