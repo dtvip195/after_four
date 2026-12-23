@@ -222,11 +222,11 @@ test("Root, Owner, and workforce complete the Brand/Branch Permission Profile jo
 
   await page.goto("/owner/employees")
   await page.getByRole("button", { name: "Nhân viên", exact: true }).click()
-  await page.getByLabel("Mã nhân viên").fill("manager.e2e")
-  await page.getByLabel("Tên nhân viên").fill("E2E Manager")
-  await page.getByLabel("Loại nhân viên").selectOption("manager")
-  await page.getByLabel("Mật khẩu", { exact: true }).fill(workforcePassword)
-  await page.getByLabel("Xác nhận mật khẩu").fill(workforcePassword)
+  await page.locator("#employee-code").fill("manager.e2e")
+  await page.locator("#employee-name").fill("E2E Manager")
+  await page.locator("#employee-type").selectOption("manager")
+  await page.locator("#employee-password").fill(workforcePassword)
+  await page.locator("#employee-password-confirmation").fill(workforcePassword)
   await page.getByRole("button", { name: "Lưu", exact: true }).click()
   await expect(page.getByRole("status").filter({ hasText: messages.workforce.success.employee_created })).toBeVisible()
 
