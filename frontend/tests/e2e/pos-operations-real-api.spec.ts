@@ -330,7 +330,7 @@ test("a gateway timeout before request acceptance creates no Order and permits o
 
   await page.goto("/pos")
   await page.getByRole("button", { name: "Mở đơn mới" }).click()
-  const orderTitle = page.locator("[aria-label='Nội dung đơn đang chọn']:visible").getByText(/^Đơn AF-/)
+  const orderTitle = page.locator('button[aria-pressed="true"]').filter({ hasText: /^AF-/ })
   await expect(orderTitle).toBeVisible()
   const orderNumber = (await orderTitle.textContent())?.replace(/^Đơn /, "")
   if (!orderNumber) throw new Error("Order number was not rendered after a pre-acceptance timeout retry")
@@ -535,7 +535,7 @@ async function createAndConfirmOrder(page: import("@playwright/test").Page) {
   await page.getByLabel("Tìm món").fill("Paginated Product 001")
   await page.getByRole("button").filter({ hasText: "Paginated Product 001" }).click()
   await expect(page.getByRole("button", { name: "Tăng Paginated Product 001" })).toBeVisible()
-  const orderTitle = page.locator("[aria-label='Nội dung đơn đang chọn']:visible").getByText(/^Đơn AF-/)
+  const orderTitle = page.locator('button[aria-pressed="true"]').filter({ hasText: /^AF-/ })
   const orderNumber = (await orderTitle.textContent())?.replace(/^Đơn /, "")
   if (!orderNumber) throw new Error("Order number was not rendered")
   await page.getByRole("button", { name: "Định giá lại" }).click()
