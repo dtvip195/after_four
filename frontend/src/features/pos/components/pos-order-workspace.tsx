@@ -410,7 +410,7 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
   const isSettled = Boolean(settlement || payment?.fullySettledAt)
   const showCashTender = (editable && order.items.length > 0) || (order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid")
   const cashTenderBlock = (
-    <div className="space-y-2">
+    <div className="space-y-2 rounded-xl bg-muted/60 p-3.5">
       <div className="flex items-center justify-between gap-2">
         <Label htmlFor={cashReceivedId}>Tiền khách đưa (VND)</Label>
         <Button type="button" size="sm" variant="ghost" className="h-auto px-2 py-0.5 text-xs" onClick={() => setCashReceived(parseWholeVnd(order.total.amount) ?? "")}>Đúng số tiền</Button>
@@ -428,8 +428,8 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
             key={value}
             type="button"
             size="sm"
-            variant={cashReceivedParsed === value ? "default" : "outline"}
-            className="min-h-target px-3 text-xs"
+            variant={cashReceivedParsed === value ? "secondary" : "ghost"}
+            className="min-h-target border-transparent bg-muted px-3 text-xs hover:bg-accent hover:text-primary"
             onClick={() => setCashReceived(value)}
           >{formatVnd(value)}</Button>
         ))}
@@ -464,9 +464,9 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
           </li>
         })}
       </ul>}
-      <div className="space-y-1 border-t pt-4"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Số lượng</span><span>{order.items.reduce((total, item) => total + item.quantity, 0).toLocaleString("vi-VN")}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Tổng trước điều chỉnh</span><span>{formatVnd(order.grossTotal.amount)}</span></div>{Number(order.loyaltyRedemption.amount) > 0 && <div className="flex items-center justify-between text-sm text-primary"><span>Khách hàng thân thiết</span><span>−{formatVnd(order.loyaltyRedemption.amount)}</span></div>}<div className="flex items-center justify-between"><span className="font-medium">Tổng chính thức</span><strong className="numeric-data text-right text-xl [overflow-wrap:anywhere]">{formatVnd(order.total.amount)}</strong></div></div>
+      <div className="space-y-2 rounded-xl bg-muted/60 p-3.5"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Số lượng</span><span className="numeric-data">{order.items.reduce((total, item) => total + item.quantity, 0).toLocaleString("vi-VN")}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Tổng trước điều chỉnh</span><span className="numeric-data">{formatVnd(order.grossTotal.amount)}</span></div>{Number(order.loyaltyRedemption.amount) > 0 && <div className="flex items-center justify-between text-sm text-primary"><span>Khách hàng thân thiết</span><span className="numeric-data">−{formatVnd(order.loyaltyRedemption.amount)}</span></div>}<div className="flex items-center justify-between gap-3"><span className="font-medium">Tổng chính thức</span><strong className="numeric-data text-right text-lg font-bold text-foreground [overflow-wrap:anywhere] sm:text-xl">{formatVnd(order.total.amount)}</strong></div></div>
       {editable && <>
-        {showCashTender && <div className="space-y-3 border-t pt-4">
+        {showCashTender && <div className="space-y-3 border-t border-border/70 pt-4">
           {cashTenderBlock}
           <Button
             className="min-h-target w-full"
@@ -488,7 +488,7 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
           </div>
         </div>
       </>}
-      {order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid" && <div className="space-y-3 border-t pt-4">
+      {order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid" && <div className="space-y-3 border-t border-border/70 pt-4">
         {cashTenderBlock}
         <ConfirmCommandButton
           className="min-h-target w-full"

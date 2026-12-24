@@ -54,14 +54,14 @@ function AppHeader({ pageTitle, posWorkspace = false, operationalWorkspace = fal
   const outcomes = useSyncExternalStore(commandOutcomeStore.subscribe, commandOutcomeStore.snapshot, commandOutcomeStore.snapshot)
   const unresolved = outcomes.some((outcome) => outcome.status === "unknown" || outcome.status === "reconciling" || (outcome.status === "reconciled" && outcome.reconciledOutcome === "unknown"))
   return (
-    <header className={operationalWorkspace ? "sticky top-0 z-30 border-b border-primary-active/20 bg-primary text-primary-foreground shadow-sm" : "sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm"}>
+    <header className="sticky top-0 z-30 border-b border-border bg-card/95 text-foreground shadow-xs backdrop-blur-sm">
       <div className="mx-auto flex min-h-16 w-full min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-4 lg:px-6">
         <Link
           to="/dashboard"
           aria-label={`AFTER FOUR · ${pageTitle}`}
-          className="flex w-[8.5rem] shrink-0 flex-col rounded-md px-1 py-1 outline-none transition-colors hover:bg-primary-foreground/10 focus-visible:ring-2 focus-visible:ring-primary-foreground/80 focus-visible:ring-offset-2 focus-visible:ring-offset-primary sm:w-[9.5rem]"
+          className="flex w-[8.5rem] shrink-0 flex-col rounded-md px-1 py-1 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:w-[9.5rem]"
         >
-          <span className={operationalWorkspace ? "text-meta font-bold tracking-label text-primary-foreground" : "text-meta font-bold tracking-label text-primary"}>
+          <span className="text-meta font-bold tracking-label text-primary">
             AFTER FOUR
           </span>
           <span className="truncate text-sm font-semibold sm:text-base">{pageTitle}</span>
@@ -70,7 +70,7 @@ function AppHeader({ pageTitle, posWorkspace = false, operationalWorkspace = fal
         <div className="min-w-0 flex-1" aria-hidden="true" />
 
         <div className="hidden w-40 shrink-0 md:block lg:w-44 xl:w-52">
-          <BranchScopeSelect className={operationalWorkspace ? "w-full max-w-none border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground" : "w-full max-w-none"} />
+          <BranchScopeSelect className="w-full max-w-none border-border bg-muted/40 text-foreground" />
         </div>
 
         {operationalWorkspace && <><Button variant="ghost" size="icon" className="shrink-0" aria-label="Làm mới dữ liệu vận hành" title="Làm mới dữ liệu vận hành" disabled={refreshing} onClick={() => { void (posWorkspace ? Promise.all([refresh(), refreshUnread()]) : Promise.resolve(window.location.reload())) }}><RefreshCw aria-hidden="true" className={refreshing ? "animate-spin" : undefined} /></Button>{refreshError && <span role="status" className="hidden shrink-0 text-xs xl:inline">Không thể làm mới dữ liệu.</span>}</>}
