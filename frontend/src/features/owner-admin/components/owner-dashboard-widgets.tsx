@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Banknote,
   Building2,
   ChartNoAxesCombined,
   CheckCircle2,
@@ -7,6 +8,8 @@ import {
   Clock3,
   FileCheck2,
   KeyRound,
+  PackageX,
+  ShoppingBag,
   UsersRound,
 } from "lucide-react"
 import { Link } from "react-router"
@@ -62,20 +65,18 @@ function MetricCard({
   attention?: boolean
 }) {
   const toneClasses = {
-    primary: "bg-primary/10 text-primary",
-    secondary: "bg-secondary text-secondary-foreground",
-    information: "bg-information text-information-foreground",
-    warning: "bg-warning text-warning-foreground",
-    success: "bg-success text-success-foreground",
+    primary: "text-primary",
+    secondary: "text-secondary-foreground",
+    information: "text-information-foreground",
+    warning: "text-warning-foreground",
+    success: "text-success-foreground",
   }
 
   return (
-    <Card className="min-h-36 justify-between ring-1 ring-foreground/8 transition-shadow hover:shadow-sm">
+    <Card className="min-h-36 justify-between">
       <CardHeader className="flex-row items-start justify-between gap-3 pb-1">
         <CardDescription className="font-medium">{label}</CardDescription>
-        <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${toneClasses[tone]}`}>
-          <Icon aria-hidden="true" className="size-4" />
-        </span>
+        <Icon aria-hidden="true" className={`size-4 shrink-0 ${toneClasses[tone]}`} />
       </CardHeader>
       <CardContent>
         <p className={attention ? "numeric-data text-3xl font-semibold tracking-tight text-warning-foreground" : "numeric-data text-3xl font-semibold tracking-tight"}>{value}</p>
@@ -94,7 +95,7 @@ function OwnerDashboardSummary({ data }: { data: OwnerDashboardData }) {
   return (
     <section className="grid gap-4 xl:grid-cols-[1.05fr_0.95fr]" aria-label="Tổng quan năng lực vận hành">
       <Card>
-        <CardHeader className="border-b border-border/70 pb-4">
+        <CardHeader className="border-b border-[var(--border-strong)] pb-4">
           <CardTitle className="flex items-center gap-2 text-base"><Building2 aria-hidden="true" className="size-4 text-primary" />Cơ cấu chi nhánh</CardTitle>
           <CardDescription>Trạng thái các chi nhánh thuộc thương hiệu.</CardDescription>
         </CardHeader>
@@ -107,7 +108,7 @@ function OwnerDashboardSummary({ data }: { data: OwnerDashboardData }) {
       </Card>
 
       <Card>
-        <CardHeader className="border-b border-border/70 pb-4">
+        <CardHeader className="border-b border-[var(--border-strong)] pb-4">
           <CardTitle className="flex items-center gap-2 text-base"><KeyRound aria-hidden="true" className="size-4 text-primary" />Nhân sự và quyền truy cập</CardTitle>
           <CardDescription>Tiến độ phân công quyền cho tài khoản trong thương hiệu.</CardDescription>
         </CardHeader>
@@ -151,38 +152,62 @@ function MiniStat({ label, value }: { label: string; value: number }) {
 }
 
 function OwnerDashboardBusinessData() {
-  const metrics = ["Doanh thu", "Đơn hàng", "Đơn hủy", "Khách hàng"]
   return (
-    <Card className="border-dashed ring-1 ring-foreground/8">
-      <CardHeader className="border-b border-border/70 pb-4">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-base"><Clock3 aria-hidden="true" className="size-4 text-primary" />Chỉ số bán hàng</CardTitle>
-            <CardDescription className="mt-1">Theo dõi kết quả kinh doanh theo thời gian.</CardDescription>
-          </div>
-          <Badge variant="outline">Chưa kết nối dữ liệu</Badge>
+    <section aria-labelledby="sales-kpi-heading" className="space-y-4">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 id="sales-kpi-heading" className="text-section font-semibold tracking-heading">Hiệu quả bán hàng</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Khung theo dõi sẵn sàng nhận dữ liệu từ POS và tồn kho.</p>
         </div>
-      </CardHeader>
-      <CardContent className="pt-5">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {metrics.map((metric) => (
-            <div key={metric} className="rounded-xl border border-dashed border-border bg-muted/30 p-4">
-              <p className="text-sm font-medium text-muted-foreground">{metric}</p>
-              <p className="mt-3 text-base font-semibold">Chưa có dữ liệu</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">Hệ thống quản trị hiện chưa cung cấp chỉ số này.</p>
+        <Badge variant="outline" className="w-fit">Đang chờ dữ liệu POS</Badge>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <SalesMetricCard icon={Banknote} label="Doanh thu" value="—" detail="Chưa có dữ liệu trong kỳ" money />
+        <SalesMetricCard icon={ShoppingBag} label="Số đơn" value="—" detail="Chưa có dữ liệu trong kỳ" />
+        <SalesMetricCard icon={ChartNoAxesCombined} label="Giá trị đơn trung bình" value="—" detail="Tự động tính khi có đơn" money />
+        <SalesMetricCard icon={PackageX} label="Cảnh báo tồn kho" value="—" detail="Chưa có dữ liệu tồn kho" />
+      </div>
+      <Card className="overflow-hidden">
+        <CardHeader className="border-b border-[var(--border-strong)] pb-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base"><Clock3 aria-hidden="true" className="size-4 text-primary" />Doanh thu theo khung giờ</CardTitle>
+              <CardDescription className="mt-1">Biểu đồ sẽ hiển thị khi read model doanh thu được kết nối.</CardDescription>
             </div>
-          ))}
-        </div>
-        <p className="mt-4 text-xs text-muted-foreground">Khu vực này sẽ tự hiển thị khi dữ liệu POS được cung cấp cho tổng quan chủ sở hữu.</p>
-      </CardContent>
-    </Card>
+            <span aria-hidden="true" className="hidden h-2 w-16 rounded-full bg-[var(--brand-soft)] sm:block" />
+          </div>
+        </CardHeader>
+        <CardContent className="pt-5">
+          <div className="grid min-h-56 place-items-center rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-6 text-center">
+            <div>
+              <ChartNoAxesCombined aria-hidden="true" className="mx-auto size-8 text-[var(--brand-primary)]/60" />
+              <p className="mt-3 font-medium text-[var(--text-primary)]">Chưa có dữ liệu biểu đồ</p>
+              <p className="mt-1 max-w-md text-sm leading-6 text-muted-foreground">Không tạo số liệu giả. Khi API cung cấp doanh thu theo giờ, biểu đồ xanh nước biển sẽ hiển thị tại đây.</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </section>
   )
+}
+
+function SalesMetricCard({ icon: Icon, label, value, detail, money = false }: { icon: LucideIcon; label: string; value: string; detail: string; money?: boolean }) {
+  return <Card className="min-h-32 justify-between">
+    <CardHeader className="flex-row items-start justify-between gap-3 pb-1">
+      <CardDescription className="font-medium">{label}</CardDescription>
+      <Icon aria-hidden="true" className="size-4 shrink-0 text-[var(--brand-primary)]" />
+    </CardHeader>
+    <CardContent>
+      <p className={`text-2xl font-semibold tracking-tight ${money ? "money-num" : "numeric-data"}`}>{value}</p>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">{detail}</p>
+    </CardContent>
+  </Card>
 }
 
 function OwnerDashboardBranches({ data }: { data: OwnerDashboardData }) {
   return (
     <Card>
-      <CardHeader className="border-b border-border/70 pb-4">
+      <CardHeader className="border-b border-[var(--border-strong)] pb-4">
         <div className="flex items-start justify-between gap-4">
           <div>
           <CardTitle className="flex items-center gap-2 text-base"><Building2 aria-hidden="true" className="size-4 text-primary" />Chi nhánh trong thương hiệu</CardTitle>
@@ -198,7 +223,7 @@ function OwnerDashboardBranches({ data }: { data: OwnerDashboardData }) {
           <div className="divide-y divide-border/70">
             {data.branches.items.map((branch) => (
               <div key={branch.id} className="flex items-center gap-3 px-5 py-4 sm:px-6">
-                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground"><Building2 aria-hidden="true" className="size-4" /></span>
+                <Building2 aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{branch.name}</p>
                   <p className="mt-1 text-xs text-muted-foreground">{timezoneLabel(branch.timezoneName)}</p>
@@ -240,8 +265,8 @@ function OwnerDashboardQuickActions() {
       <div className="mb-3"><h2 id="quick-actions-heading" className="text-section font-semibold tracking-heading">Tác vụ thường dùng</h2><p className="mt-1 text-sm text-muted-foreground">Đi nhanh đến các khu vực chủ sở hữu sử dụng thường xuyên.</p></div>
       <div className="grid gap-3 md:grid-cols-3">
         {actions.map(({ title, description, href, icon: Icon }) => (
-          <Link key={href} to={href} className="group rounded-xl bg-card p-4 ring-1 ring-foreground/8 outline-none transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring">
-            <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary"><Icon aria-hidden="true" className="size-4" /></span>
+          <Link key={href} to={href} className="group rounded-xl border border-[var(--border-subtle)] bg-card p-4 outline-none transition-colors hover:border-[var(--border-strong)] focus-visible:ring-2 focus-visible:ring-ring">
+            <Icon aria-hidden="true" className="size-4 text-primary" />
             <span className="mt-4 flex items-center justify-between gap-3"><span className="text-sm font-semibold">{title}</span><ArrowRight aria-hidden="true" className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" /></span>
             <span className="mt-1 block text-xs leading-5 text-muted-foreground">{description}</span>
           </Link>
@@ -256,7 +281,7 @@ function InlineEmptyState({ text, href, action }: { text: string; href: string; 
 }
 
 function EmptyPanel({ icon: Icon, title, description, actionHref, actionLabel }: { icon: LucideIcon; title: string; description: string; actionHref?: string; actionLabel?: string }) {
-  return <div className="flex flex-col items-center justify-center px-5 py-10 text-center"><span className="grid size-11 place-items-center rounded-2xl bg-muted text-muted-foreground"><Icon aria-hidden="true" className="size-5" /></span><p className="mt-4 text-sm font-semibold">{title}</p><p className="mt-1 max-w-sm text-sm leading-6 text-muted-foreground">{description}</p>{actionHref && actionLabel && <Button asChild variant="outline" size="sm" className="mt-4"><Link to={actionHref}>{actionLabel}<ArrowRight aria-hidden="true" /></Link></Button>}</div>
+  return <div className="flex flex-col items-center justify-center px-5 py-10 text-center"><Icon aria-hidden="true" className="size-5 text-muted-foreground" /><p className="mt-4 text-sm font-semibold">{title}</p><p className="mt-1 max-w-sm text-sm leading-6 text-muted-foreground">{description}</p>{actionHref && actionLabel && <Button asChild variant="outline" size="sm" className="mt-4"><Link to={actionHref}>{actionLabel}<ArrowRight aria-hidden="true" /></Link></Button>}</div>
 }
 
 export { OwnerDashboardBusinessData, OwnerDashboardBranches, OwnerDashboardKpis, OwnerDashboardQuickActions, OwnerDashboardRecentActivity, OwnerDashboardSummary }

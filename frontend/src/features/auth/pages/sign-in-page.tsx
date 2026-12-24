@@ -54,8 +54,8 @@ function SignInPage() {
   if (session) return <Navigate to={requestedDestination ?? "/start"} replace />
 
   return (
-    <main className="grid min-h-svh place-items-center bg-[radial-gradient(circle_at_top_left,var(--brand-sky),transparent_42%)] p-4 sm:p-8">
-      <Card className="w-full max-w-md shadow-lg">
+    <main className="grid min-h-svh place-items-center bg-background p-4 sm:p-8">
+      <Card className="w-full max-w-md shadow-md">
         <CardHeader className="space-y-4">
           <div className="flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
             <Coffee aria-hidden="true" />

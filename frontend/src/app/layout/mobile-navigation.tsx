@@ -24,9 +24,11 @@ function MobileNavigation({ posWorkspace = false, operationalWorkspace = false }
           type="button"
           variant="outline"
           size="icon"
-          className={posWorkspace || operationalWorkspace
-            ? "min-h-target min-w-target border-border bg-card text-foreground hover:bg-muted hover:text-foreground"
-            : "min-h-target min-w-target md:hidden"}
+          className={posWorkspace
+            ? "min-h-target min-w-target border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+            : operationalWorkspace
+              ? "min-h-target min-w-target border-border bg-card text-foreground hover:bg-muted hover:text-foreground"
+            : "min-h-target min-w-target lg:hidden"}
           aria-label="Mở điều hướng"
         >
           <Menu aria-hidden="true" />
@@ -38,9 +40,7 @@ function MobileNavigation({ posWorkspace = false, operationalWorkspace = false }
       >
         <SheetHeader className="border-b border-border bg-card text-left text-foreground">
           <div className="flex items-center gap-3 pr-10">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
-              <Coffee aria-hidden="true" className="size-5" />
-            </span>
+            <Coffee aria-hidden="true" className="size-5 shrink-0 text-primary" />
             <div>
               <SheetTitle className="text-foreground">Điều hướng ứng dụng</SheetTitle>
               <SheetDescription className="text-muted-foreground">Các khu vực vận hành</SheetDescription>
