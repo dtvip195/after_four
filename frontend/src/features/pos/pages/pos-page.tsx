@@ -229,7 +229,7 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
         {locked && <Alert className="pos-status-alert py-2" role="status"><AlertTitle>POS đã khóa do không hoạt động</AlertTitle><AlertDescription>Phiên đã được đăng xuất để bảo vệ thao tác tại quầy. Đăng nhập lại để tiếp tục.</AlertDescription></Alert>}
       </div>
       <div className="pos-columns grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(22rem,1fr)_minmax(22rem,1fr)] gap-2 lg:grid-cols-[minmax(0,57fr)_minmax(24rem,43fr)] lg:grid-rows-1">
-        <section className="pos-menu-panel pos-panel min-h-0 min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm" aria-label="Thực đơn thương mại">
+        <section className="pos-menu-panel pos-panel min-h-0 min-w-0 overflow-hidden rounded-xl border border-border/70 bg-card shadow-xs" aria-label="Thực đơn thương mại">
           <div className="pos-menu-toolbar shrink-0 space-y-2 border-b px-3 py-2.5 sm:px-4">
             <div className="flex min-w-0 items-center gap-3">
               <h2 className="shrink-0 text-xl font-semibold">Thực đơn</h2>
@@ -261,13 +261,13 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
                 className="pos-product-card rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-55"
                 onClick={() => handlers.current.get(active.key)?.pick(item)}
               >
-                <Card className="h-full rounded-lg transition-colors hover:bg-accent/40">
+                <Card className="h-full rounded-lg border border-border/70 shadow-none ring-0 transition-colors hover:bg-accent/40">
                   <CardHeader className="gap-1 p-3">
-                    <div className="flex items-center justify-between gap-1"><Coffee aria-hidden="true" className="size-4 shrink-0 text-primary" /><Badge className="px-1.5 py-0 text-[10px] leading-4" variant={item.sellable ? "default" : "secondary"}>{item.sellable ? "Có thể bán" : "Không khả dụng"}</Badge></div>
-                    <CardTitle className="line-clamp-2 text-sm leading-5">{item.product.name}</CardTitle>
+                    <div className="flex items-center justify-between gap-1"><Coffee aria-hidden="true" className="size-4 shrink-0 text-primary" /><Badge className="px-1.5 py-0 text-[10px] leading-4" variant={item.sellable ? "success" : "secondary"}>{item.sellable ? "Có thể bán" : "Không khả dụng"}</Badge></div>
+                    <CardTitle className="line-clamp-2 text-base leading-5 font-semibold text-foreground">{item.product.name}</CardTitle>
                     <CardDescription className="line-clamp-1 text-xs leading-4">{item.variant_name} · {item.category.name}</CardDescription>
                   </CardHeader>
-                  <CardContent className="p-3 pt-0">{item.price ? <strong className="numeric-data text-sm [overflow-wrap:anywhere]">{formatVnd(item.price.amount_minor)}</strong> : <span className="text-sm text-destructive">Chưa có giá</span>}</CardContent>
+                  <CardContent className="p-3 pt-0">{item.price ? <strong className="numeric-data text-sm font-semibold text-primary [overflow-wrap:anywhere]">{formatVnd(item.price.amount_minor)}</strong> : <span className="text-sm text-destructive">Chưa có giá</span>}</CardContent>
                 </Card>
               </button>
             ))}
@@ -275,7 +275,7 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
           </div>
         </section>
 
-        <aside className="pos-order-panel pos-panel min-h-0 min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm" aria-label="Đơn hiện tại">
+        <aside className="pos-order-panel pos-panel min-h-0 min-w-0 overflow-hidden rounded-xl border border-border/70 bg-card shadow-xs" aria-label="Đơn hiện tại">
           <div className="pos-order-tabs flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-2.5 py-2" role="group" aria-label="Các đơn đang mở">
             {workspaces.map((tab, index) => {
               const label = states[tab.key]?.number ?? `Đơn mới ${index + 1}`

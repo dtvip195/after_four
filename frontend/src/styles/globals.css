@@ -158,7 +158,7 @@
   --destructive: #b42318;
   --destructive-foreground: #ffffff;
   --border: #e2e8f0;
-  --input: #64748b;
+  --input: #cbd5e1;
   --ring: #0066cc;
   --overlay: rgb(15 23 42 / 0.42);
 
@@ -216,7 +216,7 @@
   --destructive: #b42318;
   --destructive-foreground: var(--brand-white);
   --border: #e2e8f0;
-  --input: #64748b;
+  --input: #cbd5e1;
   --ring: var(--brand-blue);
   --overlay: rgb(15 23 42 / 0.42);
 
@@ -337,7 +337,7 @@
   --destructive: #b42318;
   --destructive-foreground: #ffffff;
   --border: var(--platform-border);
-  --input: #64748b;
+  --input: #cbd5e1;
   --ring: #0066cc;
   --overlay: rgb(15 23 42 / 0.42);
   --success: #ecfdf3;
@@ -466,7 +466,7 @@
   --popover: var(--pos-surface);
   --popover-foreground: var(--pos-ink);
   --border: var(--pos-border);
-  --input: #64748b;
+  --input: #cbd5e1;
   --ring: var(--pos-blue);
   --muted: #f1f5f9;
   --muted-foreground: #475569;
@@ -503,8 +503,8 @@
 }
 
 .pos-panel {
-  border-color: var(--pos-border);
-  box-shadow: var(--shadow-sm);
+  border-color: color-mix(in srgb, var(--pos-border) 78%, transparent);
+  box-shadow: var(--shadow-xs);
 }
 
 .pos-status-stack:empty {
@@ -550,8 +550,8 @@
   margin-inline: -1rem;
   padding: 0.75rem 1rem;
   background: color-mix(in srgb, var(--pos-surface) 96%, transparent);
-  border-top: 1px solid var(--pos-border);
-  border-color: var(--pos-border);
+  border-top: 1px solid color-mix(in srgb, var(--pos-border) 78%, transparent);
+  border-color: color-mix(in srgb, var(--pos-border) 78%, transparent);
   box-shadow: 0 -6px 16px rgb(15 23 42 / 0.06);
 }
 
@@ -701,7 +701,7 @@
   --accent: var(--brand-sky);
   --accent-foreground: var(--brand-navy);
   --border: #e2e8f0;
-  --input: #64748b;
+  --input: #cbd5e1;
   --ring: var(--brand-blue);
   --sidebar: var(--brand-white);
   --sidebar-foreground: var(--brand-ink);

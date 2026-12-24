@@ -34,11 +34,9 @@ function navigationClassName(active: boolean, compact = false, inHeader = false)
     compact ? "px-2 text-xs font-semibold xl:px-2.5 xl:text-sm" : "gap-3 px-3 text-sm font-medium",
     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
     active
-      ? inHeader
-        ? "bg-primary-foreground text-primary shadow-xs"
-        : "bg-primary text-primary-foreground shadow-xs"
+      ? "bg-[#eff6ff] text-primary shadow-xs"
       : inHeader
-        ? "text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground"
+        ? "text-muted-foreground hover:bg-muted hover:text-foreground"
         : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
   ].join(" ")
 }
@@ -90,14 +88,14 @@ function OwnerDashboardMobileNavigation() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button type="button" variant="outline" size="icon" className="min-h-target min-w-target shrink-0 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground" aria-label="Mở điều hướng chủ sở hữu" title="Mở điều hướng chủ sở hữu">
+        <Button type="button" variant="outline" size="icon" className="min-h-target min-w-target shrink-0 border-border bg-card text-foreground hover:bg-muted hover:text-foreground" aria-label="Mở điều hướng chủ sở hữu" title="Mở điều hướng chủ sở hữu">
           <Menu aria-hidden="true" />
         </Button>
       </SheetTrigger>
       <SheetContent side="right" data-testid="owner-navigation-drawer" className="w-[min(24rem,calc(100vw-1rem))] gap-0 border-l-border bg-card p-0 text-card-foreground sm:max-w-sm">
-        <SheetHeader data-testid="owner-navigation-drawer-header" className="border-b border-primary/20 bg-primary px-5 py-5 text-left text-primary-foreground">
-          <SheetTitle className="pr-10 text-primary-foreground">Điều hướng chủ sở hữu</SheetTitle>
-          <SheetDescription className="text-primary-foreground/75">Các khu vực quản trị thương hiệu</SheetDescription>
+        <SheetHeader data-testid="owner-navigation-drawer-header" className="border-b border-border bg-card px-5 py-5 text-left text-foreground">
+          <SheetTitle className="pr-10 text-foreground">Điều hướng chủ sở hữu</SheetTitle>
+          <SheetDescription className="text-muted-foreground">Các khu vực quản trị thương hiệu</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-5">
           <p className="mb-3 px-3 text-[0.6875rem] font-semibold tracking-[0.14em] text-primary uppercase">Khu vực chính</p>

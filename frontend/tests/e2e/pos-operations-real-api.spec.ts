@@ -215,7 +215,7 @@ test("operational workspaces use the shared hamburger navigation at every viewpo
       await expect(page.locator('aside[aria-label="Thanh điều hướng"]')).toHaveCount(0)
       await expect(page.locator("header").first()).toBeVisible()
       const headerColor = await page.locator("header").first().evaluate((element) => getComputedStyle(element).backgroundColor)
-      expect(headerColor, `${path} should use the operational blue header`).toBe("rgb(0, 102, 204)")
+      expect(headerColor, `${path} should use the operational white header`).toBe("rgb(255, 255, 255)")
       await expect(page.locator('button[aria-label^="Mở thông báo"]:visible')).toHaveCount(1)
       const header = page.locator("header").first()
       await expect(page.getByRole("button", { name: "Mở điều hướng" })).toBeVisible()
@@ -240,8 +240,8 @@ test("operational workspaces use the shared hamburger navigation at every viewpo
           footer: styles(footerLink),
         }
       })
-      expect(drawerColors.header?.backgroundColor, `${path} drawer header should be blue`).toBe("rgb(0, 102, 204)")
-      expect(drawerColors.header?.color, `${path} drawer header text should be white`).toBe("rgb(255, 255, 255)")
+      expect(drawerColors.header?.backgroundColor, `${path} drawer header should be white`).toBe("rgb(255, 255, 255)")
+      expect(drawerColors.header?.color, `${path} drawer header text should use slate`).toBe("rgb(15, 23, 42)")
       expect(drawerColors.active?.backgroundColor, `${path} active drawer item should be blue-tinted`).toBe("rgb(240, 247, 255)")
       expect(drawerColors.footer?.color, `${path} drawer footer should use operational text`).toBe("rgb(15, 23, 42)")
       expect(drawerColors.drawer?.backgroundColor, `${path} drawer surface should be white`).toBe("rgb(255, 255, 255)")

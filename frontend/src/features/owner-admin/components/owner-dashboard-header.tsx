@@ -37,12 +37,12 @@ function OwnerDashboardHeader({
   const statusIsActive = brandStatus === "active"
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-primary-active/20 bg-primary text-primary-foreground shadow-sm">
+    <header className="sticky top-0 z-40 w-full border-b border-border bg-card text-foreground shadow-xs">
       <div className="mx-auto flex min-h-16 w-full min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-6 xl:px-8">
         <OwnerDashboardMobileNavigation />
 
-        <Link to="/owner/dashboard" aria-label="AFTER FOUR · Nền tảng chủ sở hữu" className="flex w-16 shrink-0 flex-col rounded-md px-1 py-1 outline-none transition-colors hover:bg-primary-foreground/10 focus-visible:ring-2 focus-visible:ring-primary-foreground/80 focus-visible:ring-offset-2 focus-visible:ring-offset-primary sm:w-[9.5rem]">
-          <span className="truncate text-[0.6875rem] font-bold tracking-[0.16em] text-primary-foreground uppercase">AFTER FOUR</span>
+        <Link to="/owner/dashboard" aria-label="AFTER FOUR · Nền tảng chủ sở hữu" className="flex w-16 shrink-0 flex-col rounded-md px-1 py-1 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:w-[9.5rem]">
+          <span className="truncate text-[0.6875rem] font-bold tracking-[0.16em] text-primary uppercase">AFTER FOUR</span>
           <span className="truncate text-sm font-semibold sm:text-base">Nền tảng chủ sở hữu</span>
         </Link>
 
@@ -58,18 +58,18 @@ function OwnerDashboardHeader({
           {operationalStatusLabel(brandStatus)}
         </Badge>
 
-        <Button type="button" variant="ghost" size="icon" className="min-h-target min-w-target shrink-0 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" disabled={dashboardLoading} onClick={onRefresh} aria-label="Làm mới ngữ cảnh chủ sở hữu" title="Làm mới ngữ cảnh chủ sở hữu">
+        <Button type="button" variant="ghost" size="icon" className="min-h-target min-w-target shrink-0 text-foreground hover:bg-muted hover:text-foreground" disabled={dashboardLoading} onClick={onRefresh} aria-label="Làm mới ngữ cảnh chủ sở hữu" title="Làm mới ngữ cảnh chủ sở hữu">
           <RefreshCw aria-hidden="true" className={dashboardLoading ? "animate-spin" : undefined} />
         </Button>
 
-        <Button asChild type="button" variant="ghost" size="icon" className="relative min-h-target min-w-target shrink-0 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground" title="Mở thông báo chủ sở hữu">
+        <Button asChild type="button" variant="ghost" size="icon" className="relative min-h-target min-w-target shrink-0 text-foreground hover:bg-muted hover:text-foreground" title="Mở thông báo chủ sở hữu">
           <Link to="/owner/notifications" aria-label="Mở thông báo chủ sở hữu"><Bell aria-hidden="true" /></Link>
         </Button>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" className="min-h-target min-w-target shrink-0 gap-2 px-1.5 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground sm:px-2" aria-label="Mở tài khoản chủ sở hữu">
-              <span className="grid size-8 place-items-center rounded-lg bg-primary-foreground text-primary"><UserRound aria-hidden="true" className="size-4" /></span>
+            <Button type="button" variant="ghost" className="min-h-target min-w-target shrink-0 gap-2 px-1.5 text-foreground hover:bg-muted hover:text-foreground sm:px-2" aria-label="Mở tài khoản chủ sở hữu">
+              <span className="grid size-8 place-items-center rounded-lg bg-accent text-primary"><UserRound aria-hidden="true" className="size-4" /></span>
               <ChevronDown aria-hidden="true" className="hidden size-4 sm:block" />
             </Button>
           </DropdownMenuTrigger>
@@ -106,9 +106,9 @@ function BranchSelector({
   const label = selectedBranch?.name ?? (branches.length > 0 ? "Chọn chi nhánh" : "Chưa có chi nhánh")
 
   return (
-    <label className="flex min-h-12 w-[6.5rem] min-w-0 shrink-0 flex-col justify-center rounded-lg border border-primary-foreground/30 bg-primary-foreground/10 px-2 text-primary-foreground sm:w-52 sm:px-3">
-      <span className="hidden truncate text-[0.625rem] font-medium tracking-wide text-primary-foreground/70 uppercase sm:block">Chi nhánh đang xem</span>
-      <select aria-label="Chi nhánh đang xem" className="w-full truncate bg-transparent text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground sm:text-sm" value={selectedBranchId ?? ""} disabled={loading || branches.length === 0} onChange={(event) => onChange(event.target.value)}>
+    <label className="flex min-h-12 w-[6.5rem] min-w-0 shrink-0 flex-col justify-center rounded-lg border border-border bg-muted/40 px-2 text-foreground sm:w-52 sm:px-3">
+      <span className="hidden truncate text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase sm:block">Chi nhánh đang xem</span>
+      <select aria-label="Chi nhánh đang xem" className="w-full truncate bg-transparent text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm" value={selectedBranchId ?? ""} disabled={loading || branches.length === 0} onChange={(event) => onChange(event.target.value)}>
         <option value="" disabled={branches.length > 0}>{label}</option>
         {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
       </select>

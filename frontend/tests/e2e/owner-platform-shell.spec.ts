@@ -124,8 +124,8 @@ test("Dashboard và Thực đơn dùng đúng một computed Owner header", asyn
   }
 
   expect(snapshots[0]).toEqual(snapshots[1])
-  expect(snapshots[0].header?.backgroundColor).toBe("rgb(0, 102, 204)")
-  expect(snapshots[0].header?.color).toBe("rgb(255, 255, 255)")
+  expect(snapshots[0].header?.backgroundColor).toBe("rgb(255, 255, 255)")
+  expect(snapshots[0].header?.color).toBe("rgb(15, 23, 42)")
 })
 
 test("dropdown tài khoản giữ đúng theme xanh trắng ở Dashboard và Thực đơn", async ({ page }) => {
@@ -174,9 +174,9 @@ test("ngăn điều hướng và trạng thái active dùng đúng palette xanh 
     }
   })
 
-  expect(colors.headerBackground).toBe("rgb(0, 102, 204)")
-  expect(colors.activeBackground).toBe("rgb(0, 102, 204)")
-  expect(colors.activeColor).toBe("rgb(255, 255, 255)")
+  expect(colors.headerBackground).toBe("rgb(255, 255, 255)")
+  expect(colors.activeBackground).toBe("rgb(239, 246, 255)")
+  expect(colors.activeColor).toBe("rgb(0, 102, 204)")
   expect(colors.colors.some((color) => /rgb\(91, 58, 41\)|rgb\(231, 217, 199\)|rgb\(152, 84, 47\)/.test(color))).toBe(false)
 })
 
