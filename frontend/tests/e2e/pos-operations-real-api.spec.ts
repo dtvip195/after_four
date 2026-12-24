@@ -556,7 +556,7 @@ async function createConfirmedUnpaidOrder(page: import("@playwright/test").Page,
         "Content-Type": "application/json",
         "X-CSRF-Token": csrf,
         "Idempotency-Key": `bank-order-confirm-${Date.now()}`,
-        "If-Match": `\"v${version}\"`,
+        "If-Match": `"v${version}"`,
       },
     })
     const payload = await response.json() as { data?: { attributes?: { order_number?: unknown } } }
