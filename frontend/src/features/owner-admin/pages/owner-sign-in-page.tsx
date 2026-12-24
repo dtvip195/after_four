@@ -72,10 +72,10 @@ function OwnerSignInPage() {
     }
   }
 
-  return <main className="grid min-h-svh place-items-center bg-background p-6">
+  return <main className="grid min-h-svh place-items-center bg-background p-4 sm:p-6">
     <Card className="w-full max-w-md">
       <CardHeader>
-        <div className="mb-3 grid size-11 place-items-center rounded-xl bg-primary/10 text-primary"><UsersRound /></div>
+        <UsersRound aria-hidden="true" className="mb-3 size-5 text-primary" />
         <CardTitle className="text-2xl">Chủ sở hữu thương hiệu</CardTitle>
         <CardDescription>Đăng nhập bằng mã thương hiệu và mã chủ sở hữu do Quản trị nền tảng tạo. Tài khoản chủ sở hữu không yêu cầu MFA.</CardDescription>
       </CardHeader>

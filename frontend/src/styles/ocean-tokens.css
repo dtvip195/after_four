@@ -1,0 +1,57 @@
+/* AFTER FOUR Ocean & White design tokens.
+ *
+ * Primitive values live here. Existing shadcn variables in globals.css map to
+ * these semantic values so feature code can stay token-driven.
+ */
+:root {
+  /* Semantic canvas and text */
+  --bg-canvas: #eef4f9;
+  --bg-surface: #ffffff;
+  --bg-subtle: #e8f3fa;
+  --border-subtle: #cbd5e1;
+  --border-strong: #94a3b8;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+
+  /* Ocean brand */
+  --brand-primary: #0369a1;
+  --brand-hover: #075985;
+  --brand-active: #075985;
+  --brand-soft: #e0f2fe;
+
+  /* Semantic states */
+  --status-ok-bg: #ecfdf5;
+  --status-ok-fg: #047857;
+  --status-warning-bg: #fffbeb;
+  --status-warning-fg: #92400e;
+  --status-error-bg: #fef2f2;
+  --status-error-fg: #b42318;
+  --status-info-bg: #eff6ff;
+  --status-info-fg: #075985;
+
+  /* Shape, elevation and interaction */
+  --radius-card: 12px;
+  --radius-control: 10px;
+  --radius-dialog: 16px;
+  --control-height-compact: 2.25rem;
+  --control-height-primary: 2.5rem;
+  --control-height-touch: 2.75rem;
+  --sidebar-width-expanded: 15rem;
+  --sidebar-width-collapsed: 4.25rem;
+  --topbar-height: 3rem;
+  --shadow-surface: none;
+  --shadow-elevated: none;
+  --focus-ring: #0369a1;
+}
+
+.money-num {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-mono, "Geist Mono Variable", ui-monospace, monospace);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .money-num {
+    transition: none;
+  }
+}

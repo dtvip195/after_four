@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Coffee, Plus, RefreshCw, Search, X } from "lucide-react"
+import { Coffee, Plus, RefreshCw, Search, WifiOff, X } from "lucide-react"
 import { useSearchParams } from "react-router"
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { readBranchMenu } from "@/features/catalog/catalog-api"
@@ -82,12 +80,10 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
 }) {
   const network = useNetworkHealth()
   const { signOut } = useBrandOperationalAuth()
-  const [locked, setLocked] = useState(false)
   const lockPos = useCallback(() => {
-    setLocked(true)
     void signOut()
   }, [signOut])
-  const { remainingMs } = usePosIdleLock({ onLock: lockPos })
+  usePosIdleLock({ onLock: lockPos })
   const [searchParams, setSearchParams] = useSearchParams()
   const { captureBranchScope, isBranchScopeCurrent } = useBranchScope()
   const { register: registerRefresh } = usePosRefresh()
@@ -220,54 +216,54 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
   const categories = useMemo(() => Array.from(new Map((menu?.items ?? []).map((item) => [item.category.id, item.category])).values()), [menu])
 
   return (
-    <div className="pos-page pos-workspace flex min-h-0 flex-1 flex-col gap-2">
+    <div className="pos-page pos-workspace flex min-h-0 flex-1 flex-col gap-2 text-xs">
       <h1 className="sr-only">Bán hàng tại quầy</h1>
-      <div className="pos-status-stack flex shrink-0 flex-col gap-1">
-        {(!network.online || !network.healthy) && <Alert className="pos-status-alert py-2" role="status"><AlertTitle>Kết nối không ổn định</AlertTitle><AlertDescription>Thực đơn và dữ liệu đọc sẽ tự kiểm tra lại. Không tự động gửi lại thao tác tạo đơn hoặc thanh toán.</AlertDescription></Alert>}
-        {!commandReady && <Alert className="pos-status-alert py-2" role="status"><AlertTitle>Phiên chỉ đọc</AlertTitle><AlertDescription>Đăng nhập lại để thực hiện thao tác.</AlertDescription></Alert>}
-        {remainingMs !== null && !locked && <Alert className="pos-status-alert py-2" role="status"><AlertTitle>POS sắp khóa</AlertTitle><AlertDescription>Không có thao tác trong khoảng một phút. Hãy thao tác để tiếp tục hoặc đăng nhập lại khi phiên bị khóa.</AlertDescription></Alert>}
-        {locked && <Alert className="pos-status-alert py-2" role="status"><AlertTitle>POS đã khóa do không hoạt động</AlertTitle><AlertDescription>Phiên đã được đăng xuất để bảo vệ thao tác tại quầy. Đăng nhập lại để tiếp tục.</AlertDescription></Alert>}
-      </div>
-      <div className="pos-columns grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(22rem,1fr)_minmax(22rem,1fr)] gap-2 lg:grid-cols-[minmax(0,57fr)_minmax(24rem,43fr)] lg:grid-rows-1">
-        <section className="pos-menu-panel pos-panel min-h-0 min-w-0 overflow-hidden rounded-xl border border-border/70 bg-card shadow-xs" aria-label="Thực đơn thương mại">
-          <div className="pos-menu-toolbar shrink-0 space-y-2 border-b px-3 py-2.5 sm:px-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <h2 className="shrink-0 text-xl font-semibold">Thực đơn</h2>
+      {!network.online && <div className="pointer-events-none fixed right-2 bottom-8 z-30" role="status" aria-live="polite">
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-white/30 bg-[var(--brand-hover)] px-2 py-1 text-[11px] font-medium text-white">
+          <WifiOff aria-hidden="true" className="size-3.5" /> Mất kết nối
+        </span>
+      </div>}
+      <div className="pos-columns grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(22rem,1fr)_minmax(22rem,1fr)] gap-2 lg:grid-cols-[minmax(0,1.25fr)_minmax(420px,1fr)] lg:grid-rows-1">
+        <section className="pos-menu-panel pos-panel min-h-0 min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-strong)] bg-[var(--bg-surface)]" aria-label="Thực đơn thương mại">
+          <div className="pos-menu-toolbar shrink-0 space-y-1.5 border-b p-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="shrink-0 text-xs font-semibold">Món</h2>
               <div className="relative min-w-0 flex-1">
-                <Search aria-hidden="true" className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Search aria-hidden="true" className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Label htmlFor="pos-menu-search" className="sr-only">Tìm món</Label>
-                <Input ref={searchRef} id="pos-menu-search" className="min-h-target pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm sản phẩm, biến thể hoặc danh mục (F3)" />
+                <Input ref={searchRef} id="pos-menu-search" className="h-8 pl-8 text-xs" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm món (F3)" />
               </div>
+              <label className="hidden shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:flex">
+                <input type="checkbox" checked={customize} onChange={(event) => setCustomize(event.target.checked)} />
+                Ghi chú
+              </label>
             </div>
-            <div className="pos-category-tabs flex min-w-0 items-center gap-2 overflow-x-auto pb-0.5" aria-label="Danh mục món">
-              <Button type="button" size="sm" variant={category === "all" ? "default" : "outline"} aria-pressed={category === "all"} onClick={() => setCategory("all")}>Tất cả</Button>
-              {categories.map((item) => <Button key={item.id} type="button" size="sm" variant={category === item.id ? "default" : "outline"} aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>{item.name}</Button>)}
+            <div className="pos-category-tabs flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5" aria-label="Danh mục món">
+              <Button type="button" size="sm" variant={category === "all" ? "default" : "outline"} className="h-7 min-h-7 rounded-md px-2 text-xs" aria-pressed={category === "all"} onClick={() => setCategory("all")}>Tất cả</Button>
+              {categories.map((item) => <Button key={item.id} type="button" size="sm" variant={category === item.id ? "default" : "outline"} className="h-7 min-h-7 rounded-md px-2 text-xs" aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>{item.name}</Button>)}
             </div>
-            <label className="flex min-h-target items-center gap-2 text-sm text-muted-foreground">
+            <label className="flex min-h-7 items-center gap-1.5 text-xs text-muted-foreground sm:hidden">
               <input type="checkbox" checked={customize} onChange={(event) => setCustomize(event.target.checked)} />
-              Thêm ghi chú cho món
+              Ghi chú món
             </label>
           </div>
-          <div className="pos-menu-scroll min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-4">
-            {menuLoading && <PageStatus label="Đang tải thực đơn đã công bố…" />}
+          <div className="pos-menu-scroll min-h-0 flex-1 overflow-y-auto p-2">
+            {menuLoading && <MenuSkeleton />}
             <OperationFeedback error={menuError} />
             {!menuLoading && items.length === 0 && !menuError && <EmptyState label="Không có món phù hợp trong thực đơn Chi nhánh." />}
-          <div className="pos-product-grid grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="pos-product-grid grid min-w-0 grid-cols-5 gap-2">
             {items.map((item) => (
               <button
                 key={item.variant_id}
                 type="button"
                 disabled={!item.sellable || !menuReady}
-                className="pos-product-card rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-55"
+                className="pos-product-card min-w-0 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-55"
                 onClick={() => handlers.current.get(active.key)?.pick(item)}
               >
-                <Card className="h-full rounded-lg border border-border/70 shadow-none ring-0 transition-colors hover:bg-accent/40">
-                  <CardHeader className="gap-1 p-3">
-                    <div className="flex items-center justify-between gap-1"><Coffee aria-hidden="true" className="size-4 shrink-0 text-primary" /><Badge className="px-1.5 py-0 text-[10px] leading-4" variant={item.sellable ? "success" : "secondary"}>{item.sellable ? "Có thể bán" : "Không khả dụng"}</Badge></div>
-                    <CardTitle className="line-clamp-2 text-base leading-5 font-semibold text-foreground">{item.product.name}</CardTitle>
-                    <CardDescription className="line-clamp-1 text-xs leading-4">{item.variant_name} · {item.category.name}</CardDescription>
-                  </CardHeader>
-                  <CardContent className="p-3 pt-0">{item.price ? <strong className="numeric-data text-sm font-semibold text-primary [overflow-wrap:anywhere]">{formatVnd(item.price.amount_minor)}</strong> : <span className="text-sm text-destructive">Chưa có giá</span>}</CardContent>
+                <Card className="h-full min-w-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] p-2 shadow-none ring-0 transition-colors hover:border-[var(--brand-primary)]/45 hover:bg-[var(--brand-soft)]/45">
+                  <Coffee aria-hidden="true" className="size-4 shrink-0 text-primary" />
+                  <p className="w-full min-w-0 truncate text-center text-xs leading-4 font-semibold text-foreground">{item.product.name}</p>
+                  <div className="w-full min-w-0 text-center">{item.price ? <strong className="money-num block truncate text-[11px] font-semibold text-primary">{formatVnd(item.price.amount_minor)}</strong> : <span className="block truncate text-[11px] text-destructive">Chưa có giá</span>}</div>
                 </Card>
               </button>
             ))}
@@ -275,34 +271,34 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
           </div>
         </section>
 
-        <aside className="pos-order-panel pos-panel min-h-0 min-w-0 overflow-hidden rounded-xl border border-border/70 bg-card shadow-xs" aria-label="Đơn hiện tại">
-          <div className="pos-order-tabs flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-2.5 py-2" role="group" aria-label="Các đơn đang mở">
-            {workspaces.map((tab, index) => {
-              const label = states[tab.key]?.number ?? `Đơn mới ${index + 1}`
-              return <div key={tab.key} className="flex min-w-0 shrink-0 items-center rounded-lg border bg-muted/40">
-                <Button type="button" size="sm" variant={active.key === tab.key ? "default" : "ghost"}
-                  className="max-w-44 truncate px-2.5" aria-pressed={active.key === tab.key} onClick={() => setActiveKey(tab.key)}>
-                  {label}{states[tab.key]?.busy && <RefreshCw className="size-4 animate-spin" aria-label="Đang xử lý" />}
-                </Button>
-                <Button type="button" size="icon-sm" variant="ghost" aria-label={`Đóng ${label}`}
-                  disabled={!states[tab.key] || states[tab.key]?.busy} onClick={() => closeWorkspace(tab.key)}>
-                  <X aria-hidden="true" />
-                </Button>
-              </div>
-            })}
-            <Button type="button" size="icon" variant="outline" aria-label="Mở đơn mới"
-              disabled={!commandReady || Boolean(active.startDraft && activeState?.busy)} onClick={addWorkspace}>
-              <Plus aria-hidden="true" />
-            </Button>
-          </div>
-          <div className="pos-order-scroll min-h-0 flex-1 overflow-y-auto p-2.5 sm:p-3">
+        <aside className="pos-order-panel pos-panel flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-strong)] bg-[var(--bg-surface)]" aria-label="Đơn hiện tại">
+          <div className="pos-order-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <div className="pos-order-tabs sticky top-0 z-10 flex shrink-0 items-center gap-1 overflow-x-auto px-2 py-1.5" role="group" aria-label="Các đơn đang mở">
+              {workspaces.map((tab, index) => {
+                const label = states[tab.key]?.number ?? `Đơn mới ${index + 1}`
+                return <div key={tab.key} className="flex min-w-0 shrink-0 items-center">
+                  <Button type="button" size="sm" variant={active.key === tab.key ? "default" : "ghost"}
+                    className="h-7 min-h-7 max-w-44 truncate px-2 text-xs" aria-pressed={active.key === tab.key} onClick={() => setActiveKey(tab.key)}>
+                    {label}{states[tab.key]?.busy && <RefreshCw className="size-4 animate-spin" aria-label="Đang xử lý" />}
+                  </Button>
+                  <Button type="button" size="icon-sm" variant="ghost" aria-label={`Đóng ${label}`}
+                    disabled={!states[tab.key] || states[tab.key]?.busy} onClick={() => closeWorkspace(tab.key)}>
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
+              })}
+              <Button type="button" size="icon" variant="outline" className="h-7 min-h-7 w-7" aria-label="Mở đơn mới"
+                disabled={!commandReady || Boolean(active.startDraft && activeState?.busy)} onClick={addWorkspace}>
+                <Plus aria-hidden="true" />
+              </Button>
+            </div>
             {workspaces.map((tab) => <PosOrderWorkspace key={tab.key} workspace={tab} branch={branch}
               active={tab.key === active.key} queues={queues} commandReady={commandReady} customize={customize}
               onPersist={persist} onPatch={patchWorkspace} onState={updateState} register={register} />)}
           </div>
         </aside>
       </div>
-      <footer className="pos-footer flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-1 text-xs text-muted-foreground"><span>{branch.name}</span><span>F3 · Tìm món</span></footer>
+      <footer className="pos-footer flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-1 text-xs"><span>{branch.name}</span><span>F3 · Tìm món</span></footer>
     </div>
   )
 }
@@ -312,7 +308,14 @@ function PageStatus({ label }: { label: string }) {
 }
 
 function EmptyState({ label }: { label: string }) {
-  return <Card><CardContent className="py-10 text-center text-muted-foreground">{label}</CardContent></Card>
+  return <Card><CardContent className="py-6 text-center text-sm text-muted-foreground">{label}</CardContent></Card>
+}
+
+function MenuSkeleton() {
+  return <div role="status" aria-label="Đang tải thực đơn" className="pos-product-grid grid min-w-0 grid-cols-5 gap-2">
+    <span className="sr-only">Đang tải thực đơn đã công bố…</span>
+    {Array.from({ length: 8 }, (_, index) => <div key={index} className="h-24 animate-pulse rounded-lg bg-[var(--bg-subtle)]" />)}
+  </div>
 }
 
 export { PosPage }

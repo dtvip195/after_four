@@ -36,9 +36,9 @@ function PlatformSignInPage() {
     finally { setSubmitting(false) }
   }
 
-  return <main className="platform-root relative grid min-h-svh place-items-center overflow-hidden bg-platform-background p-6 text-platform-ink">
+  return <main className="platform-root relative grid min-h-svh place-items-center overflow-hidden bg-background p-4 text-foreground sm:p-6">
     <div aria-hidden="true" className="absolute inset-0 bg-primary-soft/50" />
-    <Card className="relative w-full max-w-md border-platform-border bg-platform-surface text-foreground shadow-lg">
+    <Card className="relative w-full max-w-md border-border bg-card text-foreground shadow-md">
       <CardHeader className="gap-4">
         <div className="flex size-11 items-center justify-center rounded-xl bg-secondary text-primary"><ShieldCheck aria-hidden="true" className="size-6" /></div>
         <div><p className="mb-2 font-mono text-xs tracking-[0.2em] text-primary uppercase">AFTER FOUR / QUẢN TRỊ NỀN TẢNG</p><CardTitle className="text-2xl font-semibold">Quản trị nền tảng</CardTitle></div>

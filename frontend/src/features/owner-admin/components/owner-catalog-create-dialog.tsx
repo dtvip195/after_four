@@ -166,10 +166,10 @@ function OwnerCatalogCreateDialog({
                   const selected = choice === value
                   return (
                     <button key={value} type="button" role="radio" aria-checked={selected} disabled={!supported} onClick={() => supported && choose(value as CatalogCreateChoice)} className={["relative flex min-h-32 flex-col items-start gap-3 rounded-xl border p-4 text-left outline-none transition-all", "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40", supported ? "hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-sm" : "cursor-not-allowed opacity-55", selected ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border/80 bg-card"].join(" ")}>
-                      <span className={selected ? "grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground" : "grid size-10 place-items-center rounded-xl bg-muted text-muted-foreground"}><Icon aria-hidden="true" className="size-5" /></span>
+                      <Icon aria-hidden="true" className={selected ? "size-5 text-primary" : "size-5 text-muted-foreground"} />
                       <span><span className="block font-semibold">{title}</span><span className="mt-1 block text-sm leading-5 text-muted-foreground">{description}</span></span>
                       {selected && <Check aria-hidden="true" className="absolute top-4 right-4 size-5 text-primary" />}
-                      {!supported && <span className="absolute top-4 right-4 rounded-full bg-muted px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">Chưa hỗ trợ</span>}
+                      {!supported && <span className="absolute top-4 right-4 rounded-md bg-muted px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">Chưa hỗ trợ</span>}
                     </button>
                   )
                 })}
@@ -207,7 +207,7 @@ function OwnerCatalogCreateDialog({
                 {errors.branch && <p className="text-sm font-medium text-destructive" role="alert">{errors.branch}</p>}
                 <div className="space-y-3">{branches.length === 0 ? <Alert variant="destructive"><AlertTitle>Chưa có chi nhánh</AlertTitle><AlertDescription>Hãy chọn hoặc khởi tạo chi nhánh trước khi tạo món.</AlertDescription></Alert> : branches.map((branch) => {
                   const selected = branch.id === selectedBranchId
-                  return <div key={branch.id} className={["flex items-start gap-3 rounded-xl border p-4", selected ? "border-primary/50 bg-primary/5" : "border-border/70 bg-muted/20"].join(" ")}><Checkbox checked={selected && draft.included} disabled={!selected || busy} aria-label={`Bán tại ${branch.name}`} onCheckedChange={(checked) => updateDraft("included", checked === true)} /><div className="min-w-0"><p className="font-medium">{branch.name}</p><p className="mt-1 text-sm text-muted-foreground">{selected ? `${selectedBranchName ?? "Chi nhánh đang xem"} · thuộc thương hiệu hiện tại` : "Đổi chi nhánh ở đầu trang trước khi tạo phạm vi bán"}</p></div>{selected && <span className="ml-auto shrink-0 rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">Đang chọn</span>}</div>
+                  return <div key={branch.id} className={["flex items-start gap-3 rounded-xl border p-4", selected ? "border-primary/50 bg-primary/5" : "border-border/70 bg-muted/20"].join(" ")}><Checkbox checked={selected && draft.included} disabled={!selected || busy} aria-label={`Bán tại ${branch.name}`} onCheckedChange={(checked) => updateDraft("included", checked === true)} /><div className="min-w-0"><p className="font-medium">{branch.name}</p><p className="mt-1 text-sm text-muted-foreground">{selected ? `${selectedBranchName ?? "Chi nhánh đang xem"} · thuộc thương hiệu hiện tại` : "Đổi chi nhánh ở đầu trang trước khi tạo phạm vi bán"}</p></div>{selected && <span className="ml-auto shrink-0 rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">Đang chọn</span>}</div>
                 })}</div>
                 <Alert><AlertTitle>Phạm vi được kiểm tra ở máy chủ</AlertTitle><AlertDescription>Ứng dụng không thể chọn chi nhánh khác với chi nhánh trong phiên Chủ sở hữu. Máy chủ vẫn kiểm tra phạm vi thương hiệu và chi nhánh cho từng yêu cầu.</AlertDescription></Alert>
               </TabsContent>

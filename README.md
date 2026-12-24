@@ -84,6 +84,7 @@ The native POS has its own toolchain and commands in the [mobile README](apps/mo
 - Project documentation entry: [Documentation index](docs/README.md)
 - Owner decisions: [Owner Decision Baseline](docs/architecture/after_four_owner_decision_baseline.md)
 - Architecture: [Architecture and ADR index](docs/architecture/after_four_architecture_and_adr_index.md), [DDD Foundation](docs/architecture/after_four_ddd_foundation.md), and [ADRs](docs/architecture/adr/)
+- UI design system: [Compact Ocean design system](DESIGN.md)
 - Local Development: [Local Docker first build](docs/development/after_four_local_docker_first_build.md)
 - Windows Production: [Windows 11 Production first build](docs/deployment/windows/after_four_windows_production_first_build.md)
 - Authentication and recovery: [Platform Root bootstrap/recovery](docs/development/after_four_platform_root_bootstrap_and_recovery.md) and [Windows physical Root recovery](docs/development/after_four_platform_root_windows_physical_recovery_runbook.md)

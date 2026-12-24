@@ -192,9 +192,9 @@ function OwnerCatalogContent() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 rounded-xl border border-border/70 bg-card p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-4">
+      <div className="flex flex-col gap-3 rounded-xl border border-[var(--border-strong)] bg-card p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><ClipboardList aria-hidden="true" className="size-5" /></div>
+          <ClipboardList aria-hidden="true" className="size-5 shrink-0 text-primary" />
           <div className="min-w-0">
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Phạm vi đang xem</p>
             <p className="truncate font-semibold">{brandName}</p>
@@ -283,7 +283,7 @@ function CatalogSummary({ snapshot, activeVariantCount, readyVariantCount }: { s
     { label: "Phiên bản hoạt động", value: activeVariantCount, icon: PackageCheck },
     { label: "Đủ điều kiện bán", value: readyVariantCount, icon: PackageCheck },
   ]
-  return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{cards.map(({ label, value, icon: Icon }) => <Card key={label} size="sm"><CardContent className="flex items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-semibold tracking-tight">{value.toLocaleString("vi-VN")}</p></div><div className="flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground"><Icon aria-hidden="true" className="size-5" /></div></CardContent></Card>)}</div>
+  return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{cards.map(({ label, value, icon: Icon }) => <Card key={label} size="sm"><CardContent className="flex items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-semibold tracking-tight">{value.toLocaleString("vi-VN")}</p></div><Icon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" /></CardContent></Card>)}</div>
 }
 
 function CatalogOverview({ snapshot, products, totalProducts, page, pageCount, query, statusFilter, categoryFilter, onQueryChange, onStatusChange, onCategoryChange, onPageChange, onCreate, onEdit }: {

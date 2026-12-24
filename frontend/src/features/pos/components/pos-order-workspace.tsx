@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
-import { Check, Minus, Plus, Printer, RefreshCw, Trash2 } from "lucide-react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { Banknote, Check, CreditCard, Landmark, Minus, Plus, Printer, RefreshCw, Trash2 } from "lucide-react"
 import { Link } from "react-router"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -12,13 +13,11 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { CustomerOrderPanel } from "@/features/customers/components/customer-order-panel"
 import { useBranchScope } from "@/features/pos/branch-scope-context"
-import { ConfirmCommandButton } from "@/features/pos/components/confirm-command-button"
 import { OperationFeedback } from "@/features/pos/components/operation-feedback"
 import { OperationalStatusBadge } from "@/features/pos/components/operational-status-badge"
 import { useOrderMutationQueue } from "@/features/pos/hooks/use-order-mutation-queue"
 import { usePosOrderCommands } from "@/features/pos/hooks/use-pos-order-commands"
 import { formatVnd } from "@/features/pos/lib/format-vnd"
-import { modifierSummary } from "@/features/pos/lib/modifier-summary"
 import { commandOutcomeStore } from "@/features/pos/lib/command-outcome-store"
 import { reconcileCommand } from "@/features/pos/command-reconciliation-api"
 import { readOrder } from "@/features/pos/order-api"
@@ -32,7 +31,6 @@ import type { OrderOperation, PaymentStatus, PrintJob, Settlement } from "@/feat
 type OrderChannel = "takeaway" | "dine_in"
 type Workspace = { key: string; orderId: string | null; channel: OrderChannel; startDraft?: boolean; createAttempted?: boolean }
 type WorkspaceHandler = { pick: (item: CommercialMenuItem) => void; refresh: () => Promise<void> }
-const QUICK_CASH_AMOUNTS = ["50000", "100000", "200000", "500000"] as const
 
 function PosOrderWorkspace({ workspace, branch, active, commandReady, customize, queues, onPersist, onPatch, onState, register }: {
   workspace: Workspace
@@ -51,9 +49,6 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
   const outcomes = useSyncExternalStore(commandOutcomeStore.subscribe, commandOutcomeStore.snapshot)
   const draftKey = `web-${workspace.key}`
   const draftOutcome = outcomes.find((outcome) => outcome.idempotencyKey === draftKey && outcome.branchId === branch.id)
-  const [channelDialogOpen, setChannelDialogOpen] = useState(false)
-  const [pendingChannel, setPendingChannel] = useState(workspace.channel)
-  const channelName = useId()
   const [initialOrderId] = useState(workspace.orderId)
   const [restoreCreate] = useState(Boolean(workspace.orderId === null && workspace.createAttempted && !workspace.startDraft))
   const [restoredUnknown, setRestoredUnknown] = useState(false)
@@ -270,44 +265,22 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
     if (alive.current) setFocusVersion((version) => version + 1)
   }, [addItemCommand, branch.id, order])
 
-  return <div ref={root} hidden={!active} className="pos-order-workspace flex min-h-full min-w-0 flex-col gap-3" aria-label="Nội dung đơn đang chọn">
-    <div className="pos-order-context space-y-2">
-      <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-start">
-        <div className="flex shrink-0 items-center">
-          <Button variant="outline" className="pos-channel-button min-h-target shrink-0" onClick={() => {
-          setPendingChannel(workspace.channel)
-          setChannelDialogOpen(true)
-          }}>{activeChannel === "dine_in" ? "Ngồi tại bàn" : "Mang về"}</Button>
+  return <div ref={root} hidden={!active} className="pos-order-workspace flex min-w-0 flex-col gap-2 p-2" aria-label="Nội dung đơn đang chọn">
+    <div className="pos-order-context shrink-0">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div role="group" aria-label="Loại phục vụ" className="grid min-h-9 shrink-0 grid-cols-2 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5">
+          {(["takeaway", "dine_in"] as const).map((channel) => (
+            <Button key={channel} type="button" size="sm" variant={activeChannel === channel ? "default" : "ghost"} className="min-h-8 rounded-md px-2.5 text-xs" disabled={Boolean(order) || workspace.createAttempted} aria-pressed={activeChannel === channel} onClick={() => onPatch(workspace.key, { channel })}>
+              {channel === "dine_in" ? "Tại bàn" : "Mang về"}
+            </Button>
+          ))}
         </div>
-      {order && <div className="min-w-0 flex-1">
-        <CustomerOrderPanel branchId={branch.id} order={order} commandReady={commandReady && !busy && active}
-          active={active} runOrderMutation={runOrderMutation} />
-      </div>}
+        {order && <div className="min-w-0 flex-1">
+          <CustomerOrderPanel branchId={branch.id} order={order} commandReady={commandReady && !busy && active}
+            active={active} runOrderMutation={runOrderMutation} />
+        </div>}
       </div>
     </div>
-    <Dialog open={channelDialogOpen && active} onOpenChange={setChannelDialogOpen}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Loại đơn</DialogTitle>
-          <DialogDescription>{order ? "Không thể đổi loại của đơn đã tạo." : "Chọn loại phục vụ trước khi tạo đơn."}</DialogDescription>
-        </DialogHeader>
-        <fieldset className="space-y-3" disabled={Boolean(order) || workspace.createAttempted}>
-          <legend className="sr-only">Loại phục vụ</legend>
-          {(["dine_in", "takeaway"] as const).map((channel) => <label key={channel} className="flex items-center gap-2">
-            <input type="radio" name={channelName} checked={(order?.channel ?? pendingChannel) === channel}
-              onChange={() => setPendingChannel(channel)} />
-            {channel === "dine_in" ? "Ngồi tại bàn" : "Mang về"}
-          </label>)}
-        </fieldset>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" onClick={() => setChannelDialogOpen(false)}>Bỏ qua</Button>
-          <Button disabled={Boolean(order) || workspace.createAttempted} onClick={() => {
-            onPatch(workspace.key, { channel: pendingChannel })
-            setChannelDialogOpen(false)
-          }}>Cập nhật</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
     {loading && <p role="status">Đang khôi phục đơn…</p>}
     <OperationFeedback error={loadError} />
     <OperationFeedback error={paymentError} />
@@ -328,7 +301,6 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
       onNote={(item, note, temperature) => updateItemNote(item, note, temperature).catch(() => undefined)}
       onDuplicate={(item, note, temperature) => addItemWithDifferentNote(item, note, temperature).catch(() => undefined)}
       onReprice={() => { if (order) void repriceCommand(order).catch(() => undefined) }}
-      onConfirm={() => { if (order) void confirmOrderCommand(order).catch(() => undefined) }}
       onConfirmAndCash={() => {
         if (!order) return
         void (async () => {
@@ -378,7 +350,7 @@ function ProductConfiguration({ item, selections, onSelections, note, onNote, on
   </Card>
 }
 
-function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, onQuantity, onRemove, onNote, onDuplicate, onReprice, onConfirm, onConfirmAndCash, onCash }: {
+function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, onQuantity, onRemove, onNote, onDuplicate, onReprice, onConfirmAndCash, onCash }: {
   branchId: string
   order: OrderOperation | null
   payment: PaymentStatus | null
@@ -390,17 +362,18 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
   onNote: (item: OrderOperation["items"][number], note: string, temperature: "Nóng" | "Lạnh" | null) => Promise<void> | void
   onDuplicate: (item: OrderOperation["items"][number], note: string, temperature: "Nóng" | "Lạnh" | null) => Promise<void> | void
   onReprice: () => void
-  onConfirm: () => void
   onConfirmAndCash: () => void
   onCash: () => void
 }) {
   const cashReceivedId = useId()
   const [cashReceived, setCashReceived] = useState("")
+  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false)
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash")
   const [noteItem, setNoteItem] = useState<OrderOperation["items"][number] | null>(null)
   const [duplicateItem, setDuplicateItem] = useState<OrderOperation["items"][number] | null>(null)
   const [noteText, setNoteText] = useState("")
   const [temperature, setTemperature] = useState<"Nóng" | "Lạnh" | null>(null)
-  if (!order) return <p className="rounded-xl border p-4 text-sm text-muted-foreground">Chọn món trong thực đơn để bắt đầu.</p>
+  if (!order) return <p className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-sm text-muted-foreground">Chọn món trong thực đơn để bắt đầu.</p>
   const editable = order.status === "draft"
   const totalAmount = BigInt(parseWholeVnd(order.total.amount) ?? "0")
   const cashReceivedParsed = parseWholeVnd(cashReceived)
@@ -408,99 +381,42 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
   const cashDelta = cashReceivedBigInt !== null ? cashReceivedBigInt - totalAmount : null
   const cashInsufficient = cashDelta !== null && cashDelta < 0n
   const isSettled = Boolean(settlement || payment?.fullySettledAt)
-  const showCashTender = (editable && order.items.length > 0) || (order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid")
-  const cashTenderBlock = (
-    <div className="space-y-2 rounded-xl bg-muted/60 p-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={cashReceivedId}>Tiền khách đưa (VND)</Label>
-        <Button type="button" size="sm" variant="ghost" className="h-auto px-2 py-0.5 text-xs" onClick={() => setCashReceived(parseWholeVnd(order.total.amount) ?? "")}>Đúng số tiền</Button>
-      </div>
-      <Input
-        id={cashReceivedId}
-        inputMode="numeric"
-        placeholder={`Tối thiểu ${formatVnd(order.total.amount)}`}
-        value={cashReceived}
-        onChange={(event) => setCashReceived(event.target.value)}
-      />
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Gợi ý mệnh giá nhanh">
-        {QUICK_CASH_AMOUNTS.map((value) => (
-          <Button
-            key={value}
-            type="button"
-            size="sm"
-            variant={cashReceivedParsed === value ? "secondary" : "ghost"}
-            className="min-h-target border-transparent bg-muted px-3 text-xs hover:bg-accent hover:text-primary"
-            onClick={() => setCashReceived(value)}
-          >{formatVnd(value)}</Button>
-        ))}
-      </div>
-      {cashDelta !== null && (
-        <p className={cashDelta >= 0n ? "text-sm font-medium text-success-foreground" : "text-sm font-medium text-destructive"}>
-          {cashDelta >= 0n
-            ? `Tiền thối lại: ${formatVnd(cashDelta.toString())}`
-            : `Còn thiếu: ${formatVnd((-cashDelta).toString())}`}
-        </p>
-      )}
-    </div>
-  )
-  return <Card>
-    <CardHeader className="pb-2"><div className="flex justify-end"><OperationalStatusBadge status={order.status} /></div></CardHeader>
-    <CardContent className="space-y-4">
+  const totalQuantity = order.items.reduce((total, item) => total + item.quantity, 0)
+  return <div className="pos-order-card min-w-0">
+    <div className="pos-order-card-content flex min-w-0 flex-col gap-2">
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y">
-        {order.items.map((item) => {
-          const modifiers = modifierSummary(item.modifiers)
-          return <li key={item.id} data-order-item tabIndex={-1} className="group grid min-w-0 grid-cols-1 items-center gap-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,1fr)_auto_minmax(8rem,auto)_auto]">
-            <div className="min-w-0"><p className="break-words font-medium">{item.product.name} · {item.variant.name}</p>{modifiers && <p className="break-words text-xs text-muted-foreground">{modifiers}</p>}{item.note && <p className="break-words text-xs text-muted-foreground">{item.note}</p>}{editable && <button type="button" className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { const parsed = parseItemNote(item.note); setNoteItem(item); setNoteText(parsed.note); setTemperature(parsed.temperature) }}>Ghi chú/Món thêm</button>}</div>
+        {order.items.map((item, index) => {
+          return <li key={item.id} data-order-item tabIndex={-1} className="group grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-1.5 py-2 first:pt-0 sm:grid-cols-[1.5rem_minmax(0,1fr)_auto_minmax(6rem,auto)_auto]">
+            <span className="numeric-data text-xs text-muted-foreground">{index + 1}</span>
+            <div className="min-w-0"><p className="min-w-0 truncate text-[13px] font-medium">{item.product.name}<span className="sr-only"> · {item.variant.name}</span></p>{editable && <button type="button" className="mt-0.5 inline-flex min-h-7 items-center whitespace-nowrap text-[11px] font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { const parsed = parseItemNote(item.note); setNoteItem(item); setDuplicateItem(null); setNoteText(parsed.note); setTemperature(parsed.temperature) }}>Ghi chú/Món thêm</button>}</div>
             {editable && <div className="flex items-center gap-1">
               <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Giảm ${item.product.name}`} disabled={busy !== null || item.quantity <= 1} onClick={() => onQuantity(item.id, item.quantity - 1)}><Minus /></Button>
               <output aria-label={`Số lượng ${item.product.name}`} className="numeric-data min-w-8 text-center font-semibold">{item.quantity}</output>
               <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Tăng ${item.product.name}`} disabled={busy !== null} onClick={() => onQuantity(item.id, item.quantity + 1)}><Plus /></Button>
             </div>}
-            <div className="min-w-0 break-words text-right"><span className="block text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} / món</span><strong>{formatVnd(item.lineTotal.amount)}</strong></div>
+            <div className="min-w-0 text-right"><span className="money-num block truncate text-[11px] text-muted-foreground">{formatVnd(item.unitPrice.amount)}</span><strong className="money-num block text-sm">{formatVnd(item.lineTotal.amount)}</strong></div>
             {editable && <div className="flex shrink-0 items-center gap-1 sm:pointer-events-none sm:opacity-0 sm:transition-opacity sm:group-focus-within:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-hover:pointer-events-auto sm:group-hover:opacity-100">
-              <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Thêm lại ${item.product.name} với ghi chú khác`} title="Thêm lại với ghi chú khác" disabled={busy !== null} onClick={() => { setDuplicateItem(item); setNoteItem(item); setNoteText(""); setTemperature(null) }}><Plus /></Button>
               <Button size="icon-sm" className="min-h-target min-w-target" variant="destructive" aria-label={`Xóa ${item.product.name}`} title="Xóa món" disabled={busy !== null} onClick={() => onRemove(item.id)}><Trash2 /></Button>
             </div>}
           </li>
         })}
       </ul>}
-      <div className="space-y-2 rounded-xl bg-muted/60 p-3.5"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Số lượng</span><span className="numeric-data">{order.items.reduce((total, item) => total + item.quantity, 0).toLocaleString("vi-VN")}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Tổng trước điều chỉnh</span><span className="numeric-data">{formatVnd(order.grossTotal.amount)}</span></div>{Number(order.loyaltyRedemption.amount) > 0 && <div className="flex items-center justify-between text-sm text-primary"><span>Khách hàng thân thiết</span><span className="numeric-data">−{formatVnd(order.loyaltyRedemption.amount)}</span></div>}<div className="flex items-center justify-between gap-3"><span className="font-medium">Tổng chính thức</span><strong className="numeric-data text-right text-lg font-bold text-foreground [overflow-wrap:anywhere] sm:text-xl">{formatVnd(order.total.amount)}</strong></div></div>
-      {editable && <>
-        {showCashTender && <div className="space-y-3 border-t border-border/70 pt-4">
-          {cashTenderBlock}
-          <Button
-            className="min-h-target w-full"
-            disabled={!commandReady || busy !== null || order.items.length === 0 || cashInsufficient}
-            onClick={onConfirmAndCash}
-          ><Check />Xác nhận & Thu tiền mặt</Button>
-        </div>}
-        <div className="pos-order-actions space-y-3">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Button variant="outline" className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw />Định giá lại</Button>
-            <ConfirmCommandButton
-              className="min-h-target"
-              disabled={!commandReady || busy !== null || order.items.length === 0}
-              title="Xác nhận đơn và khóa điều khoản?"
-              description={`Đơn ${order.orderNumber} sẽ được xác nhận. Sau bước này không thể sửa món trong giao diện hiện tại.`}
-              confirmLabel="Xác nhận đơn"
-              onConfirm={onConfirm}
-            ><Check />Xác nhận đơn</ConfirmCommandButton>
-          </div>
-        </div>
-      </>}
-      {order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid" && <div className="space-y-3 border-t border-border/70 pt-4">
-        {cashTenderBlock}
-        <ConfirmCommandButton
-          className="min-h-target w-full"
-          disabled={!commandReady || busy !== null || cashInsufficient}
-          title="Xác nhận đã nhận đủ tiền mặt?"
-          description={cashDelta !== null && cashDelta > 0n
-            ? `Khách đưa ${formatVnd(cashReceivedBigInt!.toString())} · Thối lại ${formatVnd(cashDelta.toString())}. Xác nhận ghi nhận ${formatVnd(order.total.amount)}.`
-            : `Hành động này ghi nhận ${formatVnd(order.total.amount)} đã được thu và có thể cho phép chuyển đơn sang pha chế.`}
-          confirmLabel="Xác nhận đã thu tiền"
-          onConfirm={onCash}
-        ><Check />Xác nhận đủ tiền mặt</ConfirmCommandButton>
+      <div className="pos-payment-dock shrink-0 space-y-2">
+        <div className="shrink-0 space-y-1.5 rounded-lg bg-[var(--bg-subtle)] p-2"><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">Số lượng</span><span className="numeric-data text-xs">{totalQuantity.toLocaleString("vi-VN")}</span></div><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">Tổng trước điều chỉnh</span><span className="money-num text-right text-xs">{formatVnd(order.grossTotal.amount)}</span></div><div className="flex items-center justify-between gap-3"><span className="text-[13px] font-medium">Tổng chính thức</span><strong className="money-num text-right text-base font-bold text-foreground">{formatVnd(order.total.amount)}</strong></div></div>
+      {editable && <div className="flex min-w-0 items-center gap-1.5">
+        <Button
+          className="min-h-target min-w-0 flex-1 justify-between gap-2 px-3"
+          disabled={!commandReady || busy !== null || order.items.length === 0}
+          onClick={() => setPaymentDialogOpen(true)}
+        ><span className="min-w-0 truncate">Thanh toán <span className="money-num ml-1 text-xs font-normal text-white/80">{formatVnd(order.total.amount)}</span></span><Badge className="h-6 min-w-6 justify-center rounded-md border-white/25 bg-white/15 px-1.5 text-white">{totalQuantity}</Badge></Button>
+        <Button variant="outline" size="sm" className="h-8 min-h-8 shrink-0 px-2 text-[11px]" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw className="size-3.5" />Định giá lại</Button>
       </div>}
+      {order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid" && <Button
+        className="min-h-target w-full justify-between px-3"
+        disabled={!commandReady || busy !== null || cashInsufficient}
+        onClick={() => setPaymentDialogOpen(true)}
+      ><span>Thanh toán <span className="money-num ml-1 text-xs font-normal text-white/80">{formatVnd(order.total.amount)}</span></span><Badge className="h-6 min-w-6 justify-center rounded-md border-white/25 bg-white/15 px-1.5 text-white">{totalQuantity}</Badge></Button>}
+      </div>
       {!settlement && payment?.fullySettledAt && <Alert role="status"><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>Đã ghi nhận {formatVnd(payment.amounts.successful.amount)}.</AlertDescription></Alert>}
       {settlement && <Alert role="status"><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>{settlementMethodLabel(settlement.method)} · {formatVnd(settlement.amount.amount)} · Pha chế {settlement.preparationStatus ? <OperationalStatusBadge status={settlement.preparationStatus} className="ml-1" /> : "đang chờ"}</AlertDescription></Alert>}
       {isSettled && <PrintStatusWidget branchId={branchId} orderId={order.id} commandReady={commandReady} />}
@@ -508,18 +424,155 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
         className="inline-flex min-h-target w-full items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
         to={`/service?source_kind=customer_receipt&source_id=${order.id}`}
       ><Printer className="size-4" aria-hidden="true" />Mở trung tâm in</Link>}
+      <PaymentDialog
+        open={paymentDialogOpen}
+        onOpenChange={setPaymentDialogOpen}
+        order={order}
+        paymentMethod={paymentMethod}
+        onPaymentMethodChange={setPaymentMethod}
+        cashReceivedId={cashReceivedId}
+        cashReceived={cashReceived}
+        onCashReceivedChange={setCashReceived}
+        cashReceivedParsed={cashReceivedParsed}
+        cashDelta={cashDelta}
+        cashInsufficient={cashInsufficient}
+        commandReady={commandReady}
+        busy={busy}
+        onSubmit={() => {
+          setPaymentDialogOpen(false)
+          if (editable) onConfirmAndCash()
+          else onCash()
+        }}
+      />
       <Dialog open={noteItem !== null} onOpenChange={(open) => { if (!open) { setNoteItem(null); setDuplicateItem(null) } }}>
-        <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="max-h-[calc(100svh-2rem)] w-[94vw] max-w-5xl overflow-y-auto">
           <DialogHeader><DialogTitle>{noteItem?.product.name ?? "Ghi chú món"}</DialogTitle><DialogDescription>{duplicateItem ? "Nhập ghi chú khác để thêm một dòng món mới trong đơn đang chọn." : "Thêm hướng dẫn pha chế cho món này trong đơn đang chọn."}</DialogDescription></DialogHeader>
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="space-y-2"><Label htmlFor={`${cashReceivedId}-item-note`}>Ghi chú</Label><Textarea id={`${cashReceivedId}-item-note`} value={noteText} maxLength={500} placeholder="Nhập ghi chú" onChange={(event) => setNoteText(event.target.value)} /></div>
             <fieldset className="flex flex-wrap items-center gap-2"><legend className="mr-2 text-sm font-medium">Nhiệt độ</legend>{(["Nóng", "Lạnh"] as const).map((value) => <Button key={value} type="button" variant={temperature === value ? "default" : "outline"} aria-pressed={temperature === value} onClick={() => setTemperature((current) => current === value ? null : value)}>{value}</Button>)}</fieldset>
           </div>
-          <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" onClick={() => { setNoteItem(null); setDuplicateItem(null) }}>Bỏ qua</Button><Button type="button" disabled={!commandReady || busy !== null || !noteItem || (duplicateItem !== null && (encodeItemNote(noteText, temperature) ?? "") === (duplicateItem.note ?? ""))} onClick={async () => { if (!noteItem) return; if (duplicateItem) await onDuplicate(noteItem, noteText, temperature); else await onNote(noteItem, noteText, temperature); setNoteItem(null); setDuplicateItem(null) }}>Xác nhận</Button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><div>{!duplicateItem && <Button type="button" variant="ghost" size="sm" className="h-8 min-h-8 px-2 text-xs" onClick={() => { if (!noteItem) return; setDuplicateItem(noteItem); setNoteText(""); setTemperature(null) }}>Thêm dòng món</Button>}</div><div className="flex gap-2"><Button type="button" variant="outline" onClick={() => { setNoteItem(null); setDuplicateItem(null) }}>Bỏ qua</Button><Button type="button" disabled={!commandReady || busy !== null || !noteItem || (duplicateItem !== null && (encodeItemNote(noteText, temperature) ?? "") === (duplicateItem.note ?? ""))} onClick={async () => { if (!noteItem) return; if (duplicateItem) await onDuplicate(noteItem, noteText, temperature); else await onNote(noteItem, noteText, temperature); setNoteItem(null); setDuplicateItem(null) }}>Xác nhận</Button></div></div>
         </DialogContent>
       </Dialog>
-    </CardContent>
-  </Card>
+    </div>
+  </div>
+}
+
+type PaymentMethod = "cash" | "bank" | "card"
+
+function PaymentDialog({ open, onOpenChange, order, paymentMethod, onPaymentMethodChange, cashReceivedId, cashReceived, onCashReceivedChange, cashReceivedParsed, cashDelta, cashInsufficient, commandReady, busy, onSubmit }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  order: OrderOperation
+  paymentMethod: PaymentMethod
+  onPaymentMethodChange: (method: PaymentMethod) => void
+  cashReceivedId: string
+  cashReceived: string
+  onCashReceivedChange: (value: string) => void
+  cashReceivedParsed: string | null
+  cashDelta: bigint | null
+  cashInsufficient: boolean
+  commandReady: boolean
+  busy: string | null
+  onSubmit: () => void
+}) {
+  const totalQuantity = order.items.reduce((total, item) => total + item.quantity, 0)
+  const quickAmounts = Array.from(new Set([
+    parseWholeVnd(order.total.amount) ?? "0",
+    "140000",
+    "150000",
+    "200000",
+    "500000",
+  ])).filter((value) => BigInt(value) >= BigInt(parseWholeVnd(order.total.amount) ?? "0"))
+    .sort((left, right) => BigInt(left) < BigInt(right) ? -1 : BigInt(left) > BigInt(right) ? 1 : 0)
+  const submitDisabled = !commandReady || busy !== null || cashInsufficient || paymentMethod !== "cash"
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="h-[min(44rem,calc(100svh-1rem))] max-h-[calc(100svh-1rem)] w-[94vw] max-w-5xl overflow-hidden p-0">
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 md:grid-cols-[minmax(0,1.15fr)_minmax(360px,.85fr)]">
+        <section className="min-h-0 min-w-0 overflow-y-auto p-4 sm:p-5" aria-label="Chi tiết đơn thanh toán">
+          <DialogHeader className="border-b border-[var(--border-subtle)] pb-3 pr-10">
+            <DialogTitle className="text-lg">Thanh toán #{order.orderNumber} · {order.channel === "dine_in" ? "Tại bàn" : "Mang về"}</DialogTitle>
+            <DialogDescription>Kiểm tra chi tiết đơn trước khi ghi nhận thanh toán.</DialogDescription>
+          </DialogHeader>
+          <dl className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-xs sm:grid-cols-3">
+            <div><dt className="text-[var(--text-secondary)]">Khách hàng</dt><dd className="mt-0.5 font-medium">{order.customerId ? "Khách hàng đã gắn" : "Khách lẻ"}</dd></div>
+            <div><dt className="text-[var(--text-secondary)]">Thời gian</dt><dd className="mt-0.5 font-medium">{formatOrderDate(order.createdAt)}</dd></div>
+            <div><dt className="text-[var(--text-secondary)]">Số lượng</dt><dd className="numeric-data mt-0.5 font-medium">{totalQuantity.toLocaleString("vi-VN")}</dd></div>
+          </dl>
+          <div className="mt-4 overflow-x-auto">
+            <div className="min-w-[34rem]">
+              <div className="grid grid-cols-[minmax(0,1fr)_4rem_8rem_9rem] gap-2 rounded-lg bg-[var(--bg-subtle)] px-3 py-2 text-[11px] font-semibold uppercase text-[var(--text-secondary)]">
+                <span>Đồ uống</span><span className="text-right">SL</span><span className="text-right">Đơn giá</span><span className="text-right">Thành tiền</span>
+              </div>
+              <ul className="divide-y divide-[var(--border-subtle)]">
+                {order.items.map((item, index) => <li key={item.id} className="grid grid-cols-[minmax(0,1fr)_4rem_8rem_9rem] items-center gap-2 px-3 py-3 text-sm">
+                  <span className="min-w-0 truncate">{index + 1}. {item.product.name}</span>
+                  <span className="numeric-data text-right">{item.quantity.toLocaleString("vi-VN")}</span>
+                  <span className="money-num truncate text-right text-[13px]">{formatVnd(item.unitPrice.amount)}</span>
+                  <strong className="money-num truncate text-right">{formatVnd(item.lineTotal.amount)}</strong>
+                </li>)}
+              </ul>
+            </div>
+          </div>
+          <div className="mt-4 flex items-center justify-between border-t border-[var(--border-strong)] pt-3 text-sm font-semibold">
+            <span>Tổng tiền hàng <Badge variant="secondary" className="ml-1.5">{totalQuantity}</Badge></span>
+            <span className="money-num">{formatVnd(order.total.amount)}</span>
+          </div>
+        </section>
+        <section className="flex min-h-0 min-w-0 flex-col border-t border-[var(--border-strong)] md:border-t-0 md:border-l" aria-label="Chi tiết giao dịch">
+          <div className="min-h-0 flex-1 overflow-y-auto space-y-4 p-4 sm:p-5">
+            <h2 className="text-base font-semibold">Chi tiết giao dịch</h2>
+            <dl className="space-y-3 text-sm">
+              <div className="flex items-center justify-between gap-3"><dt>Tổng tiền hàng</dt><dd className="money-num font-semibold">{formatVnd(order.total.amount)}</dd></div>
+              <div className="flex items-center justify-between gap-3"><dt>Giảm giá</dt><dd className="money-num">0 đ</dd></div>
+              <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3 font-semibold text-[var(--brand-primary)]"><dt>Khách cần trả</dt><dd className="money-num">{formatVnd(order.total.amount)}</dd></div>
+            </dl>
+            <div className="space-y-2">
+              <Label htmlFor={`${cashReceivedId}-payment`}>Khách thanh toán</Label>
+              <div className="flex items-center gap-2">
+                <Input id={`${cashReceivedId}-payment`} className="money-num h-10 text-right" inputMode="numeric" value={cashReceived} onChange={(event) => onCashReceivedChange(event.target.value)} placeholder={formatVnd(order.total.amount)} />
+                <Button type="button" variant="outline" className="h-10 shrink-0 px-2 text-xs" onClick={() => onCashReceivedChange(parseWholeVnd(order.total.amount) ?? "")}>Đúng số tiền</Button>
+              </div>
+            </div>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Phương thức thanh toán</legend>
+              <div className="grid grid-cols-3 gap-2" role="group" aria-label="Phương thức thanh toán">
+                <PaymentMethodButton method="cash" active={paymentMethod === "cash"} onClick={() => onPaymentMethodChange("cash")}><Banknote aria-hidden="true" />Tiền mặt</PaymentMethodButton>
+                <PaymentMethodButton method="bank" active={paymentMethod === "bank"} onClick={() => onPaymentMethodChange("bank")}><Landmark aria-hidden="true" />Chuyển khoản</PaymentMethodButton>
+                <PaymentMethodButton method="card" active={paymentMethod === "card"} onClick={() => onPaymentMethodChange("card")}><CreditCard aria-hidden="true" />Thẻ</PaymentMethodButton>
+              </div>
+              {paymentMethod !== "cash" && <p className="text-xs text-[var(--text-secondary)]">Luồng ghi nhận hiện tại của POS đang hỗ trợ thu tiền mặt; chọn Tiền mặt để tiếp tục.</p>}
+            </fieldset>
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Gợi ý mệnh giá</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Gợi ý mệnh giá nhanh">
+                {quickAmounts.map((value) => <Button key={value} type="button" variant={cashReceivedParsed === value ? "secondary" : "outline"} className="h-9 px-3 text-xs" onClick={() => onCashReceivedChange(value)}><span className="money-num">{formatVnd(value)}</span></Button>)}
+              </div>
+            </div>
+            <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-3 text-sm">
+              <span>Tiền thừa trả khách</span>
+              <strong className={cashDelta !== null && cashDelta < 0n ? "money-num text-destructive" : "money-num text-success-foreground"}>{cashDelta === null ? "—" : cashDelta < 0n ? `Còn thiếu ${formatVnd((-cashDelta).toString())}` : formatVnd(cashDelta.toString())}</strong>
+            </div>
+          </div>
+          <div className="shrink-0 border-t border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 sm:p-5">
+            <Button className="min-h-target w-full justify-between px-4" disabled={submitDisabled} onClick={onSubmit}>
+              <span>Thanh toán</span><span className="money-num text-sm text-white/85">{formatVnd(order.total.amount)}</span>
+            </Button>
+          </div>
+        </section>
+      </div>
+    </DialogContent>
+  </Dialog>
+}
+
+function PaymentMethodButton({ method, active, onClick, children }: { method: PaymentMethod; active: boolean; onClick: () => void; children: ReactNode }) {
+  const label = method === "cash" ? "Tiền mặt" : method === "bank" ? "Chuyển khoản" : "Thẻ"
+  return <Button type="button" variant={active ? "default" : "outline"} className="h-auto min-h-10 min-w-0 flex-col gap-1 px-2 py-2 text-[11px]" aria-pressed={active} aria-label={`Phương thức ${label}`} onClick={onClick}>{children}</Button>
+}
+
+function formatOrderDate(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(date)
 }
 
 function PrintStatusWidget({ branchId, orderId, commandReady }: { branchId: string; orderId: string; commandReady: boolean }) {
