@@ -429,13 +429,13 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
             type="button"
             size="sm"
             variant={cashReceivedParsed === value ? "default" : "outline"}
-            className="h-8 px-2.5 text-xs"
+            className="min-h-target px-3 text-xs"
             onClick={() => setCashReceived(value)}
           >{formatVnd(value)}</Button>
         ))}
       </div>
       {cashDelta !== null && (
-        <p className={cashDelta >= 0n ? "text-sm font-medium text-emerald-700 dark:text-emerald-400" : "text-sm font-medium text-destructive"}>
+        <p className={cashDelta >= 0n ? "text-sm font-medium text-success-foreground" : "text-sm font-medium text-destructive"}>
           {cashDelta >= 0n
             ? `Tiền thối lại: ${formatVnd(cashDelta.toString())}`
             : `Còn thiếu: ${formatVnd((-cashDelta).toString())}`}
@@ -453,7 +453,7 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
             <div className="min-w-0"><p className="break-words font-medium">{item.product.name} · {item.variant.name}</p>{modifiers && <p className="break-words text-xs text-muted-foreground">{modifiers}</p>}{item.note && <p className="break-words text-xs text-muted-foreground">{item.note}</p>}{editable && <button type="button" className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { const parsed = parseItemNote(item.note); setNoteItem(item); setNoteText(parsed.note); setTemperature(parsed.temperature) }}>Ghi chú/Món thêm</button>}</div>
             {editable && <div className="flex items-center gap-1">
               <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Giảm ${item.product.name}`} disabled={busy !== null || item.quantity <= 1} onClick={() => onQuantity(item.id, item.quantity - 1)}><Minus /></Button>
-              <output aria-label={`Số lượng ${item.product.name}`} className="min-w-8 text-center font-semibold">{item.quantity}</output>
+              <output aria-label={`Số lượng ${item.product.name}`} className="numeric-data min-w-8 text-center font-semibold">{item.quantity}</output>
               <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Tăng ${item.product.name}`} disabled={busy !== null} onClick={() => onQuantity(item.id, item.quantity + 1)}><Plus /></Button>
             </div>}
             <div className="min-w-0 break-words text-right"><span className="block text-xs text-muted-foreground">{formatVnd(item.unitPrice.amount)} / món</span><strong>{formatVnd(item.lineTotal.amount)}</strong></div>
@@ -465,18 +465,7 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
         })}
       </ul>}
       <div className="space-y-1 border-t pt-4"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Số lượng</span><span>{order.items.reduce((total, item) => total + item.quantity, 0).toLocaleString("vi-VN")}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Tổng trước điều chỉnh</span><span>{formatVnd(order.grossTotal.amount)}</span></div>{Number(order.loyaltyRedemption.amount) > 0 && <div className="flex items-center justify-between text-sm text-primary"><span>Khách hàng thân thiết</span><span>−{formatVnd(order.loyaltyRedemption.amount)}</span></div>}<div className="flex items-center justify-between"><span className="font-medium">Tổng chính thức</span><strong className="numeric-data text-right text-xl [overflow-wrap:anywhere]">{formatVnd(order.total.amount)}</strong></div></div>
-      {editable && <div className="pos-order-actions space-y-3">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <Button variant="outline" className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw />Định giá lại</Button>
-          <ConfirmCommandButton
-            className="min-h-target"
-            disabled={!commandReady || busy !== null || order.items.length === 0}
-            title="Xác nhận đơn và khóa điều khoản?"
-            description={`Đơn ${order.orderNumber} sẽ được xác nhận. Sau bước này không thể sửa món trong giao diện hiện tại.`}
-            confirmLabel="Xác nhận đơn"
-            onConfirm={onConfirm}
-          ><Check />Xác nhận đơn</ConfirmCommandButton>
-        </div>
+      {editable && <>
         {showCashTender && <div className="space-y-3 border-t pt-4">
           {cashTenderBlock}
           <Button
@@ -485,7 +474,20 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
             onClick={onConfirmAndCash}
           ><Check />Xác nhận & Thu tiền mặt</Button>
         </div>}
-      </div>}
+        <div className="pos-order-actions space-y-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Button variant="outline" className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw />Định giá lại</Button>
+            <ConfirmCommandButton
+              className="min-h-target"
+              disabled={!commandReady || busy !== null || order.items.length === 0}
+              title="Xác nhận đơn và khóa điều khoản?"
+              description={`Đơn ${order.orderNumber} sẽ được xác nhận. Sau bước này không thể sửa món trong giao diện hiện tại.`}
+              confirmLabel="Xác nhận đơn"
+              onConfirm={onConfirm}
+            ><Check />Xác nhận đơn</ConfirmCommandButton>
+          </div>
+        </div>
+      </>}
       {order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid" && <div className="space-y-3 border-t pt-4">
         {cashTenderBlock}
         <ConfirmCommandButton

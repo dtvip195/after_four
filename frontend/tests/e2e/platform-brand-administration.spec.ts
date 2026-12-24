@@ -118,7 +118,7 @@ test("Platform administration outline actions keep readable contrast on the dark
   blockRefresh = true
   await refresh.click()
   await expect(refresh).toBeDisabled()
-  await expect(refresh).toHaveCSS("opacity", "0.7")
+  await expect(refresh).toHaveCSS("opacity", "0.6")
   expect(ownerRequests).toBeGreaterThan(requestsBeforeRefresh)
   const requestsWhileDisabled = ownerRequests
   await refresh.evaluate((element) => element.click())

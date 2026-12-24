@@ -170,7 +170,7 @@ function OwnerPlatformShell({
           onSignOut={() => { void handleSignOut() }}
         />
         <main id="owner-platform-main" className="min-h-[calc(100svh-4rem)] min-w-0">
-          <div className="mx-auto w-full max-w-[100rem] px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
+          <div className="mx-auto w-full max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8 xl:px-10">
               {contextError && (
                 <Alert variant="destructive" className="mb-6 flex items-start gap-3" role="alert">
                   <CircleAlert aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -194,7 +194,7 @@ function OwnerPlatformShell({
           </div>
         </main>
         <footer className="border-t border-border/70 bg-card px-4 py-5 text-sm text-muted-foreground sm:px-6 lg:px-8 xl:px-10">
-          <div className="mx-auto flex w-full max-w-[100rem] flex-wrap items-center justify-between gap-2">
+          <div className="mx-auto flex w-full max-w-[90rem] flex-wrap items-center justify-between gap-2">
             <p className="font-semibold text-foreground">{brandName}</p>
             <p>Không gian quản lý dành cho chủ sở hữu</p>
           </div>
@@ -216,11 +216,11 @@ function OwnerPageHeader({
   actions?: ReactNode
 }) {
   return (
-    <div className="mb-7 flex flex-col gap-4 border-b border-border/70 pb-6 lg:flex-row lg:items-end lg:justify-between">
+    <div className="mb-8 flex flex-col gap-5 border-b border-border pb-7 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0">
         <p className="text-meta font-semibold tracking-label text-primary uppercase"><Link to="/owner/dashboard" className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">Tổng quan</Link><span aria-hidden="true"> / </span>{eyebrow}</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
-        {description && <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p>}
+        <h1 className="mt-2 text-page font-bold sm:text-display">{title}</h1>
+        {description && <p className="mt-3 max-w-3xl text-body leading-6 text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>

@@ -33,19 +33,16 @@
   --tracking-heading: -0.015em;
   --tracking-label: 0.01em;
 
-  /* Public blue/white brand primitives. Legacy Root tokens remain below. */
+  /* Canonical Ocean/Royal Blue brand primitives. */
   --color-brand-navy: var(--brand-navy);
   --color-brand-blue: var(--brand-blue);
   --color-brand-sky: var(--brand-sky);
   --color-brand-ink: var(--brand-ink);
   --color-brand-white: var(--brand-white);
 
-  /* Legacy aliases are retained only for Platform Root compatibility. */
-  --color-brand-coffee: var(--brand-coffee);
-  --color-brand-warm-white: var(--brand-warm-white);
-  --color-brand-beige: var(--brand-beige);
-  --color-brand-charcoal: var(--brand-charcoal);
-  --color-brand-clay: var(--brand-clay);
+  /* State transitions stay semantic so shells and primitives share one contract. */
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
 
   /* shadcn semantic colors */
   --color-background: var(--background);
@@ -94,6 +91,19 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
+  /* Platform Root secure-plane tokens. */
+  --color-platform-background: var(--platform-background);
+  --color-platform-surface: var(--platform-surface);
+  --color-platform-surface-muted: var(--platform-surface-muted);
+  --color-platform-ink: var(--platform-ink);
+  --color-platform-primary: var(--platform-primary);
+  --color-platform-primary-hover: var(--platform-primary-hover);
+  --color-platform-border: var(--platform-border);
+  --color-platform-muted: var(--platform-muted);
+  --color-platform-muted-foreground: var(--platform-muted-foreground);
+  --color-platform-success: var(--platform-success);
+  --color-platform-warning: var(--platform-warning);
+
   /* A 4px base scale keeps desktop density and touch sizing consistent. */
   --spacing: 0.25rem;
   --spacing-control: 2.5rem;
@@ -111,10 +121,10 @@
   --radius-4xl: 1.5rem;
   --radius-full: 9999px;
 
-  --shadow-xs: 0 1px 2px rgb(37 33 30 / 0.04);
-  --shadow-sm: 0 1px 2px rgb(37 33 30 / 0.06);
-  --shadow-md: 0 8px 24px rgb(37 33 30 / 0.1);
-  --shadow-lg: 0 16px 40px rgb(37 33 30 / 0.14);
+  --shadow-xs: 0 1px 2px rgb(15 23 42 / 0.04);
+  --shadow-sm: 0 1px 3px rgb(15 23 42 / 0.06);
+  --shadow-md: 0 8px 24px rgb(15 23 42 / 0.08);
+  --shadow-lg: 0 16px 40px rgb(15 23 42 / 0.12);
 }
 
 .overflow-wrap-anywhere {
@@ -122,74 +132,72 @@
 }
 
 :root {
-  /* Platform Root legacy fallback. PublicApp supplies .public-theme below. */
-  --brand-coffee: #5b3a29;
-  --brand-warm-white: #f7f3ec;
-  --brand-beige: #e7d9c7;
-  --brand-charcoal: #25211e;
-  --brand-clay: #98542f;
+  /* Safe Ocean/Royal Blue fallback for every product plane. */
+  --brand-navy: #0b1f3a;
+  --brand-blue: #0066cc;
+  --brand-sky: #f0f7ff;
+  --brand-ink: #0f172a;
+  --brand-white: #ffffff;
 
-  --background: var(--brand-warm-white);
-  --foreground: var(--brand-charcoal);
-  --card: #fffdf9;
-  --card-foreground: var(--brand-charcoal);
-  --popover: #fffdf9;
-  --popover-foreground: var(--brand-charcoal);
-  --primary: var(--brand-coffee);
-  --primary-foreground: #fffdf9;
-  --secondary: var(--brand-beige);
-  --secondary-foreground: #352b25;
-  --muted: #efe8de;
-  --muted-foreground: #665d55;
-  --accent: #f1e0d5;
-  --accent-foreground: var(--brand-coffee);
-  --destructive: #a33a32;
-  --destructive-foreground: #fffdf9;
-  --border: #d4c8ba;
-  --input: #89796e;
-  --ring: #7a4a32;
-  --overlay: rgb(37 33 30 / 0.42);
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #0066cc;
+  --primary-foreground: #ffffff;
+  --primary-hover: #0052a3;
+  --primary-active: #003f7d;
+  --secondary: #eaf4ff;
+  --secondary-foreground: #123b73;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
+  --accent: #f0f7ff;
+  --accent-foreground: #0b1f3a;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --border: #e2e8f0;
+  --input: #64748b;
+  --ring: #0066cc;
+  --overlay: rgb(15 23 42 / 0.42);
 
-  --success: #e3f0e8;
-  --success-foreground: #24543e;
-  --warning: #faedd1;
-  --warning-foreground: #6f4708;
-  --error: #f8e2df;
-  --error-foreground: #812e29;
-  --information: #e0edf3;
-  --information-foreground: #274f65;
+  --success: #ecfdf3;
+  --success-foreground: #166534;
+  --warning: #fffbeb;
+  --warning-foreground: #92400e;
+  --error: #fef3f2;
+  --error-foreground: #b42318;
+  --information: #f0f9ff;
+  --information-foreground: #075985;
 
-  --chart-1: var(--brand-coffee);
-  --chart-2: var(--brand-clay);
-  --chart-3: #665d55;
-  --chart-4: #7a4a32;
-  --chart-5: #352b25;
+  --chart-1: #0066cc;
+  --chart-2: #0f766e;
+  --chart-3: #b45309;
+  --chart-4: #7c3aed;
+  --chart-5: #0e7490;
 
   --radius: 0.5rem;
 
-  --sidebar: #fffdf9;
-  --sidebar-foreground: var(--brand-charcoal);
-  --sidebar-primary: var(--brand-coffee);
-  --sidebar-primary-foreground: #fffdf9;
-  --sidebar-accent: #f1e0d5;
-  --sidebar-accent-foreground: var(--brand-coffee);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0f172a;
+  --sidebar-primary: #0066cc;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f0f7ff;
+  --sidebar-accent-foreground: #0b1f3a;
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 }
 
-/*
- * Canonical public/operational theme.
- * Keep this scope separate from Platform Root: Root has its own dark theme and
- * is intentionally excluded from the blue/white product redesign.
- */
+/* Canonical Owner and Operations product-plane theme. */
 .public-theme {
-  --brand-navy: #064a98;
-  --brand-blue: #0b66c3;
-  --brand-sky: #e8f2fc;
-  --brand-ink: #13233a;
+  --brand-navy: #0b1f3a;
+  --brand-blue: #0066cc;
+  --brand-sky: #f0f7ff;
+  --brand-ink: #0f172a;
   --brand-white: #ffffff;
 
-  --background: #f2f7fc;
+  --background: #f8fafc;
   --foreground: var(--brand-ink);
   --card: var(--brand-white);
   --card-foreground: var(--brand-ink);
@@ -197,33 +205,35 @@
   --popover-foreground: var(--brand-ink);
   --primary: var(--brand-blue);
   --primary-foreground: var(--brand-white);
-  --secondary: #dbeafe;
+  --primary-hover: #0052a3;
+  --primary-active: #003f7d;
+  --secondary: #eaf4ff;
   --secondary-foreground: #123b73;
-  --muted: #e8eff7;
-  --muted-foreground: #52647a;
-  --accent: #e7f0fc;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
+  --accent: #f0f7ff;
   --accent-foreground: var(--brand-navy);
   --destructive: #b42318;
   --destructive-foreground: var(--brand-white);
-  --border: #c8d5e3;
-  --input: #73869b;
+  --border: #e2e8f0;
+  --input: #64748b;
   --ring: var(--brand-blue);
-  --overlay: rgb(9 44 85 / 0.42);
+  --overlay: rgb(15 23 42 / 0.42);
 
-  --success: #e3f0e8;
-  --success-foreground: #24543e;
-  --warning: #fff4d6;
-  --warning-foreground: #8a5a00;
-  --error: #f8e2df;
-  --error-foreground: #812e29;
-  --information: #e0edf3;
-  --information-foreground: #274f65;
+  --success: #ecfdf3;
+  --success-foreground: #166534;
+  --warning: #fffbeb;
+  --warning-foreground: #92400e;
+  --error: #fef3f2;
+  --error-foreground: #b42318;
+  --information: #f0f9ff;
+  --information-foreground: #075985;
 
   --chart-1: var(--brand-blue);
-  --chart-2: #1d8bd1;
-  --chart-3: #35a7a0;
-  --chart-4: #6f8fd4;
-  --chart-5: #9bc4ee;
+  --chart-2: #0f766e;
+  --chart-3: #b45309;
+  --chart-4: #7c3aed;
+  --chart-5: #0e7490;
 
   --sidebar: var(--brand-white);
   --sidebar-foreground: var(--brand-ink);
@@ -234,10 +244,10 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
-  --shadow-xs: 0 1px 2px rgb(11 79 156 / 0.04);
-  --shadow-sm: 0 1px 2px rgb(11 79 156 / 0.06);
-  --shadow-md: 0 8px 24px rgb(11 79 156 / 0.1);
-  --shadow-lg: 0 16px 40px rgb(11 79 156 / 0.14);
+  --shadow-xs: 0 1px 2px rgb(15 23 42 / 0.04);
+  --shadow-sm: 0 1px 3px rgb(15 23 42 / 0.06);
+  --shadow-md: 0 8px 24px rgb(15 23 42 / 0.08);
+  --shadow-lg: 0 16px 40px rgb(15 23 42 / 0.12);
 }
 
 @layer base {
@@ -248,13 +258,37 @@
   html {
     @apply font-sans;
     font-synthesis: none;
+    scroll-padding-top: 5rem;
   }
 
   body {
     @apply bg-background text-foreground;
+    min-width: 20rem;
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
     text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+    letter-spacing: var(--tracking-heading);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  button,
+  [role="button"] {
+    touch-action: manipulation;
   }
 }
 
@@ -263,31 +297,182 @@
   font-variant-numeric: tabular-nums;
 }
 
-.pos-workspace {
-  --pos-navy: #0b2f66;
-  --pos-blue: #0759b7;
-  --pos-sky: #eaf3fc;
-  --pos-ink: #14233d;
-  --pos-border: #cad8e8;
-  --pos-surface: #ffffff;
-  --pos-gutter: 0.5rem;
-  --pos-radius: 1rem;
-  --primary: var(--pos-blue);
+@utility platform-data {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Platform Root is a separate authority plane, but follows the same light,
+ * high-contrast Ocean/Royal Blue foundation. */
+.platform-root {
+  --platform-background: #f1f5f9;
+  --platform-surface: #ffffff;
+  --platform-surface-muted: #f8fafc;
+  --platform-ink: #0f172a;
+  --platform-primary: #123b73;
+  --platform-primary-hover: #0b2f66;
+  --platform-border: #cbd5e1;
+  --platform-muted: #e2e8f0;
+  --platform-muted-foreground: #475569;
+  --platform-success: #166534;
+  --platform-warning: #92400e;
+
+  --background: var(--platform-background);
+  --foreground: var(--platform-ink);
+  --card: var(--platform-surface);
+  --card-foreground: var(--platform-ink);
+  --popover: var(--platform-surface);
+  --popover-foreground: var(--platform-ink);
+  --primary: var(--platform-primary);
   --primary-foreground: #ffffff;
-  --background: #eef4fa;
+  --primary-hover: var(--platform-primary-hover);
+  --primary-active: #071f4a;
+  --secondary: #eaf4ff;
+  --secondary-foreground: #123b73;
+  --muted: var(--platform-muted);
+  --muted-foreground: var(--platform-muted-foreground);
+  --accent: #f0f7ff;
+  --accent-foreground: var(--platform-ink);
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --border: var(--platform-border);
+  --input: #64748b;
+  --ring: #0066cc;
+  --overlay: rgb(15 23 42 / 0.42);
+  --success: #ecfdf3;
+  --success-foreground: var(--platform-success);
+  --warning: #fffbeb;
+  --warning-foreground: var(--platform-warning);
+  --error: #fef3f2;
+  --error-foreground: #b42318;
+  --information: #f0f9ff;
+  --information-foreground: #075985;
+  --sidebar: var(--platform-surface);
+  --sidebar-foreground: var(--platform-ink);
+  --sidebar-primary: var(--platform-primary);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f0f7ff;
+  --sidebar-accent-foreground: var(--platform-ink);
+  --sidebar-border: var(--platform-border);
+  --sidebar-ring: var(--ring);
+}
+
+.platform-root code,
+.platform-root pre,
+.platform-root [data-platform-id] {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Transitional mappings for legacy Platform Root utility classes. The
+ * authority plane now renders with the light secure-plane tokens without
+ * changing page logic or data contracts. */
+.platform-root [class~="bg-[#101619]"],
+.platform-root [class~="bg-[#151e22]"],
+.platform-root [class~="bg-[#172024]"] {
+  background-color: var(--platform-surface) !important;
+}
+
+.platform-root [class~="bg-black/10"],
+.platform-root [class~="bg-black/20"],
+.platform-root [class~="bg-black/25"],
+.platform-root [class~="bg-black/30"] {
+  background-color: var(--platform-surface-muted) !important;
+}
+
+.platform-root [class~="bg-emerald-400/8"],
+.platform-root [class~="bg-emerald-400/10"],
+.platform-root [class~="bg-emerald-300/5"] {
+  background-color: var(--success) !important;
+}
+
+.platform-root [class~="bg-amber-300/10"],
+.platform-root [class~="bg-amber-400/10"] {
+  background-color: var(--warning) !important;
+}
+
+.platform-root [class~="border-white/8"],
+.platform-root [class~="border-white/10"],
+.platform-root [class~="border-white/15"] {
+  border-color: var(--platform-border) !important;
+}
+
+.platform-root [class~="border-emerald-400/25"],
+.platform-root [class~="border-emerald-400/30"],
+.platform-root [class~="border-emerald-300/20"] {
+  border-color: color-mix(in srgb, var(--platform-success) 30%, var(--platform-border)) !important;
+}
+
+.platform-root [class~="border-amber-300/30"],
+.platform-root [class~="border-amber-300/35"],
+.platform-root [class~="border-amber-400/30"] {
+  border-color: color-mix(in srgb, var(--platform-warning) 30%, var(--platform-border)) !important;
+}
+
+.platform-root [class~="text-slate-100"],
+.platform-root [class~="text-slate-300"] {
+  color: var(--platform-ink) !important;
+}
+
+.platform-root [class~="text-slate-400"],
+.platform-root [class~="text-slate-500"] {
+  color: var(--platform-muted-foreground) !important;
+}
+
+.platform-root [class~="text-emerald-300"],
+.platform-root [class~="text-emerald-400"] {
+  color: var(--platform-primary) !important;
+}
+
+.platform-root [class~="text-emerald-50"],
+.platform-root [class~="text-amber-50"],
+.platform-root [class~="text-amber-100"],
+.platform-root [class~="text-amber-200"] {
+  color: var(--platform-ink) !important;
+}
+
+.platform-root [class~="text-sky-50"],
+.platform-root [class~="text-sky-200"] {
+  color: var(--information-foreground) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.pos-workspace {
+  --pos-navy: var(--brand-navy);
+  --pos-blue: var(--brand-blue);
+  --pos-sky: var(--brand-sky);
+  --pos-ink: var(--brand-ink);
+  --pos-border: var(--border);
+  --pos-surface: var(--brand-white);
+  --pos-gutter: 0.75rem;
+  --pos-radius: 0.75rem;
+  --primary: var(--pos-blue);
+  --primary-foreground: var(--brand-white);
+  --background: #f1f5f9;
   --foreground: var(--pos-ink);
   --card: var(--pos-surface);
   --card-foreground: var(--pos-ink);
   --popover: var(--pos-surface);
   --popover-foreground: var(--pos-ink);
   --border: var(--pos-border);
-  --input: #71859d;
+  --input: #64748b;
   --ring: var(--pos-blue);
-  --muted: #edf3f9;
-  --muted-foreground: #52647a;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
   --accent: var(--pos-sky);
   --accent-foreground: var(--pos-navy);
-  --secondary: #dceafa;
+  --secondary: #eaf4ff;
   --secondary-foreground: var(--pos-navy);
   --shadow-xs: 0 1px 2px rgb(11 79 156 / 0.04);
   --shadow-sm: 0 1px 3px rgb(11 79 156 / 0.08);
@@ -342,6 +527,36 @@
 .pos-menu-toolbar,
 .pos-order-tabs {
   background: var(--pos-surface);
+}
+
+/* Keep workspace chrome compact while operational actions retain the 44px
+ * touch target declared by their min-h-target classes. */
+.pos-order-tabs [data-slot="button"] {
+  min-height: 2rem;
+  height: 2rem;
+}
+
+.pos-order-tabs [data-slot="button"][data-size="icon"],
+.pos-order-tabs [data-slot="button"][data-size="icon-sm"] {
+  width: 2rem;
+  min-width: 2rem;
+  height: 2rem;
+}
+
+.pos-order-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-inline: -1rem;
+  padding: 0.75rem 1rem;
+  background: color-mix(in srgb, var(--pos-surface) 96%, transparent);
+  border-top: 1px solid var(--pos-border);
+  border-color: var(--pos-border);
+  box-shadow: 0 -6px 16px rgb(15 23 42 / 0.06);
+}
+
+.pos-order-panel [data-slot="card"] {
+  overflow: visible;
 }
 
 .pos-menu-toolbar {
@@ -415,10 +630,6 @@
   border-color: color-mix(in srgb, var(--border) 78%, transparent);
 }
 
-.pos-order-actions {
-  border-color: var(--pos-border);
-}
-
 .pos-footer {
   min-height: 1.5rem;
 }
@@ -475,29 +686,29 @@
 }
 
 .operational-workspace {
-  --primary: #0759b7;
-  --primary-foreground: #ffffff;
-  --background: #eef3f8;
-  --foreground: #172033;
-  --card: #ffffff;
-  --card-foreground: #172033;
-  --popover: #ffffff;
-  --popover-foreground: #172033;
-  --secondary: #dbeafe;
+  --primary: var(--brand-blue);
+  --primary-foreground: var(--brand-white);
+  --background: #f1f5f9;
+  --foreground: var(--brand-ink);
+  --card: var(--brand-white);
+  --card-foreground: var(--brand-ink);
+  --popover: var(--brand-white);
+  --popover-foreground: var(--brand-ink);
+  --secondary: #eaf4ff;
   --secondary-foreground: #123b73;
-  --muted: #e8eff7;
-  --muted-foreground: #52647a;
-  --accent: #e7f0fc;
-  --accent-foreground: #0759b7;
-  --border: #c8d5e3;
-  --input: #73869b;
-  --ring: #0759b7;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #172033;
-  --sidebar-accent: #e7f0fc;
-  --sidebar-accent-foreground: #0759b7;
-  --sidebar-border: #c8d5e3;
-  --sidebar-ring: #0759b7;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
+  --accent: var(--brand-sky);
+  --accent-foreground: var(--brand-navy);
+  --border: #e2e8f0;
+  --input: #64748b;
+  --ring: var(--brand-blue);
+  --sidebar: var(--brand-white);
+  --sidebar-foreground: var(--brand-ink);
+  --sidebar-accent: var(--brand-sky);
+  --sidebar-accent-foreground: var(--brand-navy);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 @media print {
