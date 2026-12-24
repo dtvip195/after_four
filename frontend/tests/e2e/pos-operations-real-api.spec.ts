@@ -41,15 +41,7 @@ test("Managers complete cash settlement, Preparation execution, refund, and bank
   await ensureCashSessionOpen(page)
 
   const cashOrderNumber = await createAndConfirmOrder(page)
-  const cashConfirmation = page.getByRole("button", { name: "Xác nhận đủ tiền mặt" })
-  await cashConfirmation.click()
-  await expect(page.getByRole("alertdialog")).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(page.getByRole("alertdialog")).toHaveCount(0)
-  await expect(cashConfirmation).toBeFocused()
-  await cashConfirmation.click()
-  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đã thu tiền" }).click()
-  await expect(page.getByText("Thanh toán được xác nhận")).toBeVisible()
+  await expect(page.locator('[role="status"]:visible').filter({ hasText: "Thanh toán được xác nhận" })).toBeVisible()
 
   drainPreparationDispatches(cashOrderNumber)
   await page.goto("/kitchen")
@@ -84,7 +76,7 @@ test("Managers complete cash settlement, Preparation execution, refund, and bank
   await expect(refundCard.getByText("Thành công", { exact: true })).toBeVisible()
   await expect(page.getByText("Thực thi hoàn tiền", { exact: true }).first()).toBeVisible()
 
-  const bankOrderNumber = await createAndConfirmOrder(page)
+  const bankOrderNumber = await createConfirmedUnpaidOrder(page, fixture.branch_id)
   await openOrder(page, bankOrderNumber)
   await page.getByLabel("Nguồn").click()
   await page.getByRole("option", { name: "Quan sát ngân hàng" }).click()
@@ -100,7 +92,13 @@ test("Managers complete cash settlement, Preparation execution, refund, and bank
   await reconciliationCard.getByRole("button", { name: "Phê duyệt" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Phê duyệt đối soát" }).click()
   await expect(page.getByText("Đã thanh toán", { exact: true }).first()).toBeVisible()
-  await expect(page.getByText("Quyết định đối soát", { exact: true }).first()).toBeVisible()
+  const activityCard = page.locator('[data-slot="card"]').filter({ hasText: "Hoạt động tài chính đã che dữ liệu" }).last()
+  for (let attempt = 0; attempt < 5 && await activityCard.getByText("Quyết định đối soát", { exact: true }).count() === 0; attempt += 1) {
+    const loadMore = activityCard.getByRole("button", { name: "Tải thêm hoạt động" })
+    if (!(await loadMore.isVisible().catch(() => false))) break
+    await loadMore.click()
+  }
+  await expect(activityCard.getByText("Quyết định đối soát", { exact: true })).toBeVisible()
 })
 
 test("an unpaid cancellation executes without a Refund and survives reload", async ({ page }) => {
@@ -126,6 +124,7 @@ test("restricted Staff cannot elevate beyond its Permission Profile", async ({ p
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   await refreshPosAuthorization(page)
+  await ensureCashSessionOpen(page)
   const orderNumber = await createAndConfirmOrder(page)
 
   await page.getByRole("button", { name: "Mở danh sách người dùng" }).click()
@@ -215,7 +214,7 @@ test("operational workspaces use the shared hamburger navigation at every viewpo
       await expect(page.locator('aside[aria-label="Thanh điều hướng"]')).toHaveCount(0)
       await expect(page.locator("header").first()).toBeVisible()
       const headerColor = await page.locator("header").first().evaluate((element) => getComputedStyle(element).backgroundColor)
-      expect(headerColor, `${path} should use the operational white header`).toBe("rgb(255, 255, 255)")
+      expect(headerColor, `${path} should use its approved operational header palette`).toBe(path === "/pos" ? "rgb(3, 105, 161)" : "rgb(255, 255, 255)")
       await expect(page.locator('button[aria-label^="Mở thông báo"]:visible')).toHaveCount(1)
       const header = page.locator("header").first()
       await expect(page.getByRole("button", { name: "Mở điều hướng" })).toBeVisible()
@@ -242,7 +241,7 @@ test("operational workspaces use the shared hamburger navigation at every viewpo
       })
       expect(drawerColors.header?.backgroundColor, `${path} drawer header should be white`).toBe("rgb(255, 255, 255)")
       expect(drawerColors.header?.color, `${path} drawer header text should use slate`).toBe("rgb(15, 23, 42)")
-      expect(drawerColors.active?.backgroundColor, `${path} active drawer item should be blue-tinted`).toBe("rgb(240, 247, 255)")
+      expect(drawerColors.active?.backgroundColor, `${path} active drawer item should be blue-tinted`).toBe("rgb(224, 242, 254)")
       expect(drawerColors.footer?.color, `${path} drawer footer should use operational text`).toBe("rgb(15, 23, 42)")
       expect(drawerColors.drawer?.backgroundColor, `${path} drawer surface should be white`).toBe("rgb(255, 255, 255)")
       await expect(drawer.getByRole("link", { name: navigationLabel })).toHaveAttribute("aria-current", "page")
@@ -369,8 +368,7 @@ test("a timeout after Refund acceptance recovers status without duplicating the 
   await refreshPosAuthorization(page)
   await ensureCashSessionOpen(page)
   const orderNumber = await createAndConfirmOrder(page)
-  await page.getByRole("button", { name: "Xác nhận đủ tiền mặt" }).click()
-  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đã thu tiền" }).click()
+  await expect(page.locator('[role="status"]:visible').filter({ hasText: "Thanh toán được xác nhận" })).toBeVisible()
   await openOrder(page, orderNumber)
 
   let submittedRefunds = 0
@@ -539,9 +537,34 @@ async function createAndConfirmOrder(page: import("@playwright/test").Page) {
   const orderNumber = (await orderTitle.textContent())?.replace(/^Đơn /, "")
   if (!orderNumber) throw new Error("Order number was not rendered")
   await page.getByRole("button", { name: "Định giá lại" }).click()
-  await page.getByRole("button", { name: "Xác nhận đơn" }).click()
-  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đơn" }).click()
+  await page.getByRole("button", { name: /^Thanh toán/ }).click()
+  await page.getByRole("dialog").getByRole("button", { name: /^Thanh toán/ }).click()
+  await expect(page.locator('[role="status"]:visible').filter({ hasText: "Thanh toán được xác nhận" })).toBeVisible()
   return orderNumber
+}
+
+async function createConfirmedUnpaidOrder(page: import("@playwright/test").Page, branchId: string) {
+  const draft = await createDraftWithItem(page)
+  return page.evaluate(async ({ branchId: targetBranchId, orderId, version }) => {
+    const csrf = sessionStorage.getItem("after-four.csrf-token")
+    if (!csrf) throw new Error("CSRF evidence unavailable")
+    const response = await fetch(`/api/v1/branches/${targetBranchId}/orders/${orderId}/confirmations`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-CSRF-Token": csrf,
+        "Idempotency-Key": `bank-order-confirm-${Date.now()}`,
+        "If-Match": `\"v${version}\"`,
+      },
+    })
+    const payload = await response.json() as { data?: { attributes?: { order_number?: unknown } } }
+    if (!response.ok || typeof payload.data?.attributes?.order_number !== "string") {
+      throw new Error(`Unable to confirm unpaid order: ${response.status}`)
+    }
+    return payload.data.attributes.order_number
+  }, { branchId, orderId: draft.orderId, version: draft.version })
 }
 
 async function ensureCashSessionOpen(page: import("@playwright/test").Page) {

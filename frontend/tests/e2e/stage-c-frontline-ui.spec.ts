@@ -167,7 +167,7 @@ test("frontline invalid reasons and print identifiers stay local and visible", a
   const preview = page.getByRole("button", { name: "Tạo bản xem trước" })
   await expect(preview).toBeEnabled()
   await preview.click()
-  await expect(page.getByRole("alert")).toContainText(messages.preparation.errors.print_source_required)
+  await expect(page.getByRole("alert").first()).toContainText(messages.preparation.errors.print_source_required)
   await expect(page.getByLabel("Chọn đơn hàng")).toBeVisible()
 
   await page.goto("/availability")
@@ -175,7 +175,7 @@ test("frontline invalid reasons and print identifiers stay local and visible", a
   const stockout = page.getByRole("button", { name: "Đánh dấu tạm hết" })
   await expect(stockout).toBeEnabled()
   await stockout.click()
-  await expect(page.getByRole("alert")).toContainText(messages.common.errors.reason_required)
+  await expect(page.locator("#stockout-reason-error")).toHaveText(messages.common.errors.reason_required)
   expect(mutations).toBe(0)
 })
 

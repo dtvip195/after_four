@@ -290,7 +290,7 @@ GEM
       logger
       prism (>= 1.6.0)
       tsort
-    rdoc (8.1.0)
+    rdoc (8.2.0)
       erb
       prism (>= 1.6.0)
       rbs (>= 4.0.0)
@@ -436,6 +436,7 @@ DEPENDENCIES
   pundit (= 2.5.2)
   rails (= 8.1.4.1)
   rails-i18n (~> 8.1.0)
+  rdoc (>= 8.2.0)
   redis (~> 6.1.1)
   resend (~> 1.19)
   rotp (~> 6.4)

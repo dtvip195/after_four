@@ -142,7 +142,7 @@ RSpec.describe "Owner Employee Directory", type: :request do
       params: employee_params.merge(date_of_birth: (Date.current + 1.day).iso8601),
       headers: owner_headers, as: :json
 
-    expect(response).to have_http_status(:unprocessable_entity), response.body
+    expect(response).to have_http_status(:unprocessable_content), response.body
     expect(response.parsed_body.dig("error", "code")).to eq("employee_invalid_input")
     expect(Identity::Infrastructure::Persistence::UserRecord.find_by(username: "directory.employee")).to be_nil
   end

@@ -172,7 +172,7 @@ function OwnerDashboardBusinessData() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <CardTitle className="flex items-center gap-2 text-base"><Clock3 aria-hidden="true" className="size-4 text-primary" />Doanh thu theo khung giờ</CardTitle>
-              <CardDescription className="mt-1">Biểu đồ sẽ hiển thị khi read model doanh thu được kết nối.</CardDescription>
+              <CardDescription className="mt-1">Biểu đồ sẽ hiển thị khi dữ liệu doanh thu được kết nối.</CardDescription>
             </div>
             <span aria-hidden="true" className="hidden h-2 w-16 rounded-full bg-[var(--brand-soft)] sm:block" />
           </div>

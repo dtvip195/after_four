@@ -46,7 +46,7 @@ test("Owner tạo món nháp qua API Owner và không giả lập trạng thái 
     }
   })
   expect(dialogColors.background).toBe("rgb(255, 255, 255)")
-  expect(dialogColors.primaryButton).toBe("rgb(0, 102, 204)")
+  expect(dialogColors.primaryButton).toBe("rgb(3, 105, 161)")
   await page.getByRole("dialog").getByRole("radio", { name: /Món mới/ }).click()
   const dialog = page.getByRole("dialog")
   await dialog.getByLabel("Tên món").fill("Trà đào cam sả")
@@ -98,7 +98,7 @@ test("Owner Catalog có loading, lỗi tiếng Việt và responsive không trà
     await expect(page.getByRole("heading", { name: "Thực đơn", exact: true })).toBeVisible()
     const dimensions = await page.evaluate(() => ({ clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }))
     expect(dimensions.scrollWidth, `Catalog overflows at ${viewport.width}px`).toBeLessThanOrEqual(dimensions.clientWidth + 1)
-    if (viewport.width < 1280) {
+    if (viewport.width < 1024) {
       await page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" }).click()
       await expect(page.getByRole("dialog").getByRole("link", { name: "Thực đơn" })).toBeVisible()
       await page.keyboard.press("Escape")

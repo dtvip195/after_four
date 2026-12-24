@@ -527,6 +527,16 @@
 
 /* Keep workspace chrome compact; payment and quantity actions can still opt
  * into the larger touch target with their local min-h-target classes. */
+.platform-root button.min-h-target {
+  height: 2.75rem;
+}
+
+.platform-root input.min-h-control,
+.platform-root select.min-h-control,
+.platform-root button.min-h-control {
+  height: 2.5rem;
+}
+
 .pos-order-tabs [data-slot="button"] {
   min-height: 1.75rem;
   height: 1.75rem;
@@ -600,7 +610,9 @@
 }
 
 .pos-order-workspace {
-  min-height: calc(100% - 2.5625rem);
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
   gap: 0.5rem;
 }
 
@@ -616,14 +628,17 @@
 
 .pos-order-card {
   display: flex;
-  flex: 1 0 auto;
+  flex: 1 1 auto;
   flex-direction: column;
+  min-height: 0;
   min-width: 0;
 }
 
 .pos-order-card-content {
-  flex: 1 0 auto;
+  flex: 1 1 auto;
+  min-height: 0;
   min-width: 0;
+  overflow-y: auto;
 }
 
 .pos-order-line {
@@ -652,14 +667,14 @@
   }
 
   .pos-columns {
-    grid-template-rows: minmax(20rem, 1fr) minmax(20rem, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) !important;
   }
 
 }
 
 @media (min-width: 640px) and (max-width: 1023px) {
   .pos-columns {
-    grid-template-rows: minmax(20rem, 1fr) minmax(20rem, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) !important;
   }
 }
 

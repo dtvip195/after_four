@@ -22,10 +22,10 @@ test("anonymous sign-in loads without unnecessary session errors and restores a 
   await signIn(page, fixture)
   await loadCatalogContext(page)
   await page.reload()
-  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible({ timeout: 15_000 })
   const newTab = await page.context().newPage()
   await newTab.goto("/pos")
-  await expect(newTab.getByRole("heading", { name: "Thực đơn" })).toBeVisible({ timeout: 15_000 })
+  await expect(newTab.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible({ timeout: 15_000 })
   await newTab.close()
 })
 
@@ -53,7 +53,7 @@ test("real workforce sign-in uses password authentication and Permission Profile
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click()
   await expect(page).toHaveURL(/\/pos$/, { timeout: 15_000 })
   await loadCatalogContext(page)
-  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
   await expect(page.getByText("Cần xác thực tăng cường")).toHaveCount(0)
 
   await page.getByRole("button", { name: "Mở danh sách người dùng" }).click()
@@ -68,14 +68,14 @@ test("sign-in from the protected POS route returns to POS", async ({ page }) => 
   await expect(page).toHaveURL(/\/sign-in$/)
   await signIn(page, fixture)
   await loadCatalogContext(page)
-  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
 })
 
 test("a real authenticated session is rejected on its next protected request after revocation", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   await loadCatalogContext(page)
-  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
 
   revokeCatalogSessions(fixture.username)
   const status = await page.evaluate(async ({ brandId, branchId }) => {
@@ -89,14 +89,14 @@ test("a real authenticated session is rejected on its next protected request aft
   await page.reload()
   await expect(page).toHaveURL(/\/sign-in$/)
   await expect(page.getByRole("heading", { name: "Đăng nhập vận hành" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Thực đơn" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toHaveCount(0)
 })
 
 test("a real authenticated session is rejected on its next protected request after expiry", async ({ page }) => {
   const fixture = seedCatalogFixture()
   await signIn(page, fixture)
   await loadCatalogContext(page)
-  await expect(page.getByRole("heading", { name: "Thực đơn" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toBeVisible()
 
   expireCatalogSessions(fixture.username)
   const status = await page.evaluate(async ({ brandId, branchId }) => {
@@ -110,7 +110,7 @@ test("a real authenticated session is rejected on its next protected request aft
   await page.reload()
   await expect(page).toHaveURL(/\/sign-in$/)
   await expect(page.getByRole("heading", { name: "Đăng nhập vận hành" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Thực đơn" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Bán hàng tại quầy" })).toHaveCount(0)
 })
 
 test("an expiry event invalidates an in-flight session discovery", async ({ page }) => {
