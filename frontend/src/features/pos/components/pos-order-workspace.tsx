@@ -443,7 +443,8 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
       )}
     </div>
   )
-  return <Card>
+  return <div className="pos-order-content flex min-w-0 flex-col gap-3">
+    <Card>
     <CardHeader className="pb-2"><div className="flex justify-end"><OperationalStatusBadge status={order.status} /></div></CardHeader>
     <CardContent className="space-y-4">
       {order.items.length === 0 ? <p className="text-sm text-muted-foreground">Đơn chưa có món.</p> : <ul className="divide-y">
@@ -465,40 +466,6 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
         })}
       </ul>}
       <div className="space-y-1 border-t pt-4"><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Số lượng</span><span>{order.items.reduce((total, item) => total + item.quantity, 0).toLocaleString("vi-VN")}</span></div><div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Tổng trước điều chỉnh</span><span>{formatVnd(order.grossTotal.amount)}</span></div>{Number(order.loyaltyRedemption.amount) > 0 && <div className="flex items-center justify-between text-sm text-primary"><span>Khách hàng thân thiết</span><span>−{formatVnd(order.loyaltyRedemption.amount)}</span></div>}<div className="flex items-center justify-between"><span className="font-medium">Tổng chính thức</span><strong className="numeric-data text-right text-xl [overflow-wrap:anywhere]">{formatVnd(order.total.amount)}</strong></div></div>
-      {editable && <div className="pos-order-actions space-y-3">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <Button variant="outline" className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw />Định giá lại</Button>
-          <ConfirmCommandButton
-            className="min-h-target"
-            disabled={!commandReady || busy !== null || order.items.length === 0}
-            title="Xác nhận đơn và khóa điều khoản?"
-            description={`Đơn ${order.orderNumber} sẽ được xác nhận. Sau bước này không thể sửa món trong giao diện hiện tại.`}
-            confirmLabel="Xác nhận đơn"
-            onConfirm={onConfirm}
-          ><Check />Xác nhận đơn</ConfirmCommandButton>
-        </div>
-        {showCashTender && <div className="space-y-3 border-t pt-4">
-          {cashTenderBlock}
-          <Button
-            className="min-h-target w-full"
-            disabled={!commandReady || busy !== null || order.items.length === 0 || cashInsufficient}
-            onClick={onConfirmAndCash}
-          ><Check />Xác nhận & Thu tiền mặt</Button>
-        </div>}
-      </div>}
-      {order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid" && <div className="space-y-3 border-t pt-4">
-        {cashTenderBlock}
-        <ConfirmCommandButton
-          className="min-h-target w-full"
-          disabled={!commandReady || busy !== null || cashInsufficient}
-          title="Xác nhận đã nhận đủ tiền mặt?"
-          description={cashDelta !== null && cashDelta > 0n
-            ? `Khách đưa ${formatVnd(cashReceivedBigInt!.toString())} · Thối lại ${formatVnd(cashDelta.toString())}. Xác nhận ghi nhận ${formatVnd(order.total.amount)}.`
-            : `Hành động này ghi nhận ${formatVnd(order.total.amount)} đã được thu và có thể cho phép chuyển đơn sang pha chế.`}
-          confirmLabel="Xác nhận đã thu tiền"
-          onConfirm={onCash}
-        ><Check />Xác nhận đủ tiền mặt</ConfirmCommandButton>
-      </div>}
       {!settlement && payment?.fullySettledAt && <Alert role="status"><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>Đã ghi nhận {formatVnd(payment.amounts.successful.amount)}.</AlertDescription></Alert>}
       {settlement && <Alert role="status"><Check aria-hidden="true" /><AlertTitle>Thanh toán được xác nhận</AlertTitle><AlertDescription>{settlementMethodLabel(settlement.method)} · {formatVnd(settlement.amount.amount)} · Pha chế {settlement.preparationStatus ? <OperationalStatusBadge status={settlement.preparationStatus} className="ml-1" /> : "đang chờ"}</AlertDescription></Alert>}
       {isSettled && <PrintStatusWidget branchId={branchId} orderId={order.id} commandReady={commandReady} />}
@@ -517,7 +484,42 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
         </DialogContent>
       </Dialog>
     </CardContent>
-  </Card>
+    </Card>
+    {editable && <div className="pos-order-actions space-y-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <Button variant="outline" className="min-h-target" disabled={!commandReady || busy !== null || order.items.length === 0} onClick={onReprice}><RefreshCw />Định giá lại</Button>
+        <ConfirmCommandButton
+          className="min-h-target"
+          disabled={!commandReady || busy !== null || order.items.length === 0}
+          title="Xác nhận đơn và khóa điều khoản?"
+          description={`Đơn ${order.orderNumber} sẽ được xác nhận. Sau bước này không thể sửa món trong giao diện hiện tại.`}
+          confirmLabel="Xác nhận đơn"
+          onConfirm={onConfirm}
+        ><Check />Xác nhận đơn</ConfirmCommandButton>
+      </div>
+      {showCashTender && <div className="space-y-3 border-t pt-4">
+        {cashTenderBlock}
+        <Button
+          className="min-h-target w-full"
+          disabled={!commandReady || busy !== null || order.items.length === 0 || cashInsufficient}
+          onClick={onConfirmAndCash}
+        ><Check />Xác nhận & Thu tiền mặt</Button>
+      </div>}
+    </div>}
+    {order.status === "confirmed" && !settlement && payment?.fundingStatus === "unpaid" && <div className="pos-order-actions space-y-3">
+      {cashTenderBlock}
+      <ConfirmCommandButton
+        className="min-h-target w-full"
+        disabled={!commandReady || busy !== null || cashInsufficient}
+        title="Xác nhận đã nhận đủ tiền mặt?"
+        description={cashDelta !== null && cashDelta > 0n
+          ? `Khách đưa ${formatVnd(cashReceivedBigInt!.toString())} · Thối lại ${formatVnd(cashDelta.toString())}. Xác nhận ghi nhận ${formatVnd(order.total.amount)}.`
+          : `Hành động này ghi nhận ${formatVnd(order.total.amount)} đã được thu và có thể cho phép chuyển đơn sang pha chế.`}
+        confirmLabel="Xác nhận đã thu tiền"
+        onConfirm={onCash}
+      ><Check />Xác nhận đủ tiền mặt</ConfirmCommandButton>
+    </div>}
+  </div>
 }
 
 function PrintStatusWidget({ branchId, orderId, commandReady }: { branchId: string; orderId: string; commandReady: boolean }) {
