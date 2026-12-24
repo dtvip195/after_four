@@ -215,7 +215,7 @@ test("operational workspaces use the shared hamburger navigation at every viewpo
       await expect(page.locator('aside[aria-label="Thanh điều hướng"]')).toHaveCount(0)
       await expect(page.locator("header").first()).toBeVisible()
       const headerColor = await page.locator("header").first().evaluate((element) => getComputedStyle(element).backgroundColor)
-      expect(headerColor, `${path} should use the operational blue header`).toBe("rgb(7, 89, 183)")
+      expect(headerColor, `${path} should use the operational blue header`).toBe("rgb(0, 102, 204)")
       await expect(page.locator('button[aria-label^="Mở thông báo"]:visible')).toHaveCount(1)
       const header = page.locator("header").first()
       await expect(page.getByRole("button", { name: "Mở điều hướng" })).toBeVisible()

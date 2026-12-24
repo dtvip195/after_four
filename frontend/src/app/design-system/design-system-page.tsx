@@ -37,7 +37,7 @@ function DesignSystemPage() {
                     <Badge variant="outline">Bộ mẫu nội bộ</Badge>
                   </div>
                   <h1 className="mt-2 text-display font-bold tracking-heading">
-                    Bộ mẫu hệ thống thiết kế
+                    Bộ mẫu thành phần
                   </h1>
                   <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
                     Nền tảng nội bộ để kiểm tra token, kiểu chữ, primitive và trạng thái

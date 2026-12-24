@@ -309,7 +309,7 @@
   --platform-background: #f1f5f9;
   --platform-surface: #ffffff;
   --platform-surface-muted: #f8fafc;
-  --platform-ink: #0b1f3a;
+  --platform-ink: #0f172a;
   --platform-primary: #123b73;
   --platform-primary-hover: #0b2f66;
   --platform-border: #cbd5e1;
@@ -527,6 +527,20 @@
 .pos-menu-toolbar,
 .pos-order-tabs {
   background: var(--pos-surface);
+}
+
+/* Keep workspace chrome compact while operational actions retain the 44px
+ * touch target declared by their min-h-target classes. */
+.pos-order-tabs [data-slot="button"] {
+  min-height: 2rem;
+  height: 2rem;
+}
+
+.pos-order-tabs [data-slot="button"][data-size="icon"],
+.pos-order-tabs [data-slot="button"][data-size="icon-sm"] {
+  width: 2rem;
+  min-width: 2rem;
+  height: 2rem;
 }
 
 .pos-menu-toolbar {

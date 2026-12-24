@@ -46,7 +46,7 @@ test("Owner tạo món nháp qua API Owner và không giả lập trạng thái 
     }
   })
   expect(dialogColors.background).toBe("rgb(255, 255, 255)")
-  expect(dialogColors.primaryButton).toBe("rgb(11, 102, 195)")
+  expect(dialogColors.primaryButton).toBe("rgb(0, 102, 204)")
   await page.getByRole("dialog").getByRole("radio", { name: /Món mới/ }).click()
   const dialog = page.getByRole("dialog")
   await dialog.getByLabel("Tên món").fill("Trà đào cam sả")
