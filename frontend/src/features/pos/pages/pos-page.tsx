@@ -243,7 +243,7 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
               <Button type="button" size="sm" variant={category === "all" ? "default" : "outline"} aria-pressed={category === "all"} onClick={() => setCategory("all")}>Tất cả</Button>
               {categories.map((item) => <Button key={item.id} type="button" size="sm" variant={category === item.id ? "default" : "outline"} aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>{item.name}</Button>)}
             </div>
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <label className="flex min-h-target items-center gap-2 text-sm text-muted-foreground">
               <input type="checkbox" checked={customize} onChange={(event) => setCustomize(event.target.checked)} />
               Thêm ghi chú cho món
             </label>
@@ -308,7 +308,7 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
 }
 
 function PageStatus({ label }: { label: string }) {
-  return <div role="status" className="flex items-center gap-2 py-8 text-sm text-muted-foreground"><RefreshCw className="size-4 animate-spin" />{label}</div>
+  return <div role="status" className="flex items-center gap-2 py-8 text-sm text-muted-foreground"><RefreshCw aria-hidden="true" className="size-4 animate-spin" />{label}</div>
 }
 
 function EmptyState({ label }: { label: string }) {

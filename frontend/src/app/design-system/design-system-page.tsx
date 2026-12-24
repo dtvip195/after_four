@@ -23,7 +23,7 @@ function DesignSystemPage() {
                 className="inline-flex min-h-target items-center gap-2 rounded-lg text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 <ArrowLeft aria-hidden="true" className="size-4" />
-                Application shell
+                Vỏ ứng dụng
               </a>
               <div className="mt-8 flex items-start gap-4">
                 <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
@@ -34,21 +34,21 @@ function DesignSystemPage() {
                     <p className="text-meta font-bold tracking-label text-primary">
                       AFTER FOUR
                     </p>
-                    <Badge variant="outline">Internal playground</Badge>
+                    <Badge variant="outline">Bộ mẫu nội bộ</Badge>
                   </div>
                   <h1 className="mt-2 text-display font-bold tracking-heading">
-                    Bộ mẫu thành phần
+                    Bộ mẫu hệ thống thiết kế
                   </h1>
                   <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
-                    Nền tảng nội bộ để kiểm tra biến thiết kế, kiểu chữ và giao diện
-                    primitive và trạng thái vận hành của POS.
+                    Nền tảng nội bộ để kiểm tra token, kiểu chữ, primitive và trạng thái
+                    vận hành của POS theo chuẩn Ocean/Royal Blue + White.
                   </p>
                 </div>
               </div>
             </div>
             <div className="rounded-lg border border-warning-foreground/20 bg-warning px-4 py-3 text-sm text-warning-foreground lg:max-w-sm">
-              Baseline light theme đã được chốt theo chương trình frontend POS;
-              thay đổi biến thiết kế phải cập nhật sổ quyết định.
+              Theme sáng Ocean/Royal Blue đã được chốt cho product plane;
+              thay đổi token phải cập nhật sổ quyết định.
             </div>
           </div>
 
@@ -80,8 +80,8 @@ function DesignSystemPage() {
 
       <footer className="border-t bg-card">
         <div className="mx-auto flex max-w-[90rem] flex-col gap-2 px-4 py-8 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-          <p>AFTER FOUR · Khu thử nghiệm hệ thống thiết kế</p>
-          <p>Nền tảng giao diện POS được ủy quyền · Chỉ dùng nội bộ</p>
+          <p>AFTER FOUR · Hệ thống thiết kế</p>
+          <p>Giao diện POS &amp; quản trị chuỗi · Chỉ dùng nội bộ</p>
         </div>
       </footer>
     </main>

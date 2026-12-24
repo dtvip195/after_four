@@ -37,8 +37,8 @@ function OwnerDashboardHeader({
   const statusIsActive = brandStatus === "active"
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-primary/20 bg-primary text-primary-foreground shadow-sm">
-      <div className="mx-auto flex min-h-16 w-full min-w-0 items-center gap-1 px-2 sm:gap-3 sm:px-5 xl:px-8">
+    <header className="sticky top-0 z-40 w-full border-b border-primary-active/20 bg-primary text-primary-foreground shadow-sm">
+      <div className="mx-auto flex min-h-16 w-full min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-6 xl:px-8">
         <OwnerDashboardMobileNavigation />
 
         <Link to="/owner/dashboard" aria-label="AFTER FOUR · Nền tảng chủ sở hữu" className="flex w-16 shrink-0 flex-col rounded-md px-1 py-1 outline-none transition-colors hover:bg-primary-foreground/10 focus-visible:ring-2 focus-visible:ring-primary-foreground/80 focus-visible:ring-offset-2 focus-visible:ring-offset-primary sm:w-[9.5rem]">
@@ -106,7 +106,7 @@ function BranchSelector({
   const label = selectedBranch?.name ?? (branches.length > 0 ? "Chọn chi nhánh" : "Chưa có chi nhánh")
 
   return (
-    <label className="flex h-11 w-[6.5rem] min-w-0 shrink-0 flex-col justify-center rounded-lg border border-primary-foreground/30 bg-primary-foreground/10 px-1.5 text-primary-foreground sm:h-12 sm:w-48 sm:px-3">
+    <label className="flex min-h-12 w-[6.5rem] min-w-0 shrink-0 flex-col justify-center rounded-lg border border-primary-foreground/30 bg-primary-foreground/10 px-2 text-primary-foreground sm:w-52 sm:px-3">
       <span className="hidden truncate text-[0.625rem] font-medium tracking-wide text-primary-foreground/70 uppercase sm:block">Chi nhánh đang xem</span>
       <select aria-label="Chi nhánh đang xem" className="w-full truncate bg-transparent text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground sm:text-sm" value={selectedBranchId ?? ""} disabled={loading || branches.length === 0} onChange={(event) => onChange(event.target.value)}>
         <option value="" disabled={branches.length > 0}>{label}</option>

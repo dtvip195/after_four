@@ -5,10 +5,10 @@ export type ColorToken = {
 }
 
 export const brandColors: readonly ColorToken[] = [
-  { name: "Xanh hải quân", variable: "--brand-navy", purpose: "Màu thương hiệu đậm" },
-  { name: "Xanh chủ đạo", variable: "--brand-blue", purpose: "Hành động chính và liên kết" },
-  { name: "Xanh rất nhạt", variable: "--brand-sky", purpose: "Nền và bề mặt phụ" },
-  { name: "Mực xanh", variable: "--brand-ink", purpose: "Màu chữ chính" },
+  { name: "Xanh navy", variable: "--brand-navy", purpose: "Heading, navigation và vùng tin cậy" },
+  { name: "Xanh Ocean", variable: "--brand-blue", purpose: "CTA, liên kết và trạng thái đang chọn" },
+  { name: "Xanh băng", variable: "--brand-sky", purpose: "Nền phụ và selected surface" },
+  { name: "Mực slate", variable: "--brand-ink", purpose: "Màu chữ chính trên nền sáng" },
   { name: "Trắng", variable: "--brand-white", purpose: "Bề mặt và chữ trên nền xanh" },
 ]
 

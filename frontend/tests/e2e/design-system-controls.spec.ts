@@ -86,7 +86,7 @@ test("shared button variants remain visible, focusable, and responsive", async (
   const disabled = page.getByRole("button", { name: "Đã vô hiệu hóa", exact: true })
   await expect(disabled).toBeVisible()
   await expect(disabled).toBeDisabled()
-  await expect(disabled).toHaveCSS("opacity", "0.7")
+  await expect(disabled).toHaveCSS("opacity", "0.6")
 
   await page.setViewportSize({ width: 390, height: 844 })
   for (const name of ["Chính", "Phụ", "Có viền", "Trong suốt", "Nguy hiểm"]) {

@@ -124,7 +124,7 @@ test("Dashboard và Thực đơn dùng đúng một computed Owner header", asyn
   }
 
   expect(snapshots[0]).toEqual(snapshots[1])
-  expect(snapshots[0].header?.backgroundColor).toBe("rgb(11, 102, 195)")
+  expect(snapshots[0].header?.backgroundColor).toBe("rgb(0, 102, 204)")
   expect(snapshots[0].header?.color).toBe("rgb(255, 255, 255)")
 })
 
@@ -174,8 +174,8 @@ test("ngăn điều hướng và trạng thái active dùng đúng palette xanh 
     }
   })
 
-  expect(colors.headerBackground).toBe("rgb(11, 102, 195)")
-  expect(colors.activeBackground).toBe("rgb(11, 102, 195)")
+  expect(colors.headerBackground).toBe("rgb(0, 102, 204)")
+  expect(colors.activeBackground).toBe("rgb(0, 102, 204)")
   expect(colors.activeColor).toBe("rgb(255, 255, 255)")
   expect(colors.colors.some((color) => /rgb\(91, 58, 41\)|rgb\(231, 217, 199\)|rgb\(152, 84, 47\)/.test(color))).toBe(false)
 })

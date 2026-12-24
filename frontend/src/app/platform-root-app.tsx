@@ -13,7 +13,8 @@ const PlatformAdministrationPage = lazy(() => import("@/features/platform-admin/
 function suspended(element: React.ReactNode) { return <Suspense fallback={<PageLoading />}>{element}</Suspense> }
 
 function PlatformRootApp() {
-  return <Routes>
+  return <div className="platform-root min-h-svh bg-background text-foreground">
+    <Routes>
     <Route path="/platform/bootstrap" element={suspended(<PlatformBootstrapPage />)} />
     <Route path="/platform/recovery" element={suspended(<PlatformRecoveryPage />)} />
     <Route path="/platform/sign-in" element={suspended(<PlatformSignInPage />)} />
@@ -24,7 +25,8 @@ function PlatformRootApp() {
       </Route>
     </Route>
     <Route path="*" element={<Navigate to="/platform/sign-in" replace />} />
-  </Routes>
+    </Routes>
+  </div>
 }
 
 export { PlatformRootApp }

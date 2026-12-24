@@ -25,7 +25,7 @@ function OperationalShell({ children, pageTitle, posWorkspace = false }: Operati
           id="main-content"
           className={posWorkspace
             ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-3 py-3 sm:px-5"
-            : "min-w-0 flex-1 overflow-y-auto px-4 py-6 sm:px-5 md:py-8 lg:px-8"}
+            : "min-w-0 flex-1 overflow-y-auto px-4 py-8 sm:px-6 md:py-10 lg:px-8"}
         >
           <div className={posWorkspace
             ? "mx-auto flex min-h-0 w-full max-w-[96rem] flex-1 flex-col"
