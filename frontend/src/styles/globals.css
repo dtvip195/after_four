@@ -545,10 +545,10 @@
 
 /* Keep the primary POS action reachable after a long order is scrolled. The
  * controls retain their 44px touch target while the action row stays anchored
- * above the workspace footer. */
+ * inside the order scroll region. */
 .pos-order-actions {
   position: sticky;
-  bottom: 0;
+  top: 0;
   z-index: 2;
   margin-inline: -0.75rem;
   padding: 0.75rem;
