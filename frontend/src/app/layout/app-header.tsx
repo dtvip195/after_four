@@ -54,7 +54,7 @@ function AppHeader({ pageTitle, posWorkspace = false, operationalWorkspace = fal
   const outcomes = useSyncExternalStore(commandOutcomeStore.subscribe, commandOutcomeStore.snapshot, commandOutcomeStore.snapshot)
   const unresolved = outcomes.some((outcome) => outcome.status === "unknown" || outcome.status === "reconciling" || (outcome.status === "reconciled" && outcome.reconciledOutcome === "unknown"))
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-card/95 text-foreground shadow-xs backdrop-blur-sm">
+    <header className="sticky top-0 z-30 border-b border-border bg-card text-foreground shadow-xs">
       <div className="mx-auto flex min-h-16 w-full min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-4 lg:px-6">
         <Link
           to="/dashboard"
