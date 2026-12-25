@@ -27,10 +27,10 @@ function IconOnlyAddButton({ label, onPress, disabled = false, testID }: IconOnl
 
 const styles = StyleSheet.create({
   button: {
-    width: layout.quantityControlButtonSize,
-    height: layout.quantityControlButtonSize,
-    minWidth: layout.quantityControlButtonSize,
-    minHeight: layout.quantityControlButtonSize,
+    width: layout.iconOnlyAddButtonSize,
+    height: layout.iconOnlyAddButtonSize,
+    minWidth: layout.iconOnlyAddButtonSize,
+    minHeight: layout.iconOnlyAddButtonSize,
     paddingHorizontal: spacing.xxs,
     paddingVertical: 0,
     borderColor: colors.primary,

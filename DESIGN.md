@@ -137,7 +137,7 @@ Business flow tạo/nháp/khôi phục/định giá lại/xác nhận, cash sett
 ### 8.2 Icon-only add controls
 
 - Web dùng `IconOnlyAddButton`; mobile có primitive tương ứng. Mọi nút chỉ có dấu `+` hoặc icon Plus phải dùng primitive này, không tự tạo `<Button>` riêng.
-- Component token `--icon-only-add-size` là `2.75rem` (44px), chiều rộng bằng chiều cao, `border-radius: 9999px`, `padding: 0`, border `--icon-only-add-border`, icon 16px căn giữa.
+- Component token `--icon-only-add-size` là `1.75rem` (28px) cho control compact, chiều rộng bằng chiều cao, `border-radius: 9999px`, `padding: 0`, border `--icon-only-add-border`, icon 16px căn giữa. Vùng chạm lớn hơn dành cho quantity/payment control, không làm phình nút cộng icon-only.
 - Trạng thái bắt buộc: border xanh, hover/active dùng `--brand-soft`/`--brand-hover`, focus ring `--focus-ring`, disabled giảm tương phản nhưng vẫn giữ hình tròn. Mỗi nút có `aria-label` và `title` tiếng Việt.
 - Quantity pill vẫn là ngoại lệ có cấu trúc `− / số lượng / +`; các nút cộng/trừ bên trong cũng phải tròn và không được kéo giãn. CTA có icon và text như `+ Nhân viên`, `+ Tạo món`, `+ Thêm chi nhánh` giữ dạng nút chữ nhật.
 

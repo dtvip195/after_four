@@ -7,6 +7,7 @@ mobile_component = File.join(root, "apps/mobile/src/components/ui/icon-only-add-
 required_web_tokens = [
   "rounded-full",
   "size-[var(--icon-only-add-size)]",
+  "shrink-0",
   "aria-label={label}",
   "title={label}",
 ]
@@ -16,7 +17,7 @@ end
 
 mobile_source = File.read(mobile_component)
 abort "Icon-only add guard failed: mobile component is not circular" unless mobile_source.include?("borderRadius: radius.pill")
-abort "Icon-only add guard failed: mobile component is not square" unless mobile_source.include?("width: layout.quantityControlButtonSize") && mobile_source.include?("height: layout.quantityControlButtonSize")
+abort "Icon-only add guard failed: mobile component is not square" unless mobile_source.include?("width: layout.iconOnlyAddButtonSize") && mobile_source.include?("height: layout.iconOnlyAddButtonSize")
 
 source_files = Dir[File.join(root, "frontend/src/**/*.{ts,tsx}"), File.join(root, "apps/mobile/src/**/*.{ts,tsx}")]
 source_files.each do |path|
