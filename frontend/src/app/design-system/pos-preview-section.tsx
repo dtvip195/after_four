@@ -1,10 +1,11 @@
-import { Coffee, Minus, Plus, ReceiptText } from "lucide-react"
+import { Coffee, ReceiptText } from "lucide-react"
 
 import { sampleProducts } from "@/app/design-system/showcase-data"
 import { ShowcaseSection } from "@/app/design-system/showcase-section"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { QuantityControl } from "@/components/ui/quantity-control"
 import {
   Table,
   TableBody,
@@ -106,25 +107,12 @@ function PosPreviewSection() {
                   <TableRow>
                     <TableCell>Cà phê sữa</TableCell>
                     <TableCell>
-                      <div className="flex items-center justify-center gap-1">
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          className="size-target"
-                          aria-label="Giảm số lượng minh họa"
-                        >
-                          <Minus aria-hidden="true" />
-                        </Button>
-                        <span className="numeric-data min-w-5 text-center">1</span>
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          className="size-target"
-                          aria-label="Tăng số lượng minh họa"
-                        >
-                          <Plus aria-hidden="true" />
-                        </Button>
-                      </div>
+                      <QuantityControl
+                        value={1}
+                        label="món minh họa"
+                        onDecrement={() => undefined}
+                        onIncrement={() => undefined}
+                      />
                     </TableCell>
                     <TableCell className="numeric-data text-right">
                       45.000 ₫
