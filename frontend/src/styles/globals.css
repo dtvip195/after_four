@@ -542,13 +542,6 @@
   height: 1.75rem;
 }
 
-.pos-order-tabs [data-slot="button"][data-size="icon"],
-.pos-order-tabs [data-slot="button"][data-size="icon-sm"] {
-  width: 1.75rem;
-  min-width: 1.75rem;
-  height: 1.75rem;
-}
-
 .pos-payment-dock {
   position: sticky;
   bottom: 0;

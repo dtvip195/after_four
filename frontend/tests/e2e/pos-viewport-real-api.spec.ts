@@ -68,7 +68,6 @@ test("POS panels scroll independently above the viewport footer", async ({ page 
     expect(Math.abs(footerAfterScroll!.y - dimensions.footer.top)).toBeLessThanOrEqual(1)
     if (viewport.width === 1440) await page.screenshot({ path: testInfo.outputPath("pos-scrolled.png") })
   }
-  await order.getByRole("button", { name: "Định giá lại" }).click()
   await order.getByRole("button", { name: /^Thanh toán/ }).click()
   await page.getByRole("dialog").getByRole("button", { name: /^Thanh toán/ }).click()
   const payment = order.locator('[role="status"]:visible').filter({ hasText: "Thanh toán được xác nhận" })

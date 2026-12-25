@@ -8,6 +8,7 @@ import { formatVnd, type OrderOperation } from "@after-four/contracts"
 import { AppText } from "@/components/ui/app-text"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { QuantityControl } from "@/components/ui/quantity-control"
 import { ErrorState, LoadingState } from "@/components/ui/async-state"
 import { FormField } from "@/components/ui/form-field"
 import { Screen } from "@/components/ui/screen"
@@ -21,7 +22,7 @@ import {
   type BranchMenu,
   type CommercialMenuItem,
 } from "@/features/catalog/catalog-api"
-import { addItem, changeQuantity, confirmOrder, createDraft, removeItem, repriceOrder } from "@/features/orders/order-api"
+import { addItem, changeQuantity, confirmOrder, createDraft, removeItem } from "@/features/orders/order-api"
 import { confirmCash } from "@/features/payments/payment-api"
 import { posPaneMode, productColumns } from "@/features/pos/pos-layout"
 import { ProductDialog } from "@/features/pos/product-dialog"
@@ -211,13 +212,6 @@ function PosScreen({ scannedVariantId }: PosScreenProps) {
             removeItem(branch.id, order, itemId, command)))
         } catch { /* feedback is visible */ }
       }}
-      onReprice={async () => {
-        if (!order) return
-        try {
-          setOrder(await runCommand("reprice", "order.reprice", { kind: "order", orderId: order.id }, { orderId: order.id, version: order.version }, (command) =>
-            repriceOrder(branch.id, order, command)))
-        } catch { /* feedback is visible */ }
-      }}
       order={order}
     />
   )
@@ -335,7 +329,7 @@ function ProductCard({ item, disabled, onPress, width }: {
   )
 }
 
-function CartPanel({ order, busy, canUpdate, canConfirm, canConfirmCash, onQuantity, onRemove, onReprice, onConfirm, onCash }: {
+function CartPanel({ order, busy, canUpdate, canConfirm, canConfirmCash, onQuantity, onRemove, onConfirm, onCash }: {
   order: OrderOperation | null
   busy: boolean
   canUpdate: boolean
@@ -343,7 +337,6 @@ function CartPanel({ order, busy, canUpdate, canConfirm, canConfirmCash, onQuant
   canConfirmCash: boolean
   onQuantity: (id: string, quantity: number) => Promise<void>
   onRemove: (id: string) => Promise<void>
-  onReprice: () => Promise<void>
   onConfirm: () => Promise<void>
   onCash: () => Promise<void>
 }) {
@@ -369,8 +362,14 @@ function CartPanel({ order, busy, canUpdate, canConfirm, canConfirmCash, onQuant
             <AppText numeric weight="semibold">{formatVnd(item.lineTotal.amount)}</AppText>
             {editable && canUpdate ? (
               <View style={styles.quantityActions}>
-                <Button disabled={busy || item.quantity <= 1} variant="outline" onPress={() => void onQuantity(item.id, item.quantity - 1)}>−</Button>
-                <Button disabled={busy} variant="outline" onPress={() => void onQuantity(item.id, item.quantity + 1)}>+</Button>
+                <QuantityControl
+                  value={item.quantity}
+                  label={item.product.name}
+                  decrementDisabled={busy || item.quantity <= 1}
+                  incrementDisabled={busy}
+                  onDecrement={() => void onQuantity(item.id, item.quantity - 1)}
+                  onIncrement={() => void onQuantity(item.id, item.quantity + 1)}
+                />
                 <Button disabled={busy} variant="danger" onPress={() => void onRemove(item.id)}>Xóa</Button>
               </View>
             ) : null}
@@ -382,9 +381,6 @@ function CartPanel({ order, busy, canUpdate, canConfirm, canConfirmCash, onQuant
         </View>
         {editable ? (
           <View style={styles.channelRow}>
-            <Button disabled={!canUpdate || busy || order.items.length === 0} style={{ flex: 1 }} variant="outline" onPress={() => void onReprice()}>
-              Định giá lại
-            </Button>
             <Button disabled={!canConfirm || busy || order.items.length === 0} style={{ flex: 1 }} onPress={() => void onConfirm()}>
               Xác nhận đơn
             </Button>

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Coffee, Plus, RefreshCw, Search, WifiOff, X } from "lucide-react"
+import { Coffee, RefreshCw, Search, WifiOff, X } from "lucide-react"
 import { useSearchParams } from "react-router"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { IconOnlyAddButton } from "@/components/ui/icon-only-add-button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { readBranchMenu } from "@/features/catalog/catalog-api"
@@ -287,10 +288,11 @@ function BranchWorkspace({ branch, requested, storageKey, commandReady }: {
                   </Button>
                 </div>
               })}
-              <Button type="button" size="icon" variant="outline" className="h-7 min-h-7 w-7" aria-label="Mở đơn mới"
-                disabled={!commandReady || Boolean(active.startDraft && activeState?.busy)} onClick={addWorkspace}>
-                <Plus aria-hidden="true" />
-              </Button>
+              <IconOnlyAddButton
+                label="Mở đơn mới"
+                disabled={!commandReady || Boolean(active.startDraft && activeState?.busy)}
+                onClick={addWorkspace}
+              />
             </div>
             {workspaces.map((tab) => <PosOrderWorkspace key={tab.key} workspace={tab} branch={branch}
               active={tab.key === active.key} queues={queues} commandReady={commandReady} customize={customize}

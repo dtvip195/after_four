@@ -55,6 +55,9 @@ const typography = {
 const layout = {
   target: 44,
   touch: 48,
+  quantityControlMinWidth: 132,
+  quantityControlButtonSize: 36,
+  iconOnlyAddButtonSize: 28,
   contentMaxWidth: 1440,
   twoPaneBreakpoint: 760,
   wideBreakpoint: 1080,

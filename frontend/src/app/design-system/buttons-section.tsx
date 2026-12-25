@@ -1,7 +1,8 @@
-import { Coffee, LoaderCircle, Plus, Trash2 } from "lucide-react"
+import { Coffee, LoaderCircle, Trash2 } from "lucide-react"
 
 import { ShowcaseSection, Specimen } from "@/app/design-system/showcase-section"
 import { Button } from "@/components/ui/button"
+import { IconOnlyAddButton } from "@/components/ui/icon-only-add-button"
 
 function ButtonsSection() {
   return (
@@ -48,9 +49,7 @@ function ButtonsSection() {
 
           <Specimen title="Hành động có biểu tượng">
             <div className="flex flex-wrap items-center gap-3">
-              <Button size="icon" className="size-target" aria-label="Thêm mục">
-                <Plus aria-hidden="true" />
-              </Button>
+              <IconOnlyAddButton label="Thêm mục" />
               <Button
                 size="icon"
                 variant="secondary"

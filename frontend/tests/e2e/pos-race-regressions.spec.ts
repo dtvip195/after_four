@@ -9,7 +9,11 @@ test("a stale Order mutation reconciles the authoritative version without retryi
   await page.goto("/pos")
   await page.getByRole("button", { name: "Mở đơn mới" }).click()
   await page.getByLabel("Tìm món").fill("Paginated Product 001")
+  const itemResponse = page.waitForResponse((response) => (
+    response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/items")
+  ))
   await page.getByRole("button").filter({ hasText: "Paginated Product 001" }).click()
+  expect((await itemResponse).status()).toBe(201)
   await expect(page.getByRole("button", { name: "Tăng Paginated Product 001" })).toBeVisible()
 
   const orderId = new URL(page.url()).searchParams.get("order")
@@ -56,7 +60,7 @@ test("a stale Order mutation reconciles the authoritative version without retryi
   // the order body intentionally does not duplicate that header metadata.
   await expect(page.locator("[aria-label='Nội dung đơn đang chọn']:visible").getByText(/Phiên bản/)).toHaveCount(0)
   await expect(page.getByRole("alert").filter({ hasText: "Không thể hoàn tất" })).toBeVisible()
-  await expect(page.getByLabel("Số lượng Paginated Product 001")).toHaveText("1")
+  await expect(page.getByRole("status", { name: "Số lượng Paginated Product 001" })).toHaveText("1")
   expect(quantityRequests).toBe(1)
 })
 
@@ -67,8 +71,11 @@ test("sequential pricing and quantity intents use the committed Order version", 
   await page.goto("/pos")
   await page.getByRole("button", { name: "Mở đơn mới" }).click()
   await page.getByLabel("Tìm món").fill("Paginated Product 001")
+  const itemResponse = page.waitForResponse((response) => (
+    response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/items")
+  ))
   await page.getByRole("button").filter({ hasText: "Paginated Product 001" }).click()
-  await expect(page.getByRole("button", { name: "Định giá lại" })).toBeEnabled()
+  expect((await itemResponse).status()).toBe(201)
 
   const versions: string[] = []
   page.on("request", (request) => {
@@ -79,10 +86,32 @@ test("sequential pricing and quantity intents use the committed Order version", 
     if (version) versions.push(version)
   })
 
-  await page.getByRole("button", { name: "Định giá lại" }).click()
+  const orderId = new URL(page.url()).searchParams.get("order")
+  if (!orderId) throw new Error("Draft URL did not contain the created order id")
+  const csrf = await page.evaluate(() => sessionStorage.getItem("after-four.csrf-token"))
+  if (!csrf) throw new Error("CSRF evidence unavailable")
+  const current = await page.evaluate(async ({ branchId, currentOrderId, token }) => {
+    const response = await fetch(`/api/v1/branches/${branchId}/orders/${currentOrderId}`, { credentials: "include" })
+    const body = await response.json() as { data?: { version?: number } }
+    const version = body.data?.version
+    if (typeof version !== "number") throw new Error("Current Order version unavailable")
+    const pricing = await fetch(`/api/v1/branches/${branchId}/orders/${currentOrderId}/pricing`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        Accept: "application/json",
+        "Idempotency-Key": crypto.randomUUID(),
+        "If-Match": `"v${version}"`,
+        "X-CSRF-Token": token,
+      },
+    })
+    return pricing.status
+  }, { branchId: fixture.branch_id, currentOrderId: orderId, token: csrf })
+  expect(current).toBe(200)
+  await page.reload()
   await expect(page.getByRole("button", { name: "Tăng Paginated Product 001" })).toBeEnabled()
   await page.getByRole("button", { name: "Tăng Paginated Product 001" }).click()
-  await expect(page.getByLabel("Số lượng Paginated Product 001")).toHaveText("2")
+  await expect(page.getByRole("status", { name: "Số lượng Paginated Product 001" })).toHaveText("2")
 
   expect(versions).toHaveLength(2)
   expect(versions[1]).not.toBe(versions[0])
