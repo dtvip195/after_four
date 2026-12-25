@@ -536,7 +536,6 @@ async function createAndConfirmOrder(page: import("@playwright/test").Page) {
   const orderTitle = page.locator('button[aria-pressed="true"]').filter({ hasText: /^AF-/ })
   const orderNumber = (await orderTitle.textContent())?.replace(/^Đơn /, "")
   if (!orderNumber) throw new Error("Order number was not rendered")
-  await page.getByRole("button", { name: "Định giá lại" }).click()
   await page.getByRole("button", { name: /^Thanh toán/ }).click()
   await page.getByRole("dialog").getByRole("button", { name: /^Thanh toán/ }).click()
   await expect(page.locator('[role="status"]:visible').filter({ hasText: "Thanh toán được xác nhận" })).toBeVisible()

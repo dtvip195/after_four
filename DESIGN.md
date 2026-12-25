@@ -112,7 +112,7 @@ Workspace dùng `h-[calc(100vh-...)] min-h-0 overflow-hidden`, tỷ lệ menu kh
 - Header shrink-free: tab mã `AF-...`, tạo đơn mới, segmented `Mang về`/`Tại bàn`, tìm khách theo SĐT và thêm nhanh.
 - Danh sách món `flex-1 min-h-0 overflow-y-auto`; flex item tên món luôn `min-w-0`, `truncate`/`line-clamp-2` để không bóp chữ dọc từng ký tự.
 - Stepper `-`/`+` tối thiểu 40–44px trên touch; đơn giá, thành tiền, tổng số lượng dùng `.money-num`; ghi chú/món thêm là action phụ tinh tế.
-- Footer `shrink-0 bg-white`, không chồng lên danh sách món; có tổng kết, `Thanh toán` primary màu xanh kèm tổng tiền `.money-num` và badge số lượng, cùng `Định giá lại` outline. Header/order context không có badge `Nháp` hoặc divider trang trí dư; chỉ giữ divider giữa các dòng món cần thiết. Banner kết nối dài không chiếm layout; chỉ có badge `Mất kết nối` nhỏ khi trình duyệt thật sự offline.
+- Footer `shrink-0 bg-white`, không chồng lên danh sách món; có tổng kết và `Thanh toán` primary màu xanh kèm tổng tiền `.money-num` và badge số lượng. Header/order context không có badge `Nháp` hoặc divider trang trí dư; chỉ giữ divider giữa các dòng món cần thiết. Banner kết nối dài không chiếm layout; chỉ có badge `Mất kết nối` nhỏ khi trình duyệt thật sự offline.
 - Nút `Thanh toán` mở `Dialog` shadcn ngang rộng `w-[94vw] max-w-5xl` với grid hai cột `minmax(0,1.15fr)_minmax(360px,.85fr)`: bên trái là bảng đồ uống/SL/đơn giá/thành tiền cùng khách và thời gian; bên phải là tổng tiền hàng, giảm giá, khách cần trả, tiền khách thanh toán, phương thức và mệnh giá nhanh. Mỗi cột `min-w-0`, bảng có overflow ngang nội bộ, footer modal có CTA `Thanh toán` duy nhất; command/API settlement cũ vẫn được gọi nguyên trạng.
 
 Business flow tạo/nháp/khôi phục/định giá lại/xác nhận, cash settlement, customer, modifier, note, branch scope và idempotency không đổi.
@@ -122,6 +122,14 @@ Business flow tạo/nháp/khôi phục/định giá lại/xác nhận, cash sett
 - Mục tiêu WCAG AA: text thường tối thiểu 4.5:1, text lớn/non-text focus tối thiểu 3:1.
 - Keyboard focus rõ ràng; giữ skip link, label, error summary, `aria-live` và Radix focus trap.
 - Touch target của hành động quan trọng tối thiểu 44×44px; compact desktop không được làm mất hit area cần thiết.
+
+### 8.1 POS inline controls
+
+- `QuantityControl` là primitive dùng chung cho web POS và mobile POS: một pill duy nhất chứa `− / số lượng / +`, border brand xanh, focus ring rõ, accessible label tiếng Việt và trạng thái disabled.
+- Quantity control dùng `tabular-nums`, giữ một dòng món khi thêm cùng variant; không tạo button lớn tách rời cho dấu cộng/trừ.
+- `+` trong customer search là action inline nằm trong cùng container với input; icon tìm kiếm là button tích hợp ở mép trái, input ở giữa, nút thêm khách hàng ở mép phải.
+- CTA có nội dung như `+ Nhân viên`, `+ Tạo món`, `+ Thêm chi nhánh` không bị thay bằng icon-only. Chỉ quantity/add-remove inline mới dùng compact circular/pill treatment.
+- `Định giá lại` không hiển thị trên POS web/mobile; command/reconciliation backend vẫn được giữ trong domain/API khi còn consumer khác.
 - Màu không truyền tải trạng thái một mình; dùng nhãn tiếng Việt, icon hoặc text bổ trợ.
 - Tôn trọng `prefers-reduced-motion`; focus, disabled, loading và error phải dễ nhận biết.
 - Visual QA tại 390, 768, 1024, 1440px; zoom 200%; keyboard-only; label tiếng Việt dài; tablet và desktop.
