@@ -9,6 +9,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "verify:palette": "ruby ../script/verify_ui_palette.rb",
+    "verify:add-buttons": "ruby ../script/verify_icon_only_add_buttons.rb",
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "test:planes": "playwright test --config playwright.planes.config.ts",

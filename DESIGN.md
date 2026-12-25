@@ -134,6 +134,13 @@ Business flow tạo/nháp/khôi phục/định giá lại/xác nhận, cash sett
 - Tôn trọng `prefers-reduced-motion`; focus, disabled, loading và error phải dễ nhận biết.
 - Visual QA tại 390, 768, 1024, 1440px; zoom 200%; keyboard-only; label tiếng Việt dài; tablet và desktop.
 
+### 8.2 Icon-only add controls
+
+- Web dùng `IconOnlyAddButton`; mobile có primitive tương ứng. Mọi nút chỉ có dấu `+` hoặc icon Plus phải dùng primitive này, không tự tạo `<Button>` riêng.
+- Component token `--icon-only-add-size` là `2.75rem` (44px), chiều rộng bằng chiều cao, `border-radius: 9999px`, `padding: 0`, border `--icon-only-add-border`, icon 16px căn giữa.
+- Trạng thái bắt buộc: border xanh, hover/active dùng `--brand-soft`/`--brand-hover`, focus ring `--focus-ring`, disabled giảm tương phản nhưng vẫn giữ hình tròn. Mỗi nút có `aria-label` và `title` tiếng Việt.
+- Quantity pill vẫn là ngoại lệ có cấu trúc `− / số lượng / +`; các nút cộng/trừ bên trong cũng phải tròn và không được kéo giãn. CTA có icon và text như `+ Nhân viên`, `+ Tạo món`, `+ Thêm chi nhánh` giữ dạng nút chữ nhật.
+
 ## 10. Anti-patterns
 
 - Không dùng border `#000`, outline đen dày, shadow nặng, gradient tím, nền xanh phủ toàn trang hoặc icon emoji.

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react"
-import { Gift, Plus, Search } from "lucide-react"
+import { Gift, Search } from "lucide-react"
 import { messages } from "@after-four/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -9,6 +9,7 @@ import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-v
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { IconOnlyAddButton } from "@/components/ui/icon-only-add-button"
 import {
   associateCustomerWithOrder,
   readCustomer,
@@ -154,7 +155,7 @@ function CustomerOrderPanel({ branchId, order, commandReady, active, runOrderMut
           <div className="flex min-w-0 flex-1 items-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] focus-within:border-[var(--border-strong)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]/30">
             <Button type="button" variant="ghost" size="icon-sm" className="size-9 shrink-0 rounded-l-[var(--radius-control)] rounded-r-none text-muted-foreground hover:bg-[var(--brand-soft)] hover:text-[var(--brand-hover)]" aria-label="Tìm khách hàng" title="Tìm khách hàng" disabled={!commandReady || order.status !== "draft"} onClick={() => void search()}><Search aria-hidden="true" className="size-4" /></Button>
             <Input className="h-9 min-h-0 min-w-0 flex-1 border-0 bg-transparent px-2 shadow-none focus-visible:ring-0" type="tel" id={fieldIds.query} value={query} onChange={(event) => { setQuery(event.target.value); validation.clearFieldError("query") }} placeholder="Tìm khách hàng theo số điện thoại" onKeyDown={(event) => { if (event.key === "Enter") void search() }} aria-invalid={Boolean(validation.fieldErrors.query)} aria-describedby={validation.fieldErrors.query ? `${fieldIds.query}-error` : undefined} />
-            <Button type="button" variant="ghost" size="icon-sm" className="size-9 shrink-0 rounded-l-none rounded-r-[var(--radius-control)] border-l border-[var(--border-subtle)] text-foreground hover:bg-[var(--brand-soft)] hover:text-[var(--brand-hover)]" aria-label="Thêm khách hàng" title="Thêm khách hàng" disabled={!commandReady || order.status !== "draft"} onClick={() => setCreateOpen(true)}><Plus aria-hidden="true" className="size-4" /></Button>
+            <IconOnlyAddButton label="Thêm khách hàng" className="mx-1 size-[var(--icon-only-add-size)]" disabled={!commandReady || order.status !== "draft"} onClick={() => setCreateOpen(true)} />
           </div>
           <FieldErrorMessage id={`${fieldIds.query}-error`} error={validation.fieldErrors.query} />
         </div>

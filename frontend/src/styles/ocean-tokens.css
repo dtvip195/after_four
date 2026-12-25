@@ -41,6 +41,8 @@
   --quantity-control-button-size: 2.25rem;
   --quantity-control-border: var(--brand-primary);
   --inline-action-height: 2.75rem;
+  --icon-only-add-size: 2.75rem;
+  --icon-only-add-border: var(--brand-primary);
   --sidebar-width-expanded: 15rem;
   --sidebar-width-collapsed: 4.25rem;
   --topbar-height: 3rem;
