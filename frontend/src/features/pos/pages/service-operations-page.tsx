@@ -234,7 +234,7 @@ function ServiceOperationsPage() {
           <div className="space-y-2">
             <Label htmlFor={serviceFieldIds.sourceId}>{sourceKind === "customer_receipt" ? "Chọn đơn hàng" : "Chọn phiếu pha chế"}</Label>
             <Select
-              value={sourceId || undefined}
+              value={sourceId}
               onValueChange={(value) => { setSourceId(value); validation.clearFieldError("sourceId") }}
             >
               <SelectTrigger

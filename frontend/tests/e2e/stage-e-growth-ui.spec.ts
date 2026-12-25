@@ -6,8 +6,6 @@ const secondBranchId = "22222222-2222-4222-8222-222222222222"
 const customerId = "33333333-3333-4333-8333-333333333333"
 const ownerId = "44444444-4444-4444-8444-444444444444"
 const brandId = "55555555-5555-4555-8555-555555555555"
-const membershipId = "77777777-7777-4777-8777-777777777777"
-const effectiveCapabilities = ["pos.customers.read"]
 
 test("Customer workspace preserves guest checkout, scoped phone lookup, consent and history", async ({ page }) => {
   await mockOwnerSession(page)
@@ -57,22 +55,21 @@ test("Customer search and registration reject local errors without API traffic",
   const search = page.getByRole("button", { name: "Tìm", exact: true })
   await expect(search).toBeEnabled()
   await search.click()
-  await expect(page.getByRole("alert")).toContainText(messages.customers.errors.customer_search_required)
+  await expect(page.getByRole("alert").first()).toContainText(messages.customers.errors.customer_search_required)
   await page.getByLabel("Số điện thoại khách hàng").fill("123")
   await search.click()
-  await expect(page.getByRole("alert")).toContainText(messages.customers.errors.customer_search_invalid)
+  await expect(page.getByRole("alert").first()).toContainText(messages.customers.errors.customer_search_invalid)
   await page.getByLabel("Số điện thoại khách hàng").fill(customerId)
   await search.click()
-  await expect(page.getByRole("alert")).toContainText(messages.customers.errors.customer_search_invalid)
+  await expect(page.locator("#customer-search-error")).toHaveText(messages.customers.errors.customer_search_invalid)
 
   const create = page.getByRole("button", { name: "Tạo hồ sơ" })
   await expect(create).toBeEnabled()
   await page.getByLabel("Email (tùy chọn)").fill("invalid")
   await create.click()
-  const registrationAlert = page.getByRole("alert").filter({ hasText: messages.customers.errors.customer_name_required })
-  await expect(registrationAlert).toContainText(messages.customers.errors.customer_name_required)
-  await expect(registrationAlert).toContainText(messages.customers.errors.customer_phone_required)
-  await expect(registrationAlert).toContainText(messages.customers.errors.customer_email_invalid)
+  await expect(page.locator("#customer-displayName-error")).toHaveText(messages.customers.errors.customer_name_required)
+  await expect(page.locator("#customer-phone-error")).toHaveText(messages.customers.errors.customer_phone_required)
+  await expect(page.locator("#customer-email-error")).toHaveText(messages.customers.errors.customer_email_invalid)
   expect(requests).toBe(0)
 })
 
@@ -82,7 +79,7 @@ test("Owner growth view exposes fail-closed onboarding, named provider status an
 
   await expect(page.getByRole("heading", { name: "Tăng trưởng và mức độ hoàn thiện nền tảng", exact: true })).toBeVisible()
   await expect(page.getByText("Đã phân công quản lý")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Kích hoạt" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Kích hoạt", exact: true }).first()).toBeDisabled()
   await expect(page.getByText("Email giao dịch")).toBeVisible()
   await expect(page.getByText("Cần cấu hình").first()).toBeVisible()
   await expect(page.getByText("SMS tiếp thị khách hàng")).toBeVisible()
@@ -111,50 +108,6 @@ test("Stage E workspaces remain keyboard reachable without horizontal overflow",
     await expect(page.locator(":focus")).toBeVisible()
   }
 })
-
-async function mockBusinessSession(page: Page) {
-  await page.addInitScript(() => sessionStorage.setItem("after-four.csrf-token", "stage-e-browser-csrf"))
-  await page.route("**/api/v1/auth/session-availability", (route) => json(route, { kind: "workforce" }))
-  await page.route("**/api/v1/auth/session", (route) => json(route, {
-    session: {
-      user_id: "user-stage-e",
-      brand_id: brandId,
-      branch_id: branchId,
-      workforce_branch_membership_id: membershipId,
-      role_key: "staff",
-      effective_capabilities: effectiveCapabilities,
-    },
-  }))
-  await page.route("**/api/v1/auth/session/branches", (route) => json(route, {
-    memberships: [{
-      id: membershipId,
-      brand_id: brandId,
-      brand_name: "After four",
-      branch_id: branchId,
-      branch_name: "Hai Bà Trưng",
-      branch_timezone_name: "Asia/Ho_Chi_Minh",
-      permission_profile_name: "Stage E test profile",
-      permission_profile_version: 1,
-      role_key: "staff",
-      capability_codes: effectiveCapabilities,
-    }],
-    selected_membership_id: membershipId,
-    version: 0,
-  }))
-  await page.route("**/api/v1/owner/session", (route) => json(route, { error: { code: "unauthorized" } }, 401))
-  await page.route("**/api/v1/platform/root/session", (route) => json(route, { error: { code: "unauthorized" } }, 401))
-  await page.route("**/api/v1/pos/catalog-contexts", (route) => json(route, {
-    data: {
-      type: "pos_catalog_context_directory", id: brandId,
-      attributes: {
-        brand_name: "After four",
-        brands: [{ id: brandId, name: "After four", branches: [{
-          id: branchId, name: "Hai Bà Trưng", timezone_name: "Asia/Ho_Chi_Minh",
-        }] }],
-      },
-    },
-  }))
-}
 
 async function mockOwnerSession(page: Page) {
   await page.addInitScript(() => sessionStorage.setItem("after-four.owner-csrf-token", "stage-e-owner-csrf"))

@@ -1,5 +1,6 @@
 # AFTER FOUR UI/UX Design System
 
+**Document status:** ACTIVE
 **Trạng thái:** ACTIVE · Compact Ocean implementation profile
 
 **Phạm vi:** Frontend React/Vite của AFTER FOUR, gồm Public/Auth, Owner Platform, POS & Operations và Platform Root. Tài liệu này chỉ mô tả UI/design system; API, phân quyền, routing, state và business transition vẫn thuộc domain/backend và không bị thay đổi bởi redesign.

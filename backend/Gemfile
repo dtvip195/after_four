@@ -3,6 +3,9 @@ source "https://rubygems.org"
 ruby "3.4.13"
 
 gem "rails", "8.1.4.1"
+# Rails' development documentation dependency; pinned to the first patched
+# release for the active rdoc security advisories.
+gem "rdoc", ">= 8.2.0"
 # Use postgresql as the database for Active Record
 gem "pg", "~> 1.7.0"
 # Use the Puma web server [https://github.com/puma/puma]

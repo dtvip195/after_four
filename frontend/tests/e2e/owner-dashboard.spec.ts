@@ -32,14 +32,14 @@ test("Dashboard có navigation, làm mới và không overflow ở desktop/table
     await page.goto("/owner/dashboard")
     await expect(page.getByRole("heading", { name: "Tổng quan After four" })).toBeVisible()
     if (viewport.width >= 1024) {
-      await expect(page.getByRole("link", { name: /^Thương hiệu$/ }).last()).toHaveAttribute("href", "/owner/branches")
+      await expect(page.getByRole("link", { name: /^Chi nhánh$/ }).last()).toHaveAttribute("href", "/owner/branches")
     } else {
       await page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" }).click()
-      await expect(page.getByRole("dialog").getByRole("link", { name: "Thương hiệu" })).toHaveAttribute("href", "/owner/branches")
+      await expect(page.getByRole("dialog").getByRole("link", { name: "Chi nhánh" })).toHaveAttribute("href", "/owner/branches")
       await page.keyboard.press("Escape")
     }
     if (viewport.width >= 1024) {
-      await page.getByRole("button", { name: "Mở thêm khu vực chủ sở hữu" }).click()
+      await page.getByRole("button", { name: "Mở các khu vực khác" }).click()
       await expect(page.getByRole("menuitem", { name: "Quyền truy cập" })).toHaveAttribute("href", "/owner/settings/permissions")
       await expect(page.getByRole("menuitem", { name: "Tăng trưởng" })).toHaveAttribute("href", "/owner/growth")
       await page.keyboard.press("Escape")
@@ -49,9 +49,11 @@ test("Dashboard có navigation, làm mới và không overflow ở desktop/table
       await page.keyboard.press("Escape")
     }
     await expect(page.locator('select[aria-label="Chi nhánh đang xem"]:visible')).toBeVisible()
-    await page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" }).click()
-    await expect(page.getByRole("dialog").getByRole("link", { name: "Thương hiệu" })).toBeVisible()
-    await page.keyboard.press("Escape")
+    if (viewport.width < 1024) {
+      await page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" }).click()
+      await expect(page.getByRole("dialog").getByRole("link", { name: "Chi nhánh" })).toBeVisible()
+      await page.keyboard.press("Escape")
+    }
     const dimensions = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
@@ -93,7 +95,7 @@ test("Dashboard giữ layout loading và hiển thị empty state khi chưa có 
   await mockAuthenticatedOwner(page, undefined, { dashboard: emptyDashboardPayload() })
   await page.goto("/owner/dashboard")
   await expect(page.getByRole("region", { name: "Theo dõi thương hiệu" }).getByText("Chưa có chi nhánh", { exact: true })).toBeVisible()
-  await expect(page.getByText("Chưa có dữ liệu", { exact: true }).first()).toBeVisible()
+  await expect(page.getByText("Chưa có dữ liệu biểu đồ", { exact: true })).toBeVisible()
 })
 
 test("Dashboard hiển thị lỗi tiếng Việt và cho phép thử lại; Owner chưa đăng nhập bị chặn", async ({ page }) => {

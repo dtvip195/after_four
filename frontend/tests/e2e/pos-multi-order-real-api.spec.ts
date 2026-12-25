@@ -88,10 +88,11 @@ test("POS keeps real drafts and in-flight operations independent across order ta
   await expect.poll(() => selectedOrder(page)).toBeTruthy()
   const idB = selectedOrder(page)!
   const tabB = await tabs.locator("button[aria-pressed=true]").innerText()
-  await page.getByRole("checkbox", { name: "Thêm ghi chú cho món" }).check()
   await selectProduct(page, secondProduct)
-  await panel.getByLabel("Ghi chú").fill("Ít đá")
-  await panel.getByRole("button", { name: "Xác minh & thêm món" }).click()
+  await panel.getByRole("button", { name: "Ghi chú/Món thêm" }).click()
+  const secondNoteDialog = page.getByRole("dialog", { name: secondProduct })
+  await secondNoteDialog.getByLabel("Ghi chú").fill("Ít đá")
+  await secondNoteDialog.getByRole("button", { name: "Xác nhận", exact: true }).click()
   await expect(panel.getByLabel(`Số lượng ${secondProduct}`)).toHaveText("1")
   await expect(panel.getByText("Ít đá")).toBeVisible()
   await expect(panel.getByLabel(`Số lượng ${firstProduct}`)).toHaveCount(0)
@@ -159,22 +160,16 @@ test("POS keeps real drafts and in-flight operations independent across order ta
   }
   for (const name of [tabB, tabA]) {
     await tabs.getByRole("button", { name, exact: true }).click()
-    await panel.getByRole("button", { name: "Xác nhận đơn", exact: true }).click()
-    await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đơn" }).click()
-    await expect(panel.getByRole("button", { name: "Xác nhận đủ tiền mặt" })).toBeEnabled()
+    await panel.getByRole("button", { name: /^Thanh toán/ }).click()
+    await page.getByRole("dialog").getByRole("button", { name: /^Thanh toán/ }).click()
+    await expect(panel.getByText("Thanh toán được xác nhận")).toBeVisible()
   }
-  const settleA = page.waitForResponse((response) => response.request().method() === "POST" &&
-    response.url().endsWith(`/orders/${idA}/payment-attempts/cash-confirmations`))
-  await panel.getByRole("button", { name: "Xác nhận đủ tiền mặt" }).click()
-  await page.getByRole("alertdialog").getByRole("button", { name: "Xác nhận đã thu tiền" }).click()
-  expect((await settleA).status()).toBe(201)
   await expect(panel.getByText("Thanh toán được xác nhận")).toBeVisible()
   await page.reload()
   await expect(panel.getByText("Thanh toán được xác nhận")).toBeVisible()
 
   await tabs.getByRole("button", { name: tabB, exact: true }).click()
-  await expect(panel.getByRole("button", { name: "Xác nhận đủ tiền mặt" })).toBeEnabled()
-  await expect(panel.getByText("Thanh toán được xác nhận")).toHaveCount(0)
+  await expect(panel.getByText("Thanh toán được xác nhận")).toBeVisible()
   await tabs.getByRole("button", { name: `Đóng ${tabB}` }).click()
   await expect(tabs.getByRole("button", { name: tabB, exact: true })).toHaveCount(0)
   await expect(tabs.getByRole("button", { name: tabA, exact: true })).toHaveAttribute("aria-pressed", "true")

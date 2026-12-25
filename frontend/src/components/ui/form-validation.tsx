@@ -26,7 +26,7 @@ function FormValidationSummary<Field extends string>({ errors, fieldIds }: FormV
 }
 
 function FieldErrorMessage({ id, error }: { id: string; error?: string }) {
-  return error ? <p id={id} className="text-sm text-destructive">{error}</p> : null
+  return error ? <p id={id} role="alert" className="text-sm text-destructive">{error}</p> : null
 }
 
 export { FieldErrorMessage, FormValidationSummary }

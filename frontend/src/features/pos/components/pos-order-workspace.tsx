@@ -200,7 +200,7 @@ function PosOrderWorkspace({ workspace, branch, active, commandReady, customize,
 
   const confirmedOrderId = order?.status === "confirmed" ? order.id : null
   useEffect(() => {
-    if (confirmedOrderId) void readPayment(confirmedOrderId)
+    if (confirmedOrderId) queueMicrotask(() => { void readPayment(confirmedOrderId) })
   }, [confirmedOrderId, readPayment])
 
   const orderId = order?.id
@@ -388,7 +388,7 @@ function OrderPanel({ branchId, order, payment, settlement, busy, commandReady, 
         {order.items.map((item, index) => {
           return <li key={item.id} data-order-item tabIndex={-1} className="group grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-1.5 py-2 first:pt-0 sm:grid-cols-[1.5rem_minmax(0,1fr)_auto_minmax(6rem,auto)_auto]">
             <span className="numeric-data text-xs text-muted-foreground">{index + 1}</span>
-            <div className="min-w-0"><p className="min-w-0 truncate text-[13px] font-medium">{item.product.name}<span className="sr-only"> · {item.variant.name}</span></p>{editable && <button type="button" className="mt-0.5 inline-flex min-h-7 items-center whitespace-nowrap text-[11px] font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { const parsed = parseItemNote(item.note); setNoteItem(item); setDuplicateItem(null); setNoteText(parsed.note); setTemperature(parsed.temperature) }}>Ghi chú/Món thêm</button>}</div>
+            <div className="min-w-0"><p className="min-w-0 truncate text-[13px] font-medium">{item.product.name}<span className="sr-only"> · {item.variant.name}</span></p>{editable && <button type="button" title={item.note ?? "Ghi chú/Món thêm"} className="mt-0.5 inline-flex min-h-7 max-w-full items-center truncate text-[11px] font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { const parsed = parseItemNote(item.note); setNoteItem(item); setDuplicateItem(null); setNoteText(parsed.note); setTemperature(parsed.temperature) }}>{item.note || "Ghi chú/Món thêm"}</button>}</div>
             {editable && <div className="flex items-center gap-1">
               <Button size="icon-sm" className="min-h-target min-w-target" variant="outline" aria-label={`Giảm ${item.product.name}`} disabled={busy !== null || item.quantity <= 1} onClick={() => onQuantity(item.id, item.quantity - 1)}><Minus /></Button>
               <output aria-label={`Số lượng ${item.product.name}`} className="numeric-data min-w-8 text-center font-semibold">{item.quantity}</output>
@@ -582,20 +582,17 @@ function PrintStatusWidget({ branchId, orderId, commandReady }: { branchId: stri
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
-  const reload = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const jobs = await readPrintJobs(branchId)
-      setJob(jobs.findLast((item) => item.sourceKind === "customer_receipt" && item.sourceId === orderId) ?? null)
-    } catch (caught: unknown) {
-      setError(caught)
-    } finally {
-      setLoading(false)
-    }
+  useEffect(() => {
+    let disposed = false
+    void readPrintJobs(branchId).then((jobs) => {
+      if (!disposed) setJob(jobs.findLast((item) => item.sourceKind === "customer_receipt" && item.sourceId === orderId) ?? null)
+    }).catch((caught: unknown) => {
+      if (!disposed) setError(caught)
+    }).finally(() => {
+      if (!disposed) setLoading(false)
+    })
+    return () => { disposed = true }
   }, [branchId, orderId])
-
-  useEffect(() => { void reload() }, [reload])
 
   const command = useCallback(async (action: "submit" | "confirm" | "failed" | "fallback", current: PrintJob) => {
     if (!commandReady || busy) return

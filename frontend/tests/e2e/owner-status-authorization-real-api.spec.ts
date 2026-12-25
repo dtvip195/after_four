@@ -45,7 +45,7 @@ test("Owner changes Branch and Manager/Staff status; Manager and Staff are read-
   const ownerMain = page.locator("#owner-platform-main")
   await expect(ownerMain.getByText("Playwright Branch", { exact: true })).toBeVisible()
 
-  const branchRow = ownerMain.locator("div.rounded-xl.border").filter({ hasText: "Playwright Branch" }).first()
+  const branchRow = ownerMain.getByText("Playwright Branch", { exact: true }).locator("xpath=ancestor::div[contains(@class, 'rounded-xl')][1]")
   await confirm(page, branchRow, "Tạm ngưng")
   await expect(branchRow).toContainText("Tạm ngưng")
   await confirm(page, branchRow, "Kích hoạt")

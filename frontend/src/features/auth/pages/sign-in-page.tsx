@@ -6,7 +6,7 @@ import { Navigate, useLocation, useNavigate } from "react-router"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
-import { FieldErrorMessage, FormValidationSummary } from "@/components/ui/form-validation"
+import { FieldErrorMessage } from "@/components/ui/form-validation"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useAuth } from "@/features/auth/auth-context"
@@ -105,7 +105,6 @@ function SignInPage() {
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
-            {Object.keys(validation.fieldErrors).length > 0 && <FormValidationSummary errors={validation.fieldErrors} fieldIds={fieldIds} />}
             <div className="space-y-2">
               <Label htmlFor="brand-id">Mã thương hiệu</Label>
               <Input

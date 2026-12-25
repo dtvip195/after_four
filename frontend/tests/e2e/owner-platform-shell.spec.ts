@@ -21,7 +21,7 @@ test("mọi route Owner dùng chung global shell và context thân thiện", asy
     await expect(page.getByRole("heading", { name: route.heading, exact: true })).toBeVisible()
     await expect(page.locator('header').getByText("Nền tảng chủ sở hữu", { exact: true })).toBeVisible()
     await expect(page.locator("header")).toHaveCount(1)
-    await expect(page.locator('nav[aria-label="Điều hướng chủ sở hữu"]')).toHaveCount(1)
+    await expect(page.locator('nav[aria-label="Điều hướng nền tảng chủ sở hữu"]')).toHaveCount(1)
     await expect(page.getByText("AFTER FOUR", { exact: true })).toHaveCount(1)
     await page.getByRole("button", { name: "Mở tài khoản chủ sở hữu" }).click()
     await expect(page.getByRole("menuitem", { name: "Đăng xuất" })).toHaveCount(1)
@@ -47,18 +47,17 @@ test("điều hướng compact, nhóm khu vực phụ và anchor context hoạt 
   await mockOwnerPlatform(page)
   await page.goto("/owner/dashboard")
 
-  const navigation = page.locator('nav[aria-label="Điều hướng chủ sở hữu"]')
-  await navigation.getByRole("link", { name: "Thương hiệu" }).click()
+  const navigation = page.locator('nav[aria-label="Điều hướng nền tảng chủ sở hữu"]')
+  await navigation.getByRole("link", { name: "Chi nhánh" }).click()
   await expect(page).toHaveURL(/\/owner\/branches$/)
-  await expect(navigation.getByRole("link", { name: "Thương hiệu" })).toHaveAttribute("aria-current", "page")
+  await expect(navigation.getByRole("link", { name: "Chi nhánh" })).toHaveAttribute("aria-current", "page")
 
   await page.goto("/owner/branches")
   await expect(page.getByRole("heading", { name: "Chi nhánh", exact: true })).toBeVisible()
 
   await page.goto("/owner/dashboard")
-  await navigation.getByRole("button", { name: "Mở thêm khu vực chủ sở hữu" }).click()
-  await expect(page.getByRole("menuitem", { name: "Khách hàng & thân thiết" })).toBeVisible()
-  await page.getByRole("menuitem", { name: "Khách hàng & thân thiết" }).click()
+  await expect(navigation.getByRole("link", { name: "Khách hàng", exact: true })).toBeVisible()
+  await navigation.getByRole("link", { name: "Khách hàng", exact: true }).click()
   await expect(page).toHaveURL(/\/owner\/customers$/)
 })
 
@@ -82,7 +81,11 @@ test("shell không overflow ở desktop, tablet và mobile", async ({ page }) =>
     await page.setViewportSize(viewport)
     await page.goto("/owner/notifications")
     await expect(page.getByRole("heading", { name: "Thông báo", exact: true })).toBeVisible()
-    await expect(page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" })).toBeVisible()
+    if (viewport.width < 1024) {
+      await expect(page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" })).toBeVisible()
+    } else {
+      await expect(page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" })).toHaveCount(0)
+    }
     const dimensions = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
@@ -118,14 +121,14 @@ test("Dashboard và Thực đơn dùng đúng một computed Owner header", asyn
         header: styleSnapshot(header),
         brand: styleSnapshot(header.querySelector('a[aria-label^="AFTER FOUR"]')),
         branch: styleSnapshot(header.querySelector('label:has(select[aria-label="Chi nhánh đang xem"])')),
-        navigation: styleSnapshot(header.querySelector('nav[aria-label="Điều hướng chủ sở hữu"]')),
+        navigation: styleSnapshot(header.querySelector('nav[aria-label="Điều hướng nền tảng chủ sở hữu"]')),
       }
     }))
   }
 
   expect(snapshots[0]).toEqual(snapshots[1])
-  expect(snapshots[0].header?.backgroundColor).toBe("rgb(255, 255, 255)")
-  expect(snapshots[0].header?.color).toBe("rgb(15, 23, 42)")
+  expect(snapshots[0].header?.backgroundColor).toBe("rgb(3, 105, 161)")
+  expect(snapshots[0].header?.color).toBe("rgb(255, 255, 255)")
 })
 
 test("dropdown tài khoản giữ đúng theme xanh trắng ở Dashboard và Thực đơn", async ({ page }) => {
@@ -155,11 +158,11 @@ test("dropdown tài khoản giữ đúng theme xanh trắng ở Dashboard và Th
 
 test("ngăn điều hướng và trạng thái active dùng đúng palette xanh trắng thực tế", async ({ page }) => {
   await mockOwnerPlatform(page)
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/owner/menu")
   await page.getByRole("button", { name: "Mở điều hướng chủ sở hữu" }).click()
 
   const colors = await page.getByTestId("owner-navigation-drawer").evaluate((drawer) => {
-    const header = drawer.querySelector<HTMLElement>('[data-testid="owner-navigation-drawer-header"]')
     const active = drawer.querySelector<HTMLElement>('[data-owner-nav-active="true"]')
     const elements = [drawer, ...Array.from(drawer.querySelectorAll<HTMLElement>("*"))]
     const computed = elements.flatMap((element) => {
@@ -167,16 +170,16 @@ test("ngăn điều hướng và trạng thái active dùng đúng palette xanh 
       return [style.backgroundColor, style.color, style.borderColor]
     })
     return {
-      headerBackground: header ? getComputedStyle(header).backgroundColor : "",
+      drawerBackground: getComputedStyle(drawer).backgroundColor,
       activeBackground: active ? getComputedStyle(active).backgroundColor : "",
       activeColor: active ? getComputedStyle(active).color : "",
       colors: computed,
     }
   })
 
-  expect(colors.headerBackground).toBe("rgb(255, 255, 255)")
-  expect(colors.activeBackground).toBe("rgb(239, 246, 255)")
-  expect(colors.activeColor).toBe("rgb(0, 102, 204)")
+  expect(colors.drawerBackground).toBe("rgb(255, 255, 255)")
+  expect(colors.activeBackground).toBe("rgb(224, 242, 254)")
+  expect(colors.activeColor).toBe("rgb(3, 105, 161)")
   expect(colors.colors.some((color) => /rgb\(91, 58, 41\)|rgb\(231, 217, 199\)|rgb\(152, 84, 47\)/.test(color))).toBe(false)
 })
 
